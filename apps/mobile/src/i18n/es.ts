@@ -126,7 +126,9 @@ export const es = {
   'nav.home': 'Inicio',
   'nav.live': 'TV en directo',
   'nav.guide': 'Guía de programación',
+  'nav.guideShort': 'Guía',
   'nav.vod': 'Películas y series',
+  'nav.vodShort': 'VOD',
   'nav.myList': 'Mi lista',
   'nav.settings': 'Ajustes',
   'nav.admin': 'Administración',
@@ -146,6 +148,7 @@ export const es = {
   'home.sectionSoon': 'Muy pronto en tu pantalla',
   'home.phaseBadge': 'Fase {{phase}}',
   'home.nextUp': 'Lo próximo',
+  'home.preview': 'Ver avance',
 
   'placeholder.phase2': 'La TV en directo llega en la Fase 2: canales M3U, reproductor HLS y zapping.',
   'placeholder.phase3': 'La guía EPG llega en la Fase 3: programación por canal, búsqueda y catch-up.',

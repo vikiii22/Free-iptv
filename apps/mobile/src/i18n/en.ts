@@ -128,7 +128,9 @@ export const en: Record<TranslationKey, string> = {
   'nav.home': 'Home',
   'nav.live': 'Live TV',
   'nav.guide': 'TV guide',
+  'nav.guideShort': 'Guide',
   'nav.vod': 'Movies & series',
+  'nav.vodShort': 'VOD',
   'nav.myList': 'My list',
   'nav.settings': 'Settings',
   'nav.admin': 'Administration',
@@ -148,6 +150,7 @@ export const en: Record<TranslationKey, string> = {
   'home.sectionSoon': 'Coming soon to your screen',
   'home.phaseBadge': 'Phase {{phase}}',
   'home.nextUp': 'Next up',
+  'home.preview': 'Preview',
 
   'placeholder.phase2': 'Live TV arrives in Phase 2: M3U channels, HLS player and zapping.',
   'placeholder.phase3': 'The EPG guide arrives in Phase 3: schedules per channel, search and catch-up.',
