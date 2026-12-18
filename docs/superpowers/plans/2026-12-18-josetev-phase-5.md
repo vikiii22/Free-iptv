@@ -1,0 +1,76 @@
+# JoseteV Fase 5 — Panel de administración completo: Plan de implementación
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Completar el backend y la UI `/admin` para gestionar dashboard, usuarios (con sesiones, historial, favoritos, reset/verificación e impersonación), planes, contenido (fuentes, canales, categorías, EPG, VOD, Home/hero), apariencia con subida de assets, ajustes globales (registro, SMTP + prueba, TMDB, límites, mantenimiento, patrones M3U), auditoría y outbox; aplicar mantenimiento y límites de plan en runtime y mostrar banner/stop de impersonación.
+
+**Architecture:** Nuevos modelos `Plan` (reglas de acceso) y ampliación de `User.planId`, `PlaybackSession.kind: 'vod'|'live'` + `channelId` para heartbeat de directo y dashboard. `AdminService`/controladores admin por dominio (users, plans, categories, audit, outbox, dashboard, assets). `MaintenanceGuard` global tras auth (503 `MAINTENANCE` salvo auth/bootstrap/health y admin autenticado). `ImpersonationService` crea sesión de destino con `impersonatedBy` y cookie/token de retorno (guardando refresh original en cookie `jv_orig_rt` en web y en token de respuesta para nativo). `ClassificationSettings` alimenta `parseM3u` en sync. UI admin en Expo Router `/admin` (layout responsive con pestañas/secciones, tablas/forms propios, sin librerías pesadas) + `AppShell` con aviso de mantenimiento y banner de impersonación.
+
+**Tech Stack:** NestJS 12 + Fastify + Mongoose (ESM), Multer/`@fastify/multipart` (ya usado en fuentes), Auditoría existente, Vitest; Expo Router, React Query, i18n es/en.
+
+**Spec:** `docs/superpowers/specs/2026-12-18-josetev-design.md` (secciones 6.1, 6.2, 7.9, 7.10, 8 y 10)
+
+## Global Constraints
+
+- RBAC en backend siempre: `support` gestiona contenido/usuarios (sin cambiar ajustes globales críticos, planes, impersonación ni eliminar admins); `admin` todo. Endpoints auditados (`user.*`, `plan.*`, `category.*`, `vod.update`, `settings.smtp|test`, `appearance.asset`, `impersonate.*`, etc.).
+- Un admin no puede degradarse ni eliminarse a sí mismo si es el último admin activo; nunca se devuelven hashes, tokens, claves, PIN ni contraseñas.
+- Planes: `maxDevices?`, `allowCatchup`, `categoryIds[]`, `channelIds[]`; si un plan restringe acceso, los canales visibles para el usuario se limitan a los permitidos; `allowCatchup=false` bloquea catch-up; límite de dispositivos = `user.maxDevices ?? plan.maxDevices ?? settings.defaultMaxDevices`.
+- Mantenimiento: `403/503` con código `MAINTENANCE` y mensaje configurado para peticiones de usuario; permitidos `/auth/*`, `/public/bootstrap`, `/health`, login de admin y `/admin/*` para admin; la app muestra pantalla de mantenimiento a usuarios no admin.
+- Impersonación: solo `admin`; sesión destino con `impersonatedBy` en sesión/JWT; auditoría `user.impersonate`; banner visible y acción “Volver a admin” que restaura la sesión original; no se puede impersonar a otro admin.
+- Subida de assets de apariencia: imágenes png/jpg/jpeg/webp/svg/ico máximo 2 MB, guardado en `uploads/brand`, URL devuelta relativa `/uploads/brand/...`; nada de SVG con scripts (sanitizar o rechazar `<script`/`on*=`).
+- Clasificación M3U configurable desde ajustes con fallback a los patrones actuales.
+- Outbox solo lectura en dev (listar últimos correos).
+- Cada tarea en verde y con commit; OpenAPI regenerado al final.
+
+## Review Focus
+
+1. **RBAC y auditoría:** `support` no puede impersonar, tocar planes, SMTP/TMDB claves ni degradar/eliminar admins; todas las mutaciones dejan `AuditLog`; ningún secreto/hash/token sale en DTOs.
+2. **Protecciones de usuarios:** último admin, auto-eliminación/degradación, email/username únicos (case-insensitive), reset/verify no rompen sesiones ajenas indebidamente, revoke-sessions invalida refresh, expiración de cuenta se respeta en auth/proxy.
+3. **Planes/mantenimiento:** restricción de canales/catch-up/dispositivos aplicada en backend (no solo UI); guard no bloquea login/admin/bootstrap/health ni deja pasar a usuarios normales; `code=MAINTENANCE` traducido.
+4. **Impersonación:** trazabilidad `impersonatedBy`, stop restaura admin, no permite escalar privilegios ni impersonar admins, cookies/CSRF correctos, auditoría.
+5. **UI admin:** funcional en escritorio y móvil, estados de carga/error/vacío, formularios validados, sin XSS en campos (React escapa), rutas protegidas por rol, responsive.
+6. **Tests:** e2e de RBAC/auditoría, usuarios (último admin, reset, revoke), planes (acceso/catch-up), mantenimiento, dashboard, outbox/audit list, impersonación; smoke admin Playwright (tema, registro, usuario, canal, impersonación + banner + volver).
+
+---
+
+### Task 1: Backend admin — modelos, usuarios, planes, categorías, auditoría, outbox, dashboard, ajustes y mantenimiento
+
+**Files:** `src/plans/{plan.schema.ts,plans.service.ts,admin-plans.controller.ts,plans.module.ts}`, `src/admin/{admin-users.controller.ts,admin-users.service.ts,admin-content.controller.ts,admin-audit.controller.ts,admin-outbox.controller.ts,admin-dashboard.controller.ts,admin-appearance.controller.ts,admin-settings.controller.ts,admin-impersonation.controller.ts,admin.module.ts,dto/admin.dto.ts,audit-context.ts}`, `src/auth/{auth.service.ts,auth.controller.ts,schemas/user.schema.ts,schemas/session.schema.ts,auth.mapper.ts}`, `src/common/maintenance.guard.ts`, `src/settings/{settings.defaults.ts}`, `src/sources/m3u/m3u.parser.ts` + `sources.sync.service.ts` (patrones), `src/channels/channels.service.ts` + `epg/epg.service.ts` (plan access/catchup), `src/vod/playback-sessions.*` + `playback*` (live heartbeat), `src/app.module.ts`, `src/mail/*` (plantilla/outbox list), tests unitarios y e2e `admin.e2e-spec.ts`.
+
+**Interfaces:**
+- `Plan { name unique; description; maxDevices: number|null; allowCatchup: boolean; categoryIds: ObjectId[]; channelIds: ObjectId[]; active: boolean }`; `User.planId: ObjectId|null`. Admin CRUD `/admin/plans` (GET/POST/PATCH/DELETE, admin only; GET disponible support), audit `plan.create|update|delete`.
+- `GET /admin/users?search=&role=&status=&planId=&page=&limit=` → `{ items: AdminUserDto[], total, page, limit }` con `id,email,username,role,status,emailVerifiedAt,mustChangePassword,maxDevices,planId,expiresAt,locale,parentalEnabled,createdAt,lastActiveAt,activeSessionsCount`; `POST /admin/users`; `GET /admin/users/:id` → detalle + `sessions[]` activas + `favorites {channels, media}` + `history[]` + `plan`; `PATCH /admin/users/:id` (campos anteriores + `password?` opcional); `DELETE /admin/users/:id`; `POST /admin/users/:id/reset-password` (token+correo, devuelve `devResetUrl` solo si `DEV_EXPOSE_AUTH_TOKENS`), `POST /admin/users/:id/verify-email`, `POST /admin/users/:id/force-password-change`, `POST /admin/users/:id/revoke-sessions`. Protecciones último admin y auto-degradación/eliminación; `support` no puede tocar usuarios `admin` ni roles/estado que afecten admins (403 `FORBIDDEN`); audit `user.create|update|delete|reset_password|verify_email|force_password_change|revoke_sessions`.
+- Impersonación: `POST /admin/users/:id/impersonate` (solo admin, no a otro admin; crea sesión destino con `impersonatedBy=actor.id`), devuelve `LoginResponseDto` + `impersonatedBy` y en web cookies (`jv_rt`, `jv_csrf`, `jv_orig_rt` httpOnly con refresh del admin); `POST /auth/stop-impersonation` restaura sesión admin desde `jv_orig_rt` (web) o `{ adminRefreshToken }` (nativo); JWT incluye `imp`; `AuthUser.impersonatedBy` propagado; audit `user.impersonate`, `user.stop_impersonate`; `/auth/me` expone `impersonatedBy`.
+- Categorías admin: `GET/POST/PATCH/DELETE /admin/categories` (tipo live/vod, nombre, slug auto, orden/visible? ajustar esquema actual), audit `category.*`.
+- VOD edit: `PATCH /admin/vod/:id` (title, originalTitle, overview, poster, backdrop, year, runtimeMinutes, genres, languages, countries, cast, director, ageRating, trailerUrl, isVisible, popularity) sin tocar offers; audit `vod.update`.
+- Auditoría: `GET /admin/audit?actorId=&action=&entityType=&from=&to=&page=&limit=`; Outbox: `GET /admin/outbox?limit=` (últimos 50, sin secretos más allá de enlaces de dev generados en dev).
+- Dashboard: `GET /admin/dashboard` → `{ totals { users, channels, media, sources, epgSources }, activeUsersNow, activeLiveStreams, topChannels7d [{ id, name, views }], recentErrors [{ type, message, at, entityId? }] }`, con `User.lastActiveAt` actualizado en peticiones autenticadas (throttle) y heartbeat live (`POST /api/v1/playback/live-heartbeat` `{ channelId }` que upserta sesión `kind:'live'`; mobile LiveScreen lo envía cada 20 s mientras reproduce).
+- Ajustes: ampliar `GlobalSettings` con `smtp` ya existente + endpoints `PUT /admin/settings/smtp` `{ host, port, secure, user, password?, from }` (password cifrada; no se devuelve), `POST /admin/settings/smtp/test` `{ to }` (envía correo de prueba o guarda en outbox y devuelve `{ ok, outboxId }`), `classification` `{ seriesPatterns, seriesGroups, vodGroups, vodExtensions }` en `PATCH /admin/settings` y usado por `SourcesSyncService` al parsear; límites existentes. Auditar `settings.smtp`, `settings.smtp_test`.
+- Apariencia assets: `POST /admin/appearance/assets` multipart campo `file` + `kind` (`logo|favicon|background`), válidos png/jpg/jpeg/webp/svg/ico <=2MB, guarda `uploads/brand/<kind>-<timestamp>.<ext>`, devuelve `{ url }`; rechaza SVG peligrosos; audit `appearance.asset`. El override de tema puede referenciar `/uploads/brand/...` (revisar validación de URLs del tema y permitirlo en `resolveMediaUrl`/web).
+- Mantenimiento: `MaintenanceGuard` global tras `AuthGuard`/`RolesGuard`; si `settings.maintenance.enabled` y ruta no permitida y actor no es admin → `AppException('MAINTENANCE', 503, settings.maintenance.message || ...)`; permitir auth endpoints, public/bootstrap, health, proxy? bloquear proxy con MAINTENANCE; permitir admin autenticado. Tests e2e.
+- Plan enforcement: resolver plan en `AuthService`/`ChannelsService`/`EpgService`/`VodPlaybackService`/device slots: canales filtrados por `categoryIds/channelIds` (si arrays no vacíos), catch-up bloqueado si `allowCatchup=false` (hasCatchup false y POST 409 `CATCHUP_NOT_AVAILABLE`), `maxDevices`.
+- Tests unitarios: planes/permisos, patterns, guard; e2e `admin.e2e-spec.ts`: RBAC soporte/admin, último admin, crear/editar/eliminar usuario, reset/verify/revoke, plan restringe canal y catch-up, mantenimiento, dashboard + live heartbeat, categorías, VOD edit, audit list, outbox, SMTP test, assets upload (multipart), impersonación + stop, apariencia.
+
+### Task 2: UI `/admin` completa + mantenimiento/impersonación en app
+
+**Files:** `src/api/{admin.ts,types.ts}`, `src/features/admin/{AdminScreen.tsx,AdminLayout.tsx,AdminDashboard.tsx,AdminUsers.tsx,AdminUserDetail.tsx,AdminPlans.tsx,AdminSources.tsx,AdminChannels.tsx,AdminCategories.tsx,AdminEpg.tsx,AdminVod.tsx,AdminHome.tsx,AdminAppearance.tsx,AdminSettings.tsx,AdminAudit.tsx,AdminOutbox.tsx,shared.tsx}`, `src/app/(app)/admin.tsx` (y subrutas si aplica), `src/components/layout/AppShell.tsx`, `src/auth/AuthProvider.tsx`, `src/features/live/LiveScreen.tsx` (heartbeat), `src/i18n/{es,en}.ts`, `src/app/(auth)/login.tsx` (mostrar mantenimiento del bootstrap si procede).
+
+**Interfaces:**
+- `AdminScreen` con cabecera y pestañas/secciones (responsive en móvil como chips/scroll horizontal): Dashboard, Usuarios, Planes (admin), Contenido (Fuentes M3U, Canales, Categorías, EPG, VOD, Home), Apariencia, Ajustes, Auditoría, Outbox. Solo accesible a `admin`/`support` (si no, mensaje/redirect); `support` ve deshabilitadas las secciones solo-admin (Planes, claves TMDB/SMTP, impersonar).
+- **Dashboard:** tarjetas de totales, usuarios activos, directos activos, top canales 7 días, últimos errores; refresco manual/botón.
+- **Usuarios:** búsqueda/filtros/paginación, crear usuario, editar (rol, estado, plan, límite dispositivos, caducidad, forzar cambio, verificar, reset con enlace dev, revocar sesiones), eliminar con confirmación, ver detalle (sesiones, favoritos, historial, plan), impersonar (admin) con confirmación.
+- **Planes:** CRUD completo con selección de categorías/canales, límite dispositivos, catch-up y activo.
+- **Contenido:** fuentes M3U (listar, crear URL, subir fichero, sync ahora, habilitar/deshabilitar, prioridad/cron, eliminar), canales (listar con búsqueda/filtro disponible/visible, editar nombre/número/logo/EPG/visible/categoría, health check manual), categorías CRUD, EPG fuentes CRUD + sync, VOD (listar/filtros, editar metadatos/visibilidad, enriquecer individual/lote, clave TMDB + probar conexión), Home (hero CRUD y filas CRUD con tipos, orden, activo, selección de media).
+- **Apariencia:** editor JSON con validación y vista previa (guardar/aplicar/restablecer) + subida de logo/favicon/background con inserción de URL en el override + textos del login (brand/login.title/tagline).
+- **Ajustes:** formulario de registro/verificación/límites/TTL/bloqueo/mantenimiento (activar + mensaje), TMDB (clave/probar), SMTP (host/puerto/seguro/usuario/password/from + correo de prueba), patrones de clasificación M3U (JSON/texto) con guardar.
+- **Auditoría:** tabla filtrable por acción/actor/tipo/fecha paginada; **Outbox:** listado de últimos correos con asunto/destinatario/estado/fecha y detalle.
+- **Mantenimiento en app:** `AppShell` consulta bootstrap (`/public/bootstrap`) y si `maintenance.enabled` y usuario no admin muestra pantalla/bloque completo con el mensaje; admin ve banner de mantenimiento activo. `apiFetch` traduce `MAINTENANCE` (`auth.errors.MAINTENANCE`).
+- **Impersonación en app:** al impersonar, AuthProvider guarda el `LoginResponseDto` y marca `impersonatedBy`; `AppShell` muestra banner “Estás viendo como X · Volver a admin” con botón que llama `POST /auth/stop-impersonation` (web: cookies; nativo: enviar `adminRefreshToken` guardado) y restaura sesión original; auditoría.
+- **Live heartbeat:** `LiveScreen` envía `POST /playback/live-heartbeat` al reproducir y cada 20 s (limpieza al desmontar/cambiar canal); errores silenciosos.
+- i18n es/en con paridad para todo el panel; typecheck; tests; `expo export -p web`.
+- Smoke Playwright admin: login admin → `/admin` → cambiar tema/color y verificar aplicación → cambiar modo de registro y restaurar → crear/editar/suspender usuario demo (o usuario nuevo) → editar un canal (visibilidad) → activar mantenimiento y comprobar bloqueo de demo + acceso admin → desactivar → impersonar demo, ver banner, volver a admin → auditoría muestra acciones → móvil panel admin básico; 0 errores de consola y RBAC verificado (demo no ve admin).
+
+### Task 3: Cierre Fase 5
+
+- `npm run openapi`, `docker-compose.yml` (flags/entorno si aplica, p.ej. SMTP env ya no necesario porque se configura en admin), `.env.example` (si añade variables), README (panel admin completo, planes, mantenimiento, impersonación, SMTP/outbox, patrones M3U, assets), roadmap Phase 5 completada.
+- `npm run verify`, `npm run typecheck -w @josetev/mobile`, `npm run export:web`, `docker compose config`, smoke Playwright; revisión final de fase y resumen.
