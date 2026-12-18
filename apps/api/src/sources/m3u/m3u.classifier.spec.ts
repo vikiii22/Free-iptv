@@ -32,10 +32,10 @@ describe('clasificador M3U', () => {
     expect(result.vod).toMatchObject({ title: 'Sintel', year: null });
   });
 
-  it('clasifica series por patrón SxxExx', () => {
+  it('clasifica series por patrón SxxExx separando serie y episodio', () => {
     const result = classifyEntry('Cortos Blender S01E02 - Sintel', 'Cortos Blender', 'https://cdn.example/s01e02.mp4');
     expect(result.kind).toBe('series');
-    expect(result.vod).toMatchObject({ title: 'Cortos Blender - Sintel', season: 1, episode: 2 });
+    expect(result.vod).toMatchObject({ title: 'Cortos Blender', season: 1, episode: 2, episodeTitle: 'Sintel' });
   });
 
   it('clasifica series por patrón Temporada/Capítulo y por grupo de series', () => {

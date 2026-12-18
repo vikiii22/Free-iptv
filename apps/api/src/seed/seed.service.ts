@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { Inject, Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Types } from 'mongoose';
@@ -8,6 +9,9 @@ import { User } from '../auth/schemas/user.schema.js';
 import type { UserRole } from '../auth/auth.types.js';
 import { ENV } from '../config/config.module.js';
 import type { EnvConfig } from '../config/env.js';
+import { Source, emptySyncStats } from '../sources/schemas/source.schema.js';
+import { computeNextSyncAt } from '../sources/source-cron.js';
+import { SourcesSyncService } from '../sources/sources.sync.service.js';
 import {
   SEED_ADMIN_MAX_DEVICES,
   SEED_ADMIN_USERNAME,
@@ -24,7 +28,14 @@ export interface SeedResult {
   createdAdmin: boolean;
   createdDemo: boolean;
   demoInviteCode: string;
+  demoSourceName: string;
+  demoChannels: number;
+  demoMovies: number;
+  demoSeries: number;
 }
+
+const DEMO_SOURCE_NAME = 'Demo JoseteV';
+const DEMO_SOURCE_CRON = '0 4 * * *';
 
 @Injectable()
 export class SeedService implements OnApplicationBootstrap {
@@ -33,8 +44,10 @@ export class SeedService implements OnApplicationBootstrap {
   constructor(
     @InjectModel(User.name) private readonly userModel: Model<User>,
     @InjectModel(InviteCode.name) private readonly inviteModel: Model<InviteCode>,
+    @InjectModel(Source.name) private readonly sourceModel: Model<Source>,
     @Inject(ENV) private readonly env: EnvConfig,
     private readonly passwords: PasswordService,
+    private readonly sourcesSyncService: SourcesSyncService,
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
@@ -102,6 +115,37 @@ export class SeedService implements OnApplicationBootstrap {
       .exec();
   }
 
+  private async ensureDemoSource(adminId: string): Promise<{ channels: number; movies: number; series: number }> {
+    const filePath = fileURLToPath(new URL('../../assets/demo/demo.m3u', import.meta.url));
+    let source = await this.sourceModel.findOne({ name: DEMO_SOURCE_NAME }).exec();
+    if (
+      source &&
+      source.lastSyncStatus === 'ok' &&
+      (source.lastSyncStats?.channels ?? 0) > 0
+    ) {
+      const stats = { ...emptySyncStats(), ...(source.lastSyncStats ?? {}) };
+      return { channels: stats.channels, movies: stats.movies, series: stats.series };
+    }
+    if (!source) {
+      source = await this.sourceModel.create({
+        name: DEMO_SOURCE_NAME,
+        type: 'upload',
+        urlEncrypted: null,
+        filePath,
+        enabled: true,
+        priority: 10,
+        syncCron: DEMO_SOURCE_CRON,
+        nextSyncAt: computeNextSyncAt(DEMO_SOURCE_CRON),
+        lastSyncStatus: 'never',
+        lastSyncError: null,
+        lastSyncStats: emptySyncStats(),
+        createdBy: new Types.ObjectId(adminId),
+      });
+    }
+    const stats = await this.sourcesSyncService.syncSource(source._id.toString());
+    return { channels: stats.channels, movies: stats.movies, series: stats.series };
+  }
+
   async run(): Promise<SeedResult> {
     const admin = await this.ensureUser({
       email: this.env.seedAdminEmail,
@@ -118,12 +162,17 @@ export class SeedService implements OnApplicationBootstrap {
       maxDevices: SEED_DEMO_MAX_DEVICES,
     });
     await this.ensureInvite(admin.id);
+    const demoStats = await this.ensureDemoSource(admin.id);
     return {
       adminEmail: this.env.seedAdminEmail,
       demoEmail: this.env.seedDemoEmail,
       createdAdmin: admin.created,
       createdDemo: demo.created,
       demoInviteCode: SEED_INVITE_CODE,
+      demoSourceName: DEMO_SOURCE_NAME,
+      demoChannels: demoStats.channels,
+      demoMovies: demoStats.movies,
+      demoSeries: demoStats.series,
     };
   }
 }

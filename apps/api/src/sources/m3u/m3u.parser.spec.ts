@@ -79,8 +79,13 @@ describe('parseM3u', () => {
     expect(movie?.vod).toMatchObject({ title: 'Big Buck Bunny', year: 2008 });
     const episodes = result.entries.filter((entry) => entry.kind === 'series');
     expect(episodes).toHaveLength(2);
-    expect(episodes[0]?.vod).toMatchObject({ title: 'Cortos Blender - Sintel', season: 1, episode: 2 });
-    expect(episodes[1]?.vod).toMatchObject({ episode: 3 });
+    expect(episodes[0]?.vod).toMatchObject({
+      title: 'Cortos Blender',
+      season: 1,
+      episode: 2,
+      episodeTitle: 'Sintel',
+    });
+    expect(episodes[1]?.vod).toMatchObject({ title: 'Cortos Blender', episode: 3, episodeTitle: 'Tears of Steel' });
   });
 
   it('tolera entradas malformadas sin abortar y las reporta en errors', () => {

@@ -7,6 +7,9 @@ import type { Model } from 'mongoose';
 import { PasswordService } from '../auth/password.service.js';
 import { InviteCode } from '../auth/schemas/invite-code.schema.js';
 import { User } from '../auth/schemas/user.schema.js';
+import { Channel } from '../channels/schemas/channel.schema.js';
+import { Source } from '../sources/schemas/source.schema.js';
+import { MediaItem } from '../vod/schemas/media-item.schema.js';
 import { setTestEnv } from '../../test/test-env.js';
 import { AppModule } from '../app.module.js';
 import { SeedService } from './seed.service.js';
@@ -17,6 +20,9 @@ describe('SeedService', () => {
   let seedService: SeedService;
   let userModel: Model<User>;
   let inviteModel: Model<InviteCode>;
+  let channelModel: Model<Channel>;
+  let mediaModel: Model<MediaItem>;
+  let sourceModel: Model<Source>;
   let passwords: PasswordService;
 
   beforeAll(async () => {
@@ -31,8 +37,17 @@ describe('SeedService', () => {
     seedService = app.get(SeedService);
     userModel = app.get<Model<User>>(getModelToken(User.name));
     inviteModel = app.get<Model<InviteCode>>(getModelToken(InviteCode.name));
+    channelModel = app.get<Model<Channel>>(getModelToken(Channel.name));
+    mediaModel = app.get<Model<MediaItem>>(getModelToken(MediaItem.name));
+    sourceModel = app.get<Model<Source>>(getModelToken(Source.name));
     passwords = app.get(PasswordService);
-    await Promise.all([userModel.init(), inviteModel.init()]);
+    await Promise.all([
+      userModel.init(),
+      inviteModel.init(),
+      channelModel.init(),
+      mediaModel.init(),
+      sourceModel.init(),
+    ]);
   });
 
   afterAll(async () => {
@@ -40,7 +55,7 @@ describe('SeedService', () => {
     await mongo?.stop();
   });
 
-  it('es idempotente y crea admin, demo e invitación una sola vez', async () => {
+  it('es idempotente y crea admin, demo, invitación y fuente demo una sola vez', async () => {
     const first = await seedService.run();
     expect(first).toEqual({
       adminEmail: 'admin@seed.local',
@@ -48,7 +63,14 @@ describe('SeedService', () => {
       createdAdmin: true,
       createdDemo: true,
       demoInviteCode: 'JOSETE-DEMO',
+      demoSourceName: 'Demo JoseteV',
+      demoChannels: 6,
+      demoMovies: 6,
+      demoSeries: 2,
     });
+    expect(await channelModel.countDocuments({})).toBe(6);
+    expect(await mediaModel.countDocuments({ kind: 'movie' })).toBe(6);
+    expect(await mediaModel.countDocuments({ kind: 'series' })).toBe(2);
 
     const second = await seedService.run();
     expect(second).toEqual({
@@ -57,7 +79,13 @@ describe('SeedService', () => {
       createdAdmin: false,
       createdDemo: false,
       demoInviteCode: 'JOSETE-DEMO',
+      demoSourceName: 'Demo JoseteV',
+      demoChannels: 6,
+      demoMovies: 6,
+      demoSeries: 2,
     });
+    expect(await channelModel.countDocuments({})).toBe(6);
+    expect(await sourceModel.countDocuments({ name: 'Demo JoseteV' })).toBe(1);
 
     expect(await userModel.countDocuments({ email: 'admin@seed.local' })).toBe(1);
     expect(await userModel.countDocuments({ email: 'demo@seed.local' })).toBe(1);

@@ -165,7 +165,37 @@ export function classifyEntry(
         : episodeMatch
           ? Number(episodeMatch[1])
           : null;
-    const withYear = removeYear(cleanSeriesTitle(baseTitle));
+
+    let start = -1;
+    let end = -1;
+    if (episodeSxe && episodeSxe.index !== undefined) {
+      start = episodeSxe.index;
+      end = start + episodeSxe[0].length;
+    } else if (episodeX && episodeX.index !== undefined) {
+      start = episodeX.index;
+      end = start + episodeX[0].length;
+    } else if (seasonMatch && episodeMatch) {
+      const seasonIndex = seasonMatch.index ?? 0;
+      const episodeIndex = episodeMatch.index ?? 0;
+      start = Math.min(seasonIndex, episodeIndex);
+      end = Math.max(seasonIndex + seasonMatch[0].length, episodeIndex + episodeMatch[0].length);
+    } else if (customMatch) {
+      const match = customMatch.exec(baseTitle);
+      if (match && match.index !== undefined) {
+        start = match.index;
+        end = start + match[0].length;
+      }
+    }
+
+    let seriesTitle = baseTitle;
+    let episodeTitle: string | null = null;
+    if (start >= 0 && end > start) {
+      const prefix = collapse(baseTitle.slice(0, start));
+      const suffix = collapse(baseTitle.slice(end).replace(/^[\s\-–—:._)]+/, ''));
+      seriesTitle = prefix || collapse(groupTitle ?? '') || baseTitle;
+      episodeTitle = prefix && suffix ? suffix : null;
+    }
+    const withYear = removeYear(seriesTitle);
     return {
       kind: 'series',
       vod: {
@@ -173,7 +203,7 @@ export function classifyEntry(
         year: withYear.year,
         season,
         episode,
-        episodeTitle: null,
+        episodeTitle,
       },
     };
   }

@@ -263,7 +263,7 @@ export class SourcesSyncService {
             if (!episode) {
               episode = {
                 episodeNumber,
-                title: entry.name,
+                title: entry.vod.episodeTitle ?? entry.vod.title,
                 overview: '',
                 still: null,
                 runtimeMinutes: null,
@@ -272,6 +272,8 @@ export class SourcesSyncService {
               };
               season.episodes.push(episode);
               season.episodes.sort((first, second) => first.episodeNumber - second.episodeNumber);
+            } else if (entry.vod.episodeTitle) {
+              episode.title = entry.vod.episodeTitle;
             }
             episode.offers = [
               ...(episode.offers ?? []).filter((item) => String(item.sourceId) !== String(sourceOid)),
