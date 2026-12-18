@@ -1,6 +1,14 @@
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 
+export interface FeatureFlags {
+  tmdb: boolean;
+  addons: boolean;
+  live: boolean;
+  epg: boolean;
+  vod: boolean;
+}
+
 export interface EnvConfig {
   nodeEnv: 'development' | 'test' | 'production';
   isProduction: boolean;
@@ -21,6 +29,7 @@ export interface EnvConfig {
   seedDemoEmail: string;
   seedDemoPassword: string;
   appVersion: string;
+  features: FeatureFlags;
 }
 
 export class EnvValidationError extends Error {
@@ -120,5 +129,12 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env, cwd = process.c
     seedDemoEmail: (source.SEED_DEMO_EMAIL ?? 'demo@josetev.local').trim().toLowerCase(),
     seedDemoPassword: source.SEED_DEMO_PASSWORD ?? 'Demo1234!',
     appVersion: (source.APP_VERSION ?? '0.1.0').trim(),
+    features: {
+      tmdb: toBool(source.FEATURE_TMDB, false),
+      addons: toBool(source.FEATURE_ADDONS, false),
+      live: toBool(source.FEATURE_LIVE, false),
+      epg: toBool(source.FEATURE_EPG, false),
+      vod: toBool(source.FEATURE_VOD, false),
+    },
   };
 }
