@@ -11,9 +11,18 @@ import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 async function main(): Promise<void> {
   const mongo = await MongoMemoryServer.create({ instance: { dbName: 'josetev' } });
 
+  const memoryPort = process.env.MEMORY_PORT ?? '3000';
+  const memoryHost = process.env.MEMORY_HOST?.trim() || '127.0.0.1';
+  const publicApiUrl =
+    process.env.MEMORY_PUBLIC_API_URL?.trim() || `http://localhost:${memoryPort}/api/v1`;
+  const webPublicUrl =
+    process.env.MEMORY_WEB_PUBLIC_URL?.trim() || 'http://localhost:8081';
+  const corsOrigins =
+    process.env.MEMORY_CORS_ORIGINS?.trim() || 'http://localhost:8081,http://localhost:8080';
+
   process.env.NODE_ENV = 'development';
-  process.env.PORT = process.env.MEMORY_PORT ?? '3000';
-  process.env.HOST = '127.0.0.1';
+  process.env.PORT = memoryPort;
+  process.env.HOST = memoryHost;
   process.env.MONGODB_URI = mongo.getUri();
   delete process.env.REDIS_URL;
   process.env.JWT_ACCESS_SECRET = 'josetev-memory-dev-access-secret-0123456789-abcdef';
@@ -21,9 +30,9 @@ async function main(): Promise<void> {
   process.env.DEV_EXPOSE_AUTH_TOKENS = 'true';
   process.env.ALLOW_PRIVATE_UPSTREAMS = 'true';
   process.env.SEED_ON_START = 'true';
-  process.env.CORS_ORIGINS = 'http://localhost:8081,http://localhost:8080';
-  process.env.WEB_PUBLIC_URL = 'http://localhost:8081';
-  process.env.PUBLIC_API_URL = `http://localhost:${process.env.PORT}/api/v1`;
+  process.env.CORS_ORIGINS = corsOrigins;
+  process.env.WEB_PUBLIC_URL = webPublicUrl;
+  process.env.PUBLIC_API_URL = publicApiUrl;
   process.env.HEALTH_CHECK_CRON = '*/5 * * * *';
   process.env.ALLOW_PRIVATE_UPSTREAMS = 'true';
   process.env.THEME_FILE = fileURLToPath(new URL('../../../../theme.json', import.meta.url));
@@ -44,7 +53,7 @@ async function main(): Promise<void> {
   const port = Number(process.env.PORT);
   await app.listen(port, process.env.HOST);
 
-  console.log(`[memory] API lista en http://localhost:${port}/api/v1 (Mongo en memoria, seed activado)`);
+  console.log(`[memory] API lista en ${publicApiUrl} (escuchando en ${memoryHost}:${memoryPort})`);
   console.log(`[memory] Swagger en http://localhost:${port}/api/docs`);
 
   let closing = false;

@@ -313,7 +313,11 @@ npm run export:web                    # export estático Expo web
 - **Web/PWA:** `web.output: "single"`, manifest, service worker (no cachea `/api`, `/uploads` ni vídeo), iconos 192/512/maskable.
 - **Móvil:** `npx expo start` o development build (`npx expo run:android` / `run:ios`). `expo-video` queda configurado con PiP y reproducción en segundo plano para builds nativas.
 - **Android TV:** dependencia `react-native` → `npm:react-native-tvos@0.88-stable`, plugin `@react-native-tvos/config-tv` y perfiles EAS `development_tv`, `preview_tv`, `production_tv` (`EXPO_TV=1`). Para prebuild local: `EXPO_TV=1 npx expo prebuild --clean` (no ejecutado en este entorno).
-- **API en dispositivos físicos:** define `EXPO_PUBLIC_API_URL` con la IP de tu máquina (p. ej. `http://192.168.1.50:3000/api/v1`); en emulador Android sin variable se usa `http://10.0.2.2:3000/api/v1`.
+- **API en dispositivos físicos (iPhone/Android):** misma Wi-Fi que el PC, usa la IP LAN del PC (ej. `192.168.1.50`) y permite los puertos `3000`/`8081` en el firewall. Con el arranque en memoria:
+  - API: `MEMORY_HOST=0.0.0.0 MEMORY_PUBLIC_API_URL=http://192.168.1.50:3000/api/v1 MEMORY_CORS_ORIGINS=http://192.168.1.50:8081 MEMORY_WEB_PUBLIC_URL=http://192.168.1.50:8081 npm run dev:api:memory`
+  - Web/PWA: `EXPO_PUBLIC_API_URL=http://192.168.1.50:3000/api/v1 npm run export:web` y `HOST=0.0.0.0 PORT=8081 npm run web:serve`; abrir `http://192.168.1.50:8081` en Safari.
+  - App nativa: `EXPO_PUBLIC_API_URL=http://192.168.1.50:3000/api/v1 npm run dev:mobile -- --lan` (Expo Go), o development build con `npx expo run:ios --device` en un Mac con Xcode / EAS Build. En builds nativas iOS el HTTP local requiere configurar ATS (`NSAllowsLocalNetworking`) o usar HTTPS.
+- **App nativa:** en emulador Android sin variable se usa `http://10.0.2.2:3000/api/v1`; en iOS el reproductor nativo usa `expo-video` (HLS) y no tiene el fallback web `mpegts.js`/transcode.
 
 ---
 
