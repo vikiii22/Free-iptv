@@ -19,28 +19,31 @@ import {
 } from '@nestjs/swagger';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { Throttle } from '@nestjs/throttler';
-import { CurrentUser, Public } from '../common/decorators.js';
+import { CurrentUser, Public, Roles } from '../common/decorators.js';
 import { AppException } from '../common/app-exception.js';
 import { ENV } from '../config/config.module.js';
 import type { EnvConfig } from '../config/env.js';
 import { AuthService, type AuthResult } from './auth.service.js';
 import {
   CSRF_COOKIE,
-  CSRF_COOKIE_PATH,
+  IMPERSONATION_COOKIE,
   REFRESH_COOKIE,
-  REFRESH_COOKIE_PATH,
 } from './auth.types.js';
-import type { ClientMode, RequestMeta } from './auth.types.js';
+import type { AuthUser, ClientMode, RequestMeta } from './auth.types.js';
 import { isValidCsrf } from './csrf.js';
+import { AuditService } from '../audit/audit.service.js';
+import { auditContext } from '../admin/audit-context.js';
 import {
   ChangePasswordDto,
   ForgotPasswordDto,
+  ImpersonateUserDto,
   LoginDto,
   LogoutDto,
   RefreshDto,
   RegisterDto,
   ResendVerificationDto,
   ResetPasswordDto,
+  StopImpersonationDto,
   UpdateMeDto,
   VerifyEmailDto,
 } from './dto/auth.dto.js';
@@ -74,7 +77,14 @@ function requestMeta(req: FastifyRequest): RequestMeta {
   return { ip: req.ip ?? '', userAgent: header(req, 'user-agent') ?? '' };
 }
 
-import { readCookie, serializeCookie, setResponseCookies } from './cookies.js';
+import {
+  buildAuthCookieHeaders,
+  expiredAuthCookies,
+  expiredImpersonationCookie,
+  impersonationCookie,
+  readCookie,
+  setResponseCookies,
+} from './cookies.js';
 
 @ApiTags('auth')
 @Controller('auth')
@@ -82,43 +92,15 @@ export class AuthController {
   constructor(
     private readonly authService: AuthService,
     @Inject(ENV) private readonly env: EnvConfig,
+    private readonly auditService: AuditService,
   ) {}
 
-  private setAuthCookies(reply: FastifyReply, result: AuthResult): void {
-    const maxAge = Math.max(1, Math.floor((result.refreshExpiresAt.getTime() - Date.now()) / 1000));
-    const base = { sameSite: 'Lax' as const, secure: this.env.isProduction };
-    setResponseCookies(reply, [
-      serializeCookie(REFRESH_COOKIE, result.refreshToken, {
-        ...base,
-        httpOnly: true,
-        path: REFRESH_COOKIE_PATH,
-        maxAgeSeconds: maxAge,
-      }),
-      serializeCookie(CSRF_COOKIE, result.csrfToken, {
-        ...base,
-        httpOnly: false,
-        path: CSRF_COOKIE_PATH,
-        maxAgeSeconds: maxAge,
-      }),
-    ]);
+  private setAuthCookies(reply: FastifyReply, result: AuthResult, extra: string[] = []): void {
+    setResponseCookies(reply, buildAuthCookieHeaders(this.env.isProduction, result, extra));
   }
 
   private clearAuthCookies(reply: FastifyReply): void {
-    const base = { sameSite: 'Lax' as const, secure: this.env.isProduction };
-    setResponseCookies(reply, [
-      serializeCookie(REFRESH_COOKIE, '', {
-        ...base,
-        httpOnly: true,
-        path: REFRESH_COOKIE_PATH,
-        maxAgeSeconds: 0,
-      }),
-      serializeCookie(CSRF_COOKIE, '', {
-        ...base,
-        httpOnly: false,
-        path: CSRF_COOKIE_PATH,
-        maxAgeSeconds: 0,
-      }),
-    ]);
+    setResponseCookies(reply, expiredAuthCookies(this.env.isProduction, [expiredImpersonationCookie(this.env.isProduction)]));
   }
 
   private webResponse(result: AuthResult): LoginResponseDto {
@@ -127,6 +109,7 @@ export class AuthController {
       accessToken: result.accessToken,
       expiresIn: result.expiresIn,
       csrfToken: result.csrfToken,
+      impersonatedBy: result.impersonatedBy ?? null,
     };
   }
 
@@ -136,6 +119,7 @@ export class AuthController {
       accessToken: result.accessToken,
       expiresIn: result.expiresIn,
       refreshToken: result.refreshToken,
+      impersonatedBy: result.impersonatedBy ?? null,
     };
   }
 
@@ -249,8 +233,88 @@ export class AuthController {
   @Get('me')
   @ApiBearerAuth()
   @ApiOkResponse({ type: PublicUserDto })
-  me(@CurrentUser('id') userId: string): Promise<PublicUserDto> {
-    return this.authService.getMe(userId);
+  async me(@CurrentUser() user: AuthUser): Promise<PublicUserDto> {
+    const dto = await this.authService.getMe(user.id);
+    return { ...dto, impersonatedBy: user.impersonatedBy };
+  }
+
+  @Post('impersonate')
+  @Roles('admin')
+  @HttpCode(200)
+  @ApiBearerAuth()
+  @ApiOkResponse({ type: LoginResponseDto, description: 'Sesión del usuario impersonado' })
+  async impersonate(
+    @Body() dto: ImpersonateUserDto,
+    @CurrentUser() actor: AuthUser,
+    @Req() req: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ): Promise<LoginResponseDto> {
+    const mode = clientMode(req);
+    const originalRefreshToken = mode === 'web' ? readCookie(req, REFRESH_COOKIE) : undefined;
+    if (actor.role !== 'admin') throw new AppException('FORBIDDEN', 403, 'Solo un administrador puede impersonar');
+    if (dto.userId === actor.id) {
+      throw new AppException('CANNOT_IMPERSONATE_SELF', 400, 'No puedes impersonarte a ti mismo');
+    }
+    const result = await this.authService.impersonate(actor, dto.userId, requestMeta(req), mode);
+    await this.auditService.log({
+      ...auditContext(req, actor),
+      action: 'user.impersonate',
+      entityType: 'user',
+      entityId: dto.userId,
+      changes: { targetUserId: dto.userId },
+    });
+    if (mode === 'native') return this.nativeResponse(result);
+    setResponseCookies(
+      reply,
+      buildAuthCookieHeaders(this.env.isProduction, result, [
+        impersonationCookie(this.env.isProduction, originalRefreshToken ?? ''),
+      ]),
+    );
+    return this.webResponse(result);
+  }
+
+  @Public()
+  @Post('stop-impersonation')
+  @HttpCode(200)
+  @ApiOkResponse({ type: LoginResponseDto, description: 'Restaura la sesión del administrador original' })
+  async stopImpersonation(
+    @Body() dto: StopImpersonationDto,
+    @Req() req: FastifyRequest,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ): Promise<LoginResponseDto> {
+    const mode = clientMode(req);
+    let currentRefreshToken: string | null | undefined;
+    let adminRefreshToken: string | null | undefined;
+    if (mode === 'native') {
+      currentRefreshToken = dto.refreshToken;
+      adminRefreshToken = dto.adminRefreshToken;
+    } else {
+      this.assertWebCsrf(req);
+      currentRefreshToken = readCookie(req, REFRESH_COOKIE);
+      adminRefreshToken = readCookie(req, IMPERSONATION_COOKIE);
+    }
+    const result = await this.authService.stopImpersonation({
+      currentRefreshToken,
+      adminRefreshToken,
+      meta: requestMeta(req),
+    });
+    await this.auditService.log({
+      ...auditContext(req, {
+        id: result.user.id,
+        email: result.user.email,
+        username: result.user.username,
+        role: result.user.role,
+        sessionId: '',
+        impersonatedBy: null,
+      }),
+      action: 'user.stop_impersonate',
+      entityType: 'user',
+      entityId: result.stoppedUserId,
+      changes: { impersonatedUserId: result.stoppedUserId },
+    });
+    if (mode === 'native') return this.nativeResponse(result);
+    this.setAuthCookies(reply, result, [expiredImpersonationCookie(this.env.isProduction)]);
+    return this.webResponse(result);
   }
 
   @Patch('me')

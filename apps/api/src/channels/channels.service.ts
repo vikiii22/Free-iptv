@@ -21,6 +21,7 @@ import type {
 } from '../sources/dto/source.dto.js';
 import { pickPlayableOffer, type SourcePriorityLike } from './channel-offers.js';
 import { Channel } from './schemas/channel.schema.js';
+import { PlansService } from '../plans/plans.service.js';
 
 export interface PlayableChannelStream {
   channelId: string;
@@ -79,6 +80,7 @@ export class ChannelsService {
     @InjectModel(EpgProgram.name) private readonly epgProgramModel: Model<EpgProgram>,
     private readonly favoritesService: FavoritesService,
     private readonly encryption: EncryptionService,
+    private readonly plansService: PlansService,
   ) {}
 
   async getSourceInfoMap(): Promise<Map<string, SourceInfo>> {
@@ -112,12 +114,14 @@ export class ChannelsService {
     return new Map(docs.map((doc) => [String(doc._id), doc.name]));
   }
 
-  async getChannelCategories(): Promise<LiveChannelCategoryDto[]> {
+  async getChannelCategories(userId?: string): Promise<LiveChannelCategoryDto[]> {
+    const plan = userId ? await this.plansService.resolveForUser(userId) : null;
+    const planFilter = this.plansService.channelFilter(plan);
     const [categories, counts] = await Promise.all([
       this.categoryModel.find({ type: 'live', visible: true }).sort({ sort: 1, name: 1 }).lean().exec(),
       this.channelModel
         .aggregate<{ _id: Types.ObjectId; count: number }>([
-          { $match: { available: true, isVisible: true, categoryId: { $ne: null } } },
+          { $match: { available: true, isVisible: true, categoryId: { $ne: null }, ...planFilter } },
           { $group: { _id: '$categoryId', count: { $sum: 1 } } },
         ])
         .exec(),
@@ -137,7 +141,8 @@ export class ChannelsService {
     const favoriteIds = await this.favoritesService.getFavoriteIds(userId, 'channel');
     if (query.favoritesOnly && favoriteIds.size === 0) return [];
 
-    const filter: Record<string, unknown> = { available: true, isVisible: true };
+    const plan = await this.plansService.resolveForUser(userId);
+    const filter: Record<string, unknown> = { available: true, isVisible: true, ...this.plansService.channelFilter(plan) };
     if (query.categoryId) filter.categoryId = new Types.ObjectId(query.categoryId);
     if (query.search?.trim()) {
       filter.name = { $regex: escapeRegex(query.search.trim()), $options: 'i' };
@@ -214,10 +219,19 @@ export class ChannelsService {
     }
     const channel = await this.channelModel
       .findOne({ _id: new Types.ObjectId(channelId), isVisible: true })
-      .select('_id')
+      .select('_id categoryId')
       .lean()
       .exec();
     if (!channel) throw new AppException('CHANNEL_NOT_FOUND', 404, 'Canal no encontrado');
+    const plan = await this.plansService.resolveForUser(userId);
+    if (
+      !this.plansService.canAccessChannel(plan, {
+        id: String(channel._id),
+        categoryId: channel.categoryId ? String(channel.categoryId) : null,
+      })
+    ) {
+      throw new AppException('CHANNEL_NOT_FOUND', 404, 'Canal no encontrado');
+    }
     const result = await this.favoritesService.setFavorite(userId, 'channel', channelId, favorite);
     return { favorite: result };
   }

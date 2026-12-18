@@ -3,7 +3,6 @@ import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Types, type Model } from 'mongoose';
 import type { AuthUser } from '../auth/auth.types.js';
 import { Channel } from '../channels/schemas/channel.schema.js';
-import { effectiveAgeRating } from '../common/age-rating.js';
 import { AppException } from '../common/app-exception.js';
 import { EncryptionService } from '../common/encryption.service.js';
 import { pickPlayableOffer, type SourcePriorityLike } from '../channels/channel-offers.js';
@@ -142,8 +141,8 @@ export class VodPlaybackService {
       throw new AppException('EPISODE_NOT_FOUND', 404, 'El episodio no existe');
     }
 
-    const effectiveRating = effectiveAgeRating(media.ageRating);
     await this.parental.assertUnlocked(user, String(media._id), media.ageRating, dto.parentalUnlockToken);
+    const parentalVersion = await this.parental.getPinVersion(user.id);
 
     const offers =
       media.kind === 'movie'
@@ -162,6 +161,7 @@ export class VodPlaybackService {
       sessionId: user.sessionId,
       mediaId: String(media._id),
       episodeId: resolvedEpisodeId,
+      parentalVersion,
       ttlSeconds,
     });
     const positionSeconds = await this.sessions.getResumePosition(
@@ -169,7 +169,6 @@ export class VodPlaybackService {
       String(media._id),
       resolvedEpisodeId,
     );
-    void effectiveRating;
     return {
       proxyUrl: `${this.env.publicApiUrl}/proxy/stream?t=${encodeURIComponent(token)}`,
       expiresAt: expiresAt.toISOString(),

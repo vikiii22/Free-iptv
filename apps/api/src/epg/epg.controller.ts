@@ -20,22 +20,25 @@ export class EpgController {
 
   @Get()
   @ApiOkResponse({ type: EpgGridDto })
-  async grid(@Query() query: EpgQueryDto): Promise<EpgGridDto> {
-    return this.epgService.getGrid(query.tzOffset ?? 0, query.date, query.limit ?? 60);
+  async grid(@CurrentUser('id') userId: string, @Query() query: EpgQueryDto): Promise<EpgGridDto> {
+    return this.epgService.getGrid(userId, query.tzOffset ?? 0, query.date, query.limit ?? 60);
   }
 
   @Get('search')
   @ApiOkResponse({ type: EpgSearchResponseDto })
-  async search(@Query() query: EpgSearchQueryDto): Promise<EpgSearchResponseDto> {
+  async search(
+    @CurrentUser('id') userId: string,
+    @Query() query: EpgSearchQueryDto,
+  ): Promise<EpgSearchResponseDto> {
     return {
-      items: await this.epgService.search(query.q, query.tzOffset ?? 0, query.date),
+      items: await this.epgService.search(userId, query.q, query.tzOffset ?? 0, query.date),
     };
   }
 
   @Get('programs/:id')
   @ApiOkResponse({ type: EpgProgramDetailDto })
-  program(@Param('id') id: string): Promise<EpgProgramDetailDto> {
-    return this.epgService.getProgramDetail(id);
+  program(@CurrentUser('id') userId: string, @Param('id') id: string): Promise<EpgProgramDetailDto> {
+    return this.epgService.getProgramDetail(userId, id);
   }
 
   @Post('programs/:id/catchup')

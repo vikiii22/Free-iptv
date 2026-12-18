@@ -91,7 +91,10 @@ export function VodDetailScreen(): React.JSX.Element {
       const { position, duration } = progressRef.current;
       try {
         if (ended) {
-          await endPlaybackSession(sessionId, { positionSeconds: duration > 0 ? duration : position });
+          await endPlaybackSession(sessionId, {
+            positionSeconds: duration > 0 ? duration : position,
+            ...(duration > 0 ? { durationSeconds: duration } : {}),
+          });
         } else {
           await updatePlaybackSession(sessionId, {
             positionSeconds: position,
@@ -217,20 +220,22 @@ export function VodDetailScreen(): React.JSX.Element {
         void requestTicket(undefined);
         return;
       }
-      let target = episodeId ?? detail.progress?.episodeId ?? undefined;
-      const exists = target
-        ? detail.seasons.some((season) => season.episodes.some((episode) => episode.id === target && episode.available))
-        : false;
-      if (!exists) {
-        target = detail.seasons.flatMap((season) => season.episodes).find((episode) => episode.available)?.id;
+      const availableIds = new Set(
+        detail.seasons.flatMap((season) => season.episodes.filter((episode) => episode.available).map((episode) => episode.id)),
+      );
+      let target = episodeId;
+      if (!target && initialEpisode && availableIds.has(initialEpisode)) target = initialEpisode;
+      if (!target && detail.progress?.episodeId && availableIds.has(detail.progress.episodeId)) {
+        target = detail.progress.episodeId;
       }
+      if (!target) target = [...availableIds][0];
       if (!target) {
         setPlayError(t('vod.noEpisodes'));
         return;
       }
       void requestTicket(target);
     },
-    [detail, requestTicket, t],
+    [detail, initialEpisode, requestTicket, t],
   );
 
   const toggleFavorite = useCallback(async (): Promise<void> => {

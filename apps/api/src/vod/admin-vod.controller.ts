@@ -1,11 +1,13 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import type { FastifyRequest } from 'fastify';
 import { auditContext } from '../admin/audit-context.js';
+import type { UpdateAdminVodDto } from '../admin/dto/admin-panel.dto.js';
 import { AuditService } from '../audit/audit.service.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { CurrentUser, Roles } from '../common/decorators.js';
 import {
+  AdminVodItemDto,
   AdminVodListDto,
   AdminVodListQueryDto,
   EnrichVodDto,
@@ -29,6 +31,31 @@ export class AdminVodController {
   @ApiOkResponse({ type: AdminVodListDto })
   list(@Query() query: AdminVodListQueryDto): Promise<AdminVodListDto> {
     return this.vodService.adminList(query);
+  }
+
+  @Get(':id')
+  @ApiOkResponse({ type: AdminVodItemDto })
+  detail(@Param('id') id: string): Promise<AdminVodItemDto> {
+    return this.vodService.adminDetail(id);
+  }
+
+  @Patch(':id')
+  @ApiOkResponse({ type: AdminVodItemDto })
+  async update(
+    @Param('id') id: string,
+    @Body() dto: UpdateAdminVodDto,
+    @CurrentUser() user: AuthUser,
+    @Req() req: FastifyRequest,
+  ): Promise<AdminVodItemDto> {
+    const updated = await this.vodService.adminUpdate(id, dto);
+    await this.auditService.log({
+      ...auditContext(req, user),
+      action: 'vod.update',
+      entityType: 'media',
+      entityId: id,
+      changes: { ...dto },
+    });
+    return updated;
   }
 
   @Post('enrich')

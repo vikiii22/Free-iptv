@@ -6,7 +6,7 @@ Plataforma propia de **TV en directo + guía de programación (EPG) + contenido 
 - **Backend:** NestJS 12 (adaptador Fastify, ESM) + MongoDB/Mongoose + Redis opcional, API REST versionada en `/api/v1` y documentada con OpenAPI.
 - **Repositorio:** monorepo npm workspaces con `apps/api`, `apps/mobile` y `packages/contracts`.
 
-> **Estado:** Fases 1, 2, 3 y 4 completadas (auth, theming runtime, cliente Expo base, fuentes M3U, proxy HLS, addon interno, salud de streams, seed demo, TV en directo con reproductor y zapping, EPG XMLTV con guía/búsqueda/catch-up, y VOD con catálogo, TMDB opcional, Home con hero y filas, reproductor VOD, progreso, Mi lista y control parental con PIN). Fases 5–6 (panel admin completo y addons externos) se implementan a continuación; este README se amplía al cerrar cada fase.
+> **Estado:** Fases 1 a 5 completadas (auth, theming runtime, cliente Expo base, fuentes M3U, proxy HLS, addon interno, salud de streams, seed demo, TV en directo, EPG XMLTV, VOD con TMDB/Home/progreso/control parental y panel de administración completo con usuarios, planes, contenido, apariencia, ajustes, auditoría, outbox, mantenimiento e impersonación). La Fase 6 (addons externos) se implementa a continuación; este README se amplía al cerrar la fase.
 >
 > Diseño: [`docs/superpowers/specs/2026-12-18-josetev-design.md`](docs/superpowers/specs/2026-12-18-josetev-design.md)
 > Plan Fase 1: [`docs/superpowers/plans/2026-12-18-josetev-phase-1.md`](docs/superpowers/plans/2026-12-18-josetev-phase-1.md)
@@ -83,6 +83,20 @@ Invitación de demo: `JOSETE-DEMO` (100 usos). Cambia estas credenciales fuera d
 
 ## 2. Qué funciona
 
+### Fase 5 — Panel de administración completo
+
+- **Dashboard:** `GET /api/v1/admin/dashboard` con totales, usuarios activos en los últimos 5 min, directos activos (heartbeat cada 20 s desde el reproductor en directo), canales más vistos 7 días y últimos errores de sync/salud.
+- **Usuarios:** listado con búsqueda/filtros/paginación, alta, edición (rol, estado, plan, límite de dispositivos, caducidad, cambio obligatorio de contraseña), eliminación, reset de contraseña con correo/enlace dev, verificación de email, cierre remoto de sesiones y detalle con sesiones, favoritos e historial. Protecciones: solo `admin` gestiona cuentas privilegiadas y nadie puede eliminar/degradar al último administrador activo.
+- **Planes:** CRUD (`/api/v1/admin/plans`) con límite de dispositivos, `allowCatchup`, categorías y canales permitidos; se aplican en backend a canales (listado, favoritos, ticket en directo, EPG/catch-up), catch-up y límite de dispositivos del login/impersonación.
+- **Contenido:** categorías CRUD, VOD admin (listado, edición de metadatos/visibilidad, enriquecimiento TMDB individual o por lote), fuentes M3U (URL/subida en web, sync manual, habilitar/deshabilitar, borrar), canales (búsqueda, edición de nombre/número/logo/EPG/categoría/visibilidad y health check), fuentes EPG (CRUD + sync) y Home (hero y filas CRUD).
+- **Apariencia:** editor de tema (marca, textos de login, color primario oscuro/claro + override JSON), restablecer y subida de logo/favicon/fondo a `/uploads/brand/...` (PNG/JPG/WebP/SVG/ICO ≤ 2 MB, SVG peligrosos rechazados); `/uploads` se sirve desde la API y Nginx.
+- **Ajustes globales:** modo de registro, verificación de email, límites/TTL/bloqueo, mantenimiento (activo + mensaje), TMDB (clave cifrada + probar conexión), SMTP (clave cifrada, actualización y correo de prueba) y patrones de clasificación M3U usados por el sync.
+- **Mantenimiento efectivo:** `MaintenanceGuard` responde 503 `MAINTENANCE` a usuarios/soporte durante el mantenimiento (permitiendo auth, bootstrap, health/docs y admin); la app muestra pantalla de mantenimiento a usuarios no admin y un banner al admin.
+- **Impersonación:** `POST /api/v1/auth/impersonate` (solo admin, nunca a otro admin) crea sesión marcada con `impersonatedBy`/`adminSessionId`; la UI muestra banner “Estás viendo como…” con botón “Volver a admin” (`POST /api/v1/auth/stop-impersonation`, cookie httpOnly `jv_orig_rt` en web o refresh tokens en nativo); todo auditado (`user.impersonate|stop_impersonate`).
+- **Auditoría y outbox:** `GET /api/v1/admin/audit` filtrable/paginado y `GET /api/v1/admin/outbox` de solo lectura.
+- **UI `/admin`:** pestañas responsive (Resumen, Usuarios, Planes, Contenido, Apariencia, Ajustes, Auditoría, Outbox) con permisos de rol; en móvil se usa scroll horizontal de pestañas.
+- **Calidad:** e2e `admin.e2e-spec.ts` (RBAC, último admin, CRUD usuarios, planes y acceso/catch-up/límite, mantenimiento, dashboard + heartbeat, SMTP/outbox, clasificación, assets, auditoría, impersonación + stop) y smoke Playwright admin (tema, registro, usuario, canal, plan, impersonación, auditoría, mantenimiento, móvil; 0 errores inesperados).
+
 ### Fase 4 — VOD, TMDB, Home, progreso y control parental
 
 - **Catálogo VOD:** `GET /api/v1/vod` con búsqueda (`title`/`originalTitle`), filtros por tipo, género, año e idioma, orden (`recent`, `popular`, `title`, `rating`), paginación y facetas; `GET /api/v1/vod/:id` con ficha completa, temporadas/episodios (`s1e1`), reparto, dirección, tráiler, disponibilidad por episodio y progreso; `PUT /api/v1/vod/:id/favorite` y `GET /api/v1/my-list` (canales favoritos, VOD favorito, “Seguir viendo” e historial).
@@ -128,7 +142,7 @@ Invitación de demo: `JOSETE-DEMO` (100 usos). Cambia estas credenciales fuera d
 - **Cliente Expo:** login partido con fondo animado configurable, registro, recuperación, verificación, shell responsive (sidebar en escritorio/TV, barra inferior en móvil), Home provisional, Ajustes (perfil, tema, idioma, contraseña, dispositivos, logout), PWA (manifest + service worker), i18n es/en y logo/iconos propios.
 - **Calidad:** tests unitarios y e2e de API con Mongo en memoria (auth, admin, fuentes M3U, proxy/playback con upstream local, salud, seed), tests de móvil, typecheck, export web y OpenAPI 3.0 con tipos TypeScript generados.
 
-Todavía **no** están implementados: las pantallas completas del panel admin (las APIs de contenido, fuentes, canales, EPG, VOD, Home, salud, usuarios, ajustes, apariencia e invitaciones ya existen) y addons externos. La ruta `/admin` sigue mostrando un placeholder cuidado.
+Todavía **no** está implementada la capa de addons HTTP externos (Fase 6). El addon interno `org.josetev.library` sigue resolviendo los streams internos.
 
 ---
 
@@ -310,5 +324,5 @@ docker-compose.yml
 | 2 | ✅ Completada | Fuentes M3U/M3U8, parser y sync, canales/ofertas, proxy HLS con tokens, addon interno, salud, seed demo, TV en directo con reproductor y zapping |
 | 3 | ✅ Completada | XMLTV/EPG, guía por días, búsqueda, ficha, catch-up y tira de programación real |
 | 4 | ✅ Completada | VOD, TMDB opcional, Home con hero/filas, reproductor VOD, progreso, Mi lista, control parental |
-| 5 | ⏳ Siguiente | Panel admin completo, dashboard, usuarios/impersonación, planes, contenido, apariencia, ajustes |
-| 6 | Pendiente | Addons externos, agregación de catálogos/streams, PWA final, e2e Playwright, pulido |
+| 5 | ✅ Completada | Panel admin completo, dashboard, usuarios/impersonación, planes, contenido, apariencia, ajustes, auditoría, outbox, mantenimiento |
+| 6 | ⏳ Siguiente | Addons externos, agregación de catálogos/streams, PWA final, e2e Playwright, pulido |

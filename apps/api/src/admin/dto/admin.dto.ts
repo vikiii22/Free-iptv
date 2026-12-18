@@ -1,5 +1,7 @@
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  IsArray,
   IsBoolean,
   IsIn,
   IsInt,
@@ -27,6 +29,43 @@ export class UpdateMaintenanceDto {
   @IsString()
   @MaxLength(300)
   message?: string;
+}
+
+export class ClassificationDto {
+  @ApiProperty({ type: [String] }) seriesPatterns: string[];
+  @ApiProperty({ type: [String] }) seriesGroups: string[];
+  @ApiProperty({ type: [String] }) vodGroups: string[];
+  @ApiProperty({ type: [String] }) vodExtensions: string[];
+}
+
+export class UpdateClassificationDto {
+  @ApiPropertyOptional({ type: [String], maxItems: 100 })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(100)
+  @IsString({ each: true })
+  seriesPatterns?: string[];
+
+  @ApiPropertyOptional({ type: [String], maxItems: 100 })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(100)
+  @IsString({ each: true })
+  seriesGroups?: string[];
+
+  @ApiPropertyOptional({ type: [String], maxItems: 100 })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(100)
+  @IsString({ each: true })
+  vodGroups?: string[];
+
+  @ApiPropertyOptional({ type: [String], maxItems: 100 })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(100)
+  @IsString({ each: true })
+  vodExtensions?: string[];
 }
 
 export class UpdateGlobalSettingsDto {
@@ -87,6 +126,12 @@ export class UpdateGlobalSettingsDto {
   @ValidateNested()
   @Type(() => UpdateMaintenanceDto)
   maintenance?: UpdateMaintenanceDto;
+
+  @ApiPropertyOptional({ type: UpdateClassificationDto })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => UpdateClassificationDto)
+  classification?: UpdateClassificationDto;
 }
 
 export class TmdbSettingsDto {
@@ -167,6 +212,9 @@ export class GlobalSettingsDto {
 
   @ApiProperty({ type: SmtpSettingsDto })
   smtp: SmtpSettingsDto;
+
+  @ApiProperty({ type: ClassificationDto })
+  classification: ClassificationDto;
 }
 
 export class AdminSettingsResponseDto {

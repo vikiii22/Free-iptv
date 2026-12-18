@@ -28,8 +28,8 @@ export class ChannelsController {
 
   @Get('categories')
   @ApiOkResponse({ type: ChannelCategoryListDto })
-  async categories(): Promise<ChannelCategoryListDto> {
-    return { items: await this.channelsService.getChannelCategories() };
+  async categories(@CurrentUser('id') userId: string): Promise<ChannelCategoryListDto> {
+    return { items: await this.channelsService.getChannelCategories(userId) };
   }
 
   @Put(':id/favorite')

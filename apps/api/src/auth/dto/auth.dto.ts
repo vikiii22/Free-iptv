@@ -135,6 +135,28 @@ export class LogoutDto {
   refreshToken?: string;
 }
 
+export class ImpersonateUserDto {
+  @ApiProperty({ description: 'ID del usuario a impersonar' })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(64)
+  userId: string;
+}
+
+export class StopImpersonationDto {
+  @ApiPropertyOptional({ description: 'Refresh token de la sesión impersonada (clientes nativos)' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(512)
+  refreshToken?: string;
+
+  @ApiPropertyOptional({ description: 'Refresh token original del administrador (clientes nativos)' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(512)
+  adminRefreshToken?: string;
+}
+
 export class ForgotPasswordDto {
   @ApiProperty({ example: 'ana@example.com' })
   @Transform(trim)

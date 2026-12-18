@@ -22,10 +22,17 @@ export function updatePlaybackSession(
 
 export function endPlaybackSession(
   sessionId: string,
-  body: { positionSeconds?: number } = {},
+  body: { positionSeconds?: number; durationSeconds?: number } = {},
 ): Promise<{ completed: boolean; positionSeconds: number; durationSeconds: number; percentage: number }> {
   return apiFetch(`/playback/sessions/${encodeURIComponent(sessionId)}/end`, {
     method: 'POST',
     body,
+  });
+}
+
+export function sendLiveHeartbeat(channelId: string): Promise<{ ok: boolean; sessionId: string }> {
+  return apiFetch<{ ok: boolean; sessionId: string }>('/playback/live-heartbeat', {
+    method: 'POST',
+    body: { channelId },
   });
 }

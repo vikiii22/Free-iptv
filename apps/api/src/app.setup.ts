@@ -1,9 +1,12 @@
+import { mkdirSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { ValidationPipe, ValidationError } from '@nestjs/common';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { DocumentBuilder, OpenAPIObject, SwaggerModule } from '@nestjs/swagger';
 import cookie from '@fastify/cookie';
 import helmet from '@fastify/helmet';
 import multipart from '@fastify/multipart';
+import fastifyStatic from '@fastify/static';
 import { AppException } from './common/app-exception.js';
 import { AllExceptionsFilter } from './common/all-exceptions.filter.js';
 
@@ -34,6 +37,15 @@ export async function configureApp(app: NestFastifyApplication): Promise<void> {
   await app.register(cookie);
   await app.register(multipart, {
     limits: { fileSize: 10 * 1024 * 1024, files: 1, fields: 10 },
+  });
+  const uploadRoot = resolve(process.cwd(), process.env.UPLOAD_DIR?.trim() || './uploads');
+  mkdirSync(uploadRoot, { recursive: true });
+  await app.register(fastifyStatic, {
+    root: uploadRoot,
+    prefix: '/uploads/',
+    decorateReply: false,
+    cacheControl: true,
+    maxAge: '1h',
   });
   await app.register(helmet, {
     contentSecurityPolicy: false,

@@ -12,14 +12,17 @@ export class PlaybackSession {
   @Prop({ type: String, default: null })
   authSessionId: string | null;
 
-  @Prop({ type: SchemaTypes.ObjectId, ref: 'MediaItem', required: true, index: true })
-  mediaId: Types.ObjectId;
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'MediaItem', default: null, index: true })
+  mediaId: Types.ObjectId | null;
 
   @Prop({ type: String, default: null })
   episodeId: string | null;
 
-  @Prop({ type: String, enum: ['vod'], default: 'vod' })
-  kind: 'vod';
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'Channel', default: null, index: true })
+  channelId: Types.ObjectId | null;
+
+  @Prop({ type: String, enum: ['vod', 'live'], default: 'vod' })
+  kind: 'vod' | 'live';
 
   @Prop({ type: Number, default: 0 })
   positionSeconds: number;

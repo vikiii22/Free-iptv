@@ -169,7 +169,12 @@ export class HomeService {
         favorites,
       );
       const cardById = new Map(cards.map((card) => [card.id, card]));
-      hero = slides.map((slide) => {
+      hero = slides
+        .filter((slide) => {
+          const mediaId = slide.mediaId ? String(slide.mediaId) : null;
+          return !mediaId || cardById.has(mediaId);
+        })
+        .map((slide) => {
         const mediaId = slide.mediaId ? String(slide.mediaId) : null;
         const card = mediaId ? cardById.get(mediaId) ?? null : null;
         return {
@@ -403,6 +408,9 @@ export class HomeService {
   }
 
   async createRow(dto: CreateHomeRowDto): Promise<HomeRowAdminDto> {
+    if (dto.type === 'genre' && !(dto.genre ?? '').trim()) {
+      throw new AppException('VALIDATION_ERROR', 400, 'genre es obligatorio para filas de tipo genre');
+    }
     const mediaIds = await this.assertMediaIdsExist(dto.mediaIds);
     const row = await this.rowModel.create({
       title: dto.title.trim(),
@@ -423,6 +431,9 @@ export class HomeService {
     if (dto.title !== undefined) row.title = dto.title.trim();
     if (dto.type !== undefined) row.type = dto.type;
     if (dto.genre !== undefined) row.genre = dto.genre;
+    if (row.type === 'genre' && !(row.genre ?? '').trim()) {
+      throw new AppException('VALIDATION_ERROR', 400, 'genre es obligatorio para filas de tipo genre');
+    }
     if (dto.mediaIds !== undefined) row.mediaIds = (await this.assertMediaIdsExist(dto.mediaIds)) ?? [];
     if (dto.order !== undefined) row.order = dto.order;
     if (dto.active !== undefined) row.active = dto.active;

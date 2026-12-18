@@ -245,8 +245,10 @@ export function PlayerVod({
     cursor: 'pointer',
   };
 
-  const totalSubtitles = hlsSubs.length > 0 ? hlsSubs.length : subtitles.length;
-  const totalAudio = hlsAudio.length > 0 ? hlsAudio.length : audioTracks.length;
+  const totalSubtitles = hlsSubs.length;
+  const totalAudio = hlsAudio.length;
+  void subtitles;
+  void audioTracks;
 
   return (
     <div style={containerStyle} data-testid="vod-player" data-player-state={playing ? 'playing' : loading ? 'loading' : 'paused'}>

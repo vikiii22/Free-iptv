@@ -1,5 +1,6 @@
 import { Body, Controller, Get, HttpCode, Post, Put } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import type { AuthUser } from '../auth/auth.types.js';
 import { CurrentUser } from '../common/decorators.js';
 import {
@@ -31,6 +32,7 @@ export class ParentalController {
 
   @Post('pin')
   @HttpCode(200)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @ApiOkResponse({ type: ParentalStateDto })
   setPin(@CurrentUser() user: AuthUser, @Body() dto: SetParentalPinDto): Promise<ParentalStateDto> {
     return this.parentalService.setPin(user.id, dto);
@@ -38,6 +40,7 @@ export class ParentalController {
 
   @Post('unlock')
   @HttpCode(200)
+  @Throttle({ default: { limit: 12, ttl: 60_000 } })
   @ApiOkResponse({ type: ParentalUnlockDto })
   unlock(@CurrentUser() user: AuthUser, @Body() dto: UnlockParentalDto): Promise<ParentalUnlockDto> {
     return this.parentalService.unlock(user, dto.pin, dto.mediaId);

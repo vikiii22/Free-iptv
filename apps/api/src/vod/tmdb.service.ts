@@ -276,7 +276,7 @@ export class TmdbService {
   }
 
   private async search(path: '/search/movie' | '/search/tv', title: string, year: number | null | undefined, key: string): Promise<TmdbSearchResult | null> {
-    const cacheKey = `search:${path}:${normalizeTitle(title)}:${year ?? ''}`;
+    const cacheKey = `search:${key}:${path}:${normalizeTitle(title)}:${year ?? ''}`;
     const response = await this.cached(cacheKey, () =>
       this.fetchJson<TmdbSearchResponse>(
         this.buildUrl(path, key, {
@@ -296,8 +296,6 @@ export class TmdbService {
     return (
       results.find((entry) => nameOf(entry) === wanted && (!year || yearOfEntry(entry) === year)) ??
       results.find((entry) => nameOf(entry) === wanted) ??
-      results.find((entry) => !year || yearOfEntry(entry) === year) ??
-      results[0] ??
       null
     );
   }
@@ -306,7 +304,7 @@ export class TmdbService {
     const found = await this.search('/search/movie', target.title, target.year, key);
     if (!found?.id) return null;
     const id = String(found.id);
-    const details = await this.cached(`movie:${id}`, () =>
+    const details = await this.cached(`movie:${key}:${id}`, () =>
       this.fetchJson<TmdbMovieDetails>(
         this.buildUrl(`/movie/${id}`, key, { append_to_response: 'credits,videos,release_dates' }),
       ),
@@ -353,7 +351,7 @@ export class TmdbService {
     const found = await this.search('/search/tv', target.title, target.year, key);
     if (!found?.id) return null;
     const id = String(found.id);
-    const details = await this.cached(`tv:${id}`, () =>
+    const details = await this.cached(`tv:${key}:${id}`, () =>
       this.fetchJson<TmdbSeriesDetails>(
         this.buildUrl(`/tv/${id}`, key, { append_to_response: 'credits,videos,content_ratings,external_ids' }),
       ),
@@ -369,7 +367,7 @@ export class TmdbService {
       .slice(0, MAX_SEASONS_TO_FETCH);
     const seasons: TmdbSeasonEnrichment[] = [];
     for (const seasonNumber of requested) {
-      const season = await this.cached(`tv:${id}:season:${seasonNumber}`, () =>
+      const season = await this.cached(`tv:${key}:${id}:season:${seasonNumber}`, () =>
         this.fetchJson<TmdbSeasonDetails>(this.buildUrl(`/tv/${id}/season/${seasonNumber}`, key)),
       );
       if (!season?.episodes) continue;

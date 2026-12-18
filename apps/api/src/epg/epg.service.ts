@@ -10,6 +10,7 @@ import { AppException } from '../common/app-exception.js';
 import { ENV } from '../config/config.module.js';
 import type { EnvConfig } from '../config/env.js';
 import { ProxyTokenService } from '../proxy/proxy-token.service.js';
+import { PlansService } from '../plans/plans.service.js';
 import type { CatchupInfo } from '../sources/m3u/m3u.types.js';
 import { expandCatchupUrl } from './catchup.js';
 import type {
@@ -64,6 +65,7 @@ export class EpgService {
     @InjectModel(Channel.name) private readonly channelModel: Model<Channel>,
     private readonly channelsService: ChannelsService,
     private readonly proxyTokens: ProxyTokenService,
+    private readonly plansService: PlansService,
     @Inject(ENV) private readonly env: EnvConfig,
   ) {}
 
@@ -120,18 +122,22 @@ export class EpgService {
     };
   }
 
-  async getGrid(tzOffset = 0, date?: string, limit = 60): Promise<EpgGridDto> {
+  async getGrid(userId: string, tzOffset = 0, date?: string, limit = 60): Promise<EpgGridDto> {
     const day = this.resolveDay(date, tzOffset);
     const now = new Date();
     const safeLimit = Math.min(200, Math.max(1, Math.trunc(limit) || 60));
+    const plan = await this.plansService.resolveForUser(userId);
+    const planFilter = this.plansService.channelFilter(plan);
+    const allowCatchupPlan = this.plansService.allowCatchup(plan);
+    const channelQuery = { available: true, isVisible: true, ...planFilter };
     const [channels, totalChannels, sourceMap] = await Promise.all([
       this.channelModel
-        .find({ available: true, isVisible: true })
+        .find(channelQuery)
         .sort({ number: 1 })
         .limit(safeLimit)
         .lean()
         .exec() as unknown as Promise<ChannelLean[]>,
-      this.channelModel.countDocuments({ available: true, isVisible: true }).exec(),
+      this.channelModel.countDocuments(channelQuery).exec(),
       this.channelsService.getSourceInfoMap(),
     ]);
     const epgIds = [...new Set(channels.map((channel) => channel.epgId).filter((id): id is string => Boolean(id)))];
@@ -170,24 +176,27 @@ export class EpgService {
           number: channel.number,
           name: channel.name,
           logo: channel.logo ?? null,
-          hasCatchup: Boolean(catchup?.supported),
+          hasCatchup: Boolean(catchup?.supported) && allowCatchupPlan,
           programs: list.map((program) => this.toSummary(program, catchup, now)),
         };
       }),
     };
   }
 
-  async getChannelPrograms(channelId: string, tzOffset = 0, date?: string): Promise<EpgProgramSummaryDto[]> {
+  async getChannelPrograms(userId: string, channelId: string, tzOffset = 0, date?: string): Promise<EpgProgramSummaryDto[]> {
     if (!isValidObjectId(channelId)) return [];
     const day = this.resolveDay(date, tzOffset);
+    const plan = await this.plansService.resolveForUser(userId);
     const channel = await this.channelModel
-      .findOne({ _id: new Types.ObjectId(channelId), isVisible: true, available: true })
+      .findOne({ _id: new Types.ObjectId(channelId), isVisible: true, available: true, ...this.plansService.channelFilter(plan) })
       .select('_id epgId offers')
       .lean()
       .exec();
     if (!channel?.epgId) return [];
     const sourceMap = await this.channelsService.getSourceInfoMap();
-    const catchup = pickPlayableOffer(channel.offers ?? [], sourceMap)?.catchup;
+    const catchup = this.plansService.allowCatchup(plan)
+      ? pickPlayableOffer(channel.offers ?? [], sourceMap)?.catchup
+      : undefined;
     const programs = (await this.programModel
       .find({ channelTvgId: channel.epgId, startAt: { $lt: day.endAt }, endAt: { $gt: day.startAt } })
       .sort({ startAt: 1 })
@@ -197,7 +206,7 @@ export class EpgService {
     return programs.map((program) => this.toSummary(program, catchup, now));
   }
 
-  async search(q: string, tzOffset = 0, date?: string): Promise<EpgSearchItemDto[]> {
+  async search(userId: string, q: string, tzOffset = 0, date?: string): Promise<EpgSearchItemDto[]> {
     const query = q.trim();
     if (query.length < 2) return [];
     const now = new Date();
@@ -220,9 +229,11 @@ export class EpgService {
       .exec()) as unknown as ProgramLean[];
     if (programs.length === 0) return [];
     const epgIds = [...new Set(programs.map((program) => program.channelTvgId))];
+    const plan = await this.plansService.resolveForUser(userId);
+    const allowCatchupPlan = this.plansService.allowCatchup(plan);
     const [channels, sourceMap] = await Promise.all([
       this.channelModel
-        .find({ available: true, isVisible: true, epgId: { $in: epgIds } })
+        .find({ available: true, isVisible: true, epgId: { $in: epgIds }, ...this.plansService.channelFilter(plan) })
         .sort({ number: 1 })
         .lean()
         .exec() as unknown as Promise<ChannelLean[]>,
@@ -245,44 +256,49 @@ export class EpgService {
         name: channel.name,
         logo: channel.logo ?? null,
       };
-      items.push({ program: this.toSummary(program, active?.catchup, now), channel: ref });
+      items.push({ program: this.toSummary(program, allowCatchupPlan ? active?.catchup : undefined, now), channel: ref });
     }
     return items;
   }
 
   private async loadProgramWithChannel(
+    userId: string,
     programId: string,
-  ): Promise<{ program: ProgramLean; channel: ChannelLean; catchup: CatchupInfo | undefined }> {
+  ): Promise<{ program: ProgramLean; channel: ChannelLean; catchup: CatchupInfo | undefined; allowCatchupPlan: boolean }> {
     if (!isValidObjectId(programId)) throw new AppException('PROGRAM_NOT_FOUND', 404, 'Programa no encontrado');
     const program = (await this.programModel.findById(programId).lean().exec()) as unknown as ProgramLean | null;
     if (!program) throw new AppException('PROGRAM_NOT_FOUND', 404, 'Programa no encontrado');
+    const plan = await this.plansService.resolveForUser(userId);
     const channel = (await this.channelModel
-      .findOne({ epgId: program.channelTvgId, available: true, isVisible: true })
+      .findOne({ epgId: program.channelTvgId, available: true, isVisible: true, ...this.plansService.channelFilter(plan) })
       .lean()
       .exec()) as unknown as ChannelLean | null;
     if (!channel) throw new AppException('PROGRAM_NOT_FOUND', 404, 'Programa no encontrado');
     const sourceMap = await this.channelsService.getSourceInfoMap();
     const active = pickPlayableOffer(channel.offers ?? [], sourceMap);
-    return { program, channel, catchup: active?.catchup };
+    return { program, channel, catchup: active?.catchup, allowCatchupPlan: this.plansService.allowCatchup(plan) };
   }
 
-  async getProgramDetail(programId: string): Promise<EpgProgramDetailDto> {
-    const { program, channel, catchup } = await this.loadProgramWithChannel(programId);
+  async getProgramDetail(userId: string, programId: string): Promise<EpgProgramDetailDto> {
+    const { program, channel, catchup, allowCatchupPlan } = await this.loadProgramWithChannel(userId, programId);
     const now = new Date();
     return {
-      program: this.toSummary(program, catchup, now),
+      program: this.toSummary(program, allowCatchupPlan ? catchup : undefined, now),
       channel: {
         id: String(channel._id),
         number: channel.number,
         name: channel.name,
         logo: channel.logo ?? null,
       },
-      catchupAvailable: this.canCatchup(catchup, program.startAt, program.endAt, now),
+      catchupAvailable: allowCatchupPlan && this.canCatchup(catchup, program.startAt, program.endAt, now),
     };
   }
 
   async createCatchupTicket(user: AuthUser, programId: string): Promise<CatchupTicketDto> {
-    const { program, channel } = await this.loadProgramWithChannel(programId);
+    const { program, channel, allowCatchupPlan } = await this.loadProgramWithChannel(user.id, programId);
+    if (!allowCatchupPlan) {
+      throw new AppException('CATCHUP_NOT_AVAILABLE', 409, 'Tu plan no incluye catch-up');
+    }
     const playable = await this.channelsService.getPlayableStream(String(channel._id));
     if (!playable) {
       throw new AppException('CATCHUP_NOT_AVAILABLE', 409, 'El catch-up no está disponible para este programa');

@@ -1,4 +1,11 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
+import {
+  CSRF_COOKIE,
+  CSRF_COOKIE_PATH,
+  IMPERSONATION_COOKIE,
+  REFRESH_COOKIE,
+  REFRESH_COOKIE_PATH,
+} from './auth.types.js';
 
 export interface CookieOptions {
   path?: string;
@@ -45,4 +52,73 @@ export function setResponseCookies(reply: FastifyReply, cookies: string[]): void
 
 export function expiredCookie(name: string, path: string): string {
   return serializeCookie(name, '', { path, maxAgeSeconds: 0, httpOnly: false });
+}
+
+export interface AuthCookiePayload {
+  refreshToken: string;
+  csrfToken: string;
+  refreshExpiresAt: Date;
+}
+
+export function buildAuthCookieHeaders(
+  isProduction: boolean,
+  result: AuthCookiePayload,
+  extra: string[] = [],
+): string[] {
+  const maxAge = Math.max(1, Math.floor((result.refreshExpiresAt.getTime() - Date.now()) / 1000));
+  const base = { sameSite: 'Lax' as const, secure: isProduction };
+  return [
+    serializeCookie(REFRESH_COOKIE, result.refreshToken, {
+      ...base,
+      httpOnly: true,
+      path: REFRESH_COOKIE_PATH,
+      maxAgeSeconds: maxAge,
+    }),
+    serializeCookie(CSRF_COOKIE, result.csrfToken, {
+      ...base,
+      httpOnly: false,
+      path: CSRF_COOKIE_PATH,
+      maxAgeSeconds: maxAge,
+    }),
+    ...extra,
+  ];
+}
+
+export function expiredAuthCookies(isProduction: boolean, extra: string[] = []): string[] {
+  const base = { sameSite: 'Lax' as const, secure: isProduction };
+  return [
+    serializeCookie(REFRESH_COOKIE, '', {
+      ...base,
+      httpOnly: true,
+      path: REFRESH_COOKIE_PATH,
+      maxAgeSeconds: 0,
+    }),
+    serializeCookie(CSRF_COOKIE, '', {
+      ...base,
+      httpOnly: false,
+      path: CSRF_COOKIE_PATH,
+      maxAgeSeconds: 0,
+    }),
+    ...extra,
+  ];
+}
+
+export function impersonationCookie(isProduction: boolean, adminRefreshToken: string): string {
+  return serializeCookie(IMPERSONATION_COOKIE, adminRefreshToken, {
+    sameSite: 'Lax',
+    secure: isProduction,
+    httpOnly: true,
+    path: REFRESH_COOKIE_PATH,
+    maxAgeSeconds: 30 * 24 * 3600,
+  });
+}
+
+export function expiredImpersonationCookie(isProduction: boolean): string {
+  return serializeCookie(IMPERSONATION_COOKIE, '', {
+    sameSite: 'Lax',
+    secure: isProduction,
+    httpOnly: true,
+    path: REFRESH_COOKIE_PATH,
+    maxAgeSeconds: 0,
+  });
 }

@@ -16,6 +16,7 @@ import { parseM3u } from './m3u/m3u.parser.js';
 import type { M3uEntry } from './m3u/m3u.types.js';
 import { Source, emptySyncStats, type SourceSyncStats } from './schemas/source.schema.js';
 import { SourceOperationLock } from './source-operation-lock.service.js';
+import { SettingsService } from '../settings/settings.service.js';
 import { computeNextSyncAt } from './source-cron.js';
 
 const MAX_CONTENT_BYTES = 10 * 1024 * 1024;
@@ -72,6 +73,7 @@ export class SourcesSyncService {
     private readonly encryption: EncryptionService,
     @Inject(ENV) private readonly env: EnvConfig,
     private readonly sourceLock: SourceOperationLock,
+    private readonly settingsService: SettingsService,
   ) {}
 
   private async readText(text: string, origin: string): Promise<string> {
@@ -146,7 +148,8 @@ export class SourcesSyncService {
 
       try {
         const content = await this.readContent(source.toObject() as Source & { _id: unknown });
-        const parsed = parseM3u(content);
+        const settings = await this.settingsService.getGlobal();
+        const parsed = parseM3u(content, { patterns: settings.classification });
         stats.errors = parsed.errors.length;
         if (parsed.entries.length === 0 && parsed.errors.length > 0) {
           throw new Error(`La lista no contiene entradas válidas: ${parsed.errors[0]}`);
@@ -311,8 +314,6 @@ export class SourcesSyncService {
               };
               season.episodes.push(episode);
               season.episodes.sort((first, second) => first.episodeNumber - second.episodeNumber);
-            } else if (entry.vod.episodeTitle) {
-              episode.title = entry.vod.episodeTitle;
             }
             episode.offers = [
               ...(episode.offers ?? []).filter((item) => String(item.sourceId) !== String(sourceOid)),

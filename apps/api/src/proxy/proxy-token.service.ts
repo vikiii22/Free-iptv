@@ -12,6 +12,7 @@ export interface CreateProxyTokenInput {
   channelId?: string | null;
   mediaId?: string | null;
   episodeId?: string | null;
+  parentalVersion?: number;
   ttlSeconds?: number;
 }
 
@@ -23,6 +24,7 @@ export interface ProxyTokenPayload {
   ch?: string;
   mid?: string;
   eid?: string | null;
+  pv?: number;
   h?: Record<string, string>;
   exp: number;
 }
@@ -49,7 +51,13 @@ export class ProxyTokenService {
       uid: input.userId,
       sid: input.sessionId,
       ...(input.channelId ? { ch: input.channelId } : {}),
-      ...(input.mediaId ? { mid: input.mediaId, eid: input.episodeId ?? null } : {}),
+      ...(input.mediaId
+        ? {
+            mid: input.mediaId,
+            eid: input.episodeId ?? null,
+            ...(input.parentalVersion !== undefined ? { pv: input.parentalVersion } : {}),
+          }
+        : {}),
       ...(headers ? { h: headers } : {}),
       exp,
     };
@@ -75,6 +83,7 @@ export class ProxyTokenService {
       if (payload.eid !== undefined && payload.eid !== null && typeof payload.eid !== 'string') {
         throw new Error('episodio inválido');
       }
+      if (payload.pv !== undefined && typeof payload.pv !== 'number') throw new Error('versión parental inválida');
       const parsed = new URL(payload.u);
       if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') throw new Error('protocolo');
       return payload;

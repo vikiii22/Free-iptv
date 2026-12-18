@@ -4,6 +4,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, type Model } from 'mongoose';
 import { Session } from '../auth/schemas/session.schema.js';
 import { User } from '../auth/schemas/user.schema.js';
+import { effectiveAgeRating } from '../common/age-rating.js';
 import { Channel } from '../channels/schemas/channel.schema.js';
 import { AppException } from '../common/app-exception.js';
 import { safeFetch } from '../common/url-safety.js';
@@ -55,7 +56,7 @@ export class ProxyService {
     const now = new Date();
     const [session, user] = await Promise.all([
       this.sessionModel.findById(payload.sid).select('userId revokedAt expiresAt').lean().exec(),
-      this.userModel.findById(payload.uid).select('status expiresAt').lean().exec(),
+      this.userModel.findById(payload.uid).select('status expiresAt parentalControl').lean().exec(),
     ]);
     if (
       !session ||
@@ -85,10 +86,18 @@ export class ProxyService {
       if (!isValidObjectId(payload.mid)) throw this.invalidToken();
       const media = await this.mediaModel
         .findById(payload.mid)
-        .select('available isVisible seasons')
+        .select('available isVisible seasons ageRating')
         .lean()
         .exec();
       if (!media || !media.available || !media.isVisible) throw this.invalidToken();
+      // Política parental actual: si el contenido está bloqueado, el ticket debe haberse emitido
+      // con la versión parental vigente (se incrementa al activar/cambiar límite o PIN).
+      const parental = user?.parentalControl as
+        | { enabled?: boolean; maxRating?: number; pinVersion?: number }
+        | undefined;
+      if (parental?.enabled && effectiveAgeRating(media.ageRating ?? null) > (parental.maxRating ?? 12)) {
+        if (payload.pv !== (parental.pinVersion ?? 0)) throw this.invalidToken();
+      }
       if (payload.eid) {
         const match = /^s(\d+)e(\d+)$/.exec(payload.eid);
         if (!match) throw this.invalidToken();
@@ -113,7 +122,8 @@ export class ProxyService {
       channelId: payload.ch ?? null,
       mediaId: payload.mid ?? null,
       episodeId: payload.eid ?? null,
-      ttlSeconds: this.env.streamChildTokenTtlSeconds,
+      ...(payload.pv !== undefined ? { parentalVersion: payload.pv } : {}),
+      ttlSeconds: Math.max(60, Math.min(this.env.streamChildTokenTtlSeconds, 4 * 60 * 60)),
     });
     return `${this.env.publicApiUrl}/proxy/stream?t=${encodeURIComponent(token)}`;
   }

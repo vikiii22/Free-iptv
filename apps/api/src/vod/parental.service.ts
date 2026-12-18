@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { isValidObjectId, type Model } from 'mongoose';
+import { isValidObjectId, Types, type Model } from 'mongoose';
 import type { AuthUser } from '../auth/auth.types.js';
 import { PasswordService } from '../auth/password.service.js';
 import { User, type ParentalControl, type UserDocument } from '../auth/schemas/user.schema.js';
@@ -25,6 +25,7 @@ interface NormalizedParental {
   maxRating: number;
   failedAttempts: number;
   lockedUntil: Date | null;
+  pinVersion: number;
 }
 
 interface UnlockTokenPayload {
@@ -34,6 +35,7 @@ interface UnlockTokenPayload {
   sid: string;
   mid: string;
   exp: number;
+  ver: number;
 }
 
 function normalizeParental(pc: ParentalControl | null | undefined): NormalizedParental {
@@ -46,6 +48,7 @@ function normalizeParental(pc: ParentalControl | null | undefined): NormalizedPa
         : 12,
     failedAttempts: typeof pc?.failedAttempts === 'number' ? pc.failedAttempts : 0,
     lockedUntil: pc?.lockedUntil ? new Date(pc.lockedUntil) : null,
+    pinVersion: typeof pc?.pinVersion === 'number' ? pc.pinVersion : 0,
   };
 }
 
@@ -87,50 +90,80 @@ export class ParentalService {
     }
   }
 
-  private async persistControl(user: UserDocument, pc: NormalizedParental): Promise<void> {
-    user.parentalControl = {
-      enabled: pc.enabled,
-      pinHash: pc.pinHash,
-      maxRating: pc.maxRating,
-      failedAttempts: pc.failedAttempts,
-      lockedUntil: pc.lockedUntil,
+  private async persistControl(userId: string, pc: NormalizedParental, resetFailures = false): Promise<void> {
+    const set: Record<string, unknown> = {
+      'parentalControl.enabled': pc.enabled,
+      'parentalControl.pinHash': pc.pinHash,
+      'parentalControl.maxRating': pc.maxRating,
+      'parentalControl.pinVersion': pc.pinVersion,
     };
-    user.markModified('parentalControl');
-    await user.save();
+    if (resetFailures) {
+      set['parentalControl.failedAttempts'] = 0;
+      set['parentalControl.lockedUntil'] = null;
+    }
+    await this.userModel.updateOne({ _id: new Types.ObjectId(userId) }, { $set: set }).exec();
   }
 
-  private async verifyPinOrThrow(user: UserDocument, pc: NormalizedParental, pin: string): Promise<void> {
+  /**
+   * Verifica el PIN de forma atómica: los intentos fallidos se incrementan con $inc en Mongo
+   * para que peticiones concurrentes no puedan eludir el bloqueo tras 5 fallos.
+   */
+  private async verifyPinOrThrow(userId: string, pc: NormalizedParental, pin: string): Promise<void> {
     this.assertPinFormat(pin);
     this.assertNotLocked(pc);
-    if (!pc.pinHash) {
-      throw new AppException('PARENTAL_PIN_REQUIRED', 400, 'No hay un PIN configurado');
-    }
+    if (!pc.pinHash) throw new AppException('PARENTAL_PIN_REQUIRED', 400, 'No hay un PIN configurado');
     const ok = await this.passwords.verify(pc.pinHash, pin);
     if (ok) {
+      await this.userModel
+        .updateOne(
+          { _id: new Types.ObjectId(userId) },
+          { $set: { 'parentalControl.failedAttempts': 0, 'parentalControl.lockedUntil': null } },
+        )
+        .exec();
       pc.failedAttempts = 0;
       pc.lockedUntil = null;
-      await this.persistControl(user, pc);
       return;
     }
-    pc.failedAttempts += 1;
-    if (pc.failedAttempts >= MAX_FAILED_ATTEMPTS) {
-      pc.failedAttempts = 0;
-      pc.lockedUntil = new Date(Date.now() + LOCK_MINUTES * 60_000);
-      await this.persistControl(user, pc);
-      throw new AppException('PARENTAL_LOCKED', 423, 'Demasiados intentos fallidos: control parental bloqueado temporalmente', {
-        retryAt: pc.lockedUntil.toISOString(),
+    const now = new Date();
+    const incremented = await this.userModel
+      .findOneAndUpdate(
+        {
+          _id: new Types.ObjectId(userId),
+          $or: [{ 'parentalControl.lockedUntil': null }, { 'parentalControl.lockedUntil': { $lte: now } }],
+        },
+        { $inc: { 'parentalControl.failedAttempts': 1 } },
+        { returnDocument: 'after' },
+      )
+      .select('parentalControl')
+      .lean()
+      .exec();
+    if (!incremented) {
+      const current = await this.userModel.findById(userId).select('parentalControl').lean().exec();
+      const lockedUntil = normalizeParental(current?.parentalControl as ParentalControl | undefined).lockedUntil;
+      throw new AppException('PARENTAL_LOCKED', 423, 'Control parental bloqueado temporalmente', {
+        retryAt: lockedUntil?.toISOString(),
       });
     }
-    await this.persistControl(user, pc);
+    const attempts = normalizeParental(incremented.parentalControl as ParentalControl | undefined).failedAttempts;
+    if (attempts >= MAX_FAILED_ATTEMPTS) {
+      const lockedUntil = new Date(Date.now() + LOCK_MINUTES * 60_000);
+      await this.userModel
+        .updateOne(
+          { _id: new Types.ObjectId(userId) },
+          { $set: { 'parentalControl.failedAttempts': 0, 'parentalControl.lockedUntil': lockedUntil } },
+        )
+        .exec();
+      throw new AppException('PARENTAL_LOCKED', 423, 'Demasiados intentos fallidos: control parental bloqueado temporalmente', {
+        retryAt: lockedUntil.toISOString(),
+      });
+    }
     throw new AppException('PARENTAL_PIN_INVALID', 401, 'PIN incorrecto', {
-      remainingAttempts: MAX_FAILED_ATTEMPTS - pc.failedAttempts,
+      remainingAttempts: MAX_FAILED_ATTEMPTS - attempts,
     });
   }
 
   async getState(userId: string): Promise<ParentalStateDto> {
-    if (!isValidObjectId(userId)) {
-      return this.toState(normalizeParental(null));
-    }
+    if (!isValidObjectId(userId)) return this.toState(normalizeParental(null));
     const user = await this.userModel.findById(userId).select('parentalControl').lean().exec();
     return this.toState(normalizeParental(user?.parentalControl as ParentalControl | undefined));
   }
@@ -142,7 +175,14 @@ export class ParentalService {
     return pc.enabled && effectiveRating > pc.maxRating;
   }
 
+  async getPinVersion(userId: string): Promise<number> {
+    if (!isValidObjectId(userId)) return 0;
+    const user = await this.userModel.findById(userId).select('parentalControl').lean().exec();
+    return normalizeParental(user?.parentalControl as ParentalControl | undefined).pinVersion;
+  }
+
   async updateSettings(userId: string, dto: UpdateParentalDto): Promise<ParentalStateDto> {
+    if (!isValidObjectId(userId)) throw new AppException('USER_NOT_FOUND', 404, 'Usuario no encontrado');
     const user = await this.loadUser(userId);
     const pc = normalizeParental(user.parentalControl);
     const currentlyEnabled = pc.enabled;
@@ -157,47 +197,46 @@ export class ParentalService {
       throw new AppException('PARENTAL_PIN_REQUIRED', 400, 'Define un PIN para activar el control parental');
     }
     if (needsCurrentPin) {
-      if (!dto.currentPin) {
-        throw new AppException('PARENTAL_PIN_REQUIRED', 400, 'Introduce el PIN actual');
-      }
-      await this.verifyPinOrThrow(user, pc, dto.currentPin);
+      if (!dto.currentPin) throw new AppException('PARENTAL_PIN_REQUIRED', 400, 'Introduce el PIN actual');
+      await this.verifyPinOrThrow(userId, pc, dto.currentPin);
     }
-
     if (dto.pin !== undefined) pc.pinHash = await this.passwords.hash(dto.pin);
     if (dto.maxRating !== undefined) pc.maxRating = dto.maxRating;
     if (dto.enabled !== undefined) pc.enabled = dto.enabled;
     if (pc.enabled && !pc.pinHash) {
       throw new AppException('PARENTAL_PIN_REQUIRED', 400, 'Define un PIN para activar el control parental');
     }
-    await this.persistControl(user, pc);
+    pc.pinVersion += 1;
+    await this.persistControl(userId, pc, true);
     return this.toState(pc);
   }
 
   async setPin(userId: string, dto: SetParentalPinDto): Promise<ParentalStateDto> {
+    if (!isValidObjectId(userId)) throw new AppException('USER_NOT_FOUND', 404, 'Usuario no encontrado');
     const user = await this.loadUser(userId);
     const pc = normalizeParental(user.parentalControl);
     this.assertPinFormat(dto.pin);
     if (pc.pinHash) {
-      if (!dto.currentPin) {
-        throw new AppException('PARENTAL_PIN_REQUIRED', 400, 'Introduce el PIN actual');
-      }
-      await this.verifyPinOrThrow(user, pc, dto.currentPin);
+      if (!dto.currentPin) throw new AppException('PARENTAL_PIN_REQUIRED', 400, 'Introduce el PIN actual');
+      await this.verifyPinOrThrow(userId, pc, dto.currentPin);
     }
     pc.pinHash = await this.passwords.hash(dto.pin);
     pc.failedAttempts = 0;
     pc.lockedUntil = null;
-    await this.persistControl(user, pc);
+    pc.pinVersion += 1;
+    await this.persistControl(userId, pc, true);
     return this.toState(pc);
   }
 
   async unlock(user: AuthUser, pin: string, mediaId: string): Promise<ParentalUnlockDto> {
     this.assertPinFormat(pin);
+    if (!isValidObjectId(user.id)) throw new AppException('USER_NOT_FOUND', 404, 'Usuario no encontrado');
     const userDoc = await this.loadUser(user.id);
     const pc = normalizeParental(userDoc.parentalControl);
     if (!pc.enabled || !pc.pinHash) {
       throw new AppException('PARENTAL_NOT_ENABLED', 400, 'El control parental no está activo');
     }
-    await this.verifyPinOrThrow(userDoc, pc, pin);
+    await this.verifyPinOrThrow(user.id, pc, pin);
     const expiresAt = Date.now() + UNLOCK_TTL_MS;
     const payload: UnlockTokenPayload = {
       typ: 'parental',
@@ -206,6 +245,7 @@ export class ParentalService {
       sid: user.sessionId,
       mid: mediaId,
       exp: expiresAt,
+      ver: pc.pinVersion,
     };
     return {
       unlockToken: this.encryption.encrypt(JSON.stringify(payload)),
@@ -239,7 +279,8 @@ export class ParentalService {
         payload.sid !== user.sessionId ||
         payload.mid !== mediaId ||
         typeof payload.exp !== 'number' ||
-        payload.exp <= Date.now()
+        payload.exp <= Date.now() ||
+        payload.ver !== pc.pinVersion
       ) {
         throw new Error('token parental inválido');
       }

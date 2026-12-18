@@ -51,6 +51,12 @@ export class EndPlaybackSessionDto {
   @IsNumber()
   @Min(0)
   positionSeconds?: number;
+
+  @ApiPropertyOptional({ minimum: 0, description: 'Duración real del medio si se conoce al terminar' })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  durationSeconds?: number;
 }
 
 export class PlaybackSessionDto {
@@ -77,4 +83,16 @@ export class ContinueWatchingListDto {
 
 export class HistoryListDto {
   @ApiProperty({ type: [HistoryItemDto] }) items: HistoryItemDto[];
+}
+
+export class LiveHeartbeatDto {
+  @ApiProperty()
+  @IsString()
+  @IsNotEmpty()
+  channelId: string;
+}
+
+export class LiveHeartbeatResponseDto {
+  @ApiProperty() ok: boolean;
+  @ApiProperty() sessionId: string;
 }

@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { ApiError } from '@/api/client';
 import { translateApiError } from '@/api/errors';
+import { sendLiveHeartbeat } from '@/api/playback';
 import {
   fetchChannelPrograms,
   fetchLiveChannelCategories,
@@ -288,6 +289,21 @@ export function LiveScreen(): React.JSX.Element {
   const playbackMatches =
     Boolean(playbackQuery.data?.proxyUrl) &&
     playbackQuery.data?.channel.id === selectedChannel?.id;
+
+  useEffect(() => {
+    if (!selectedId || !playbackMatches) return;
+    let cancelled = false;
+    const beat = (): void => {
+      if (cancelled) return;
+      void sendLiveHeartbeat(selectedId).catch(() => undefined);
+    };
+    beat();
+    const timer = setInterval(beat, 20_000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [selectedId, playbackMatches]);
   const overlayMode: 'empty' | 'error' | 'reconnecting' | 'loading' | 'none' = !selectedChannel
     ? 'empty'
     : finalError

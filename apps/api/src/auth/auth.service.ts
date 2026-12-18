@@ -28,6 +28,7 @@ import { LoginAttempt } from './schemas/login-attempt.schema.js';
 import { Session } from './schemas/session.schema.js';
 import { User } from './schemas/user.schema.js';
 import { TokenService } from './token.service.js';
+import { PlansService } from '../plans/plans.service.js';
 
 export interface AuthResult {
   user: PublicUserDto;
@@ -36,6 +37,7 @@ export interface AuthResult {
   refreshToken: string;
   refreshExpiresAt: Date;
   csrfToken: string;
+  impersonatedBy?: string | null;
 }
 
 interface CreateSessionInput {
@@ -48,6 +50,8 @@ interface CreateSessionInput {
   ip: string;
   rememberMe: boolean;
   expiresAt: Date;
+  impersonatedBy?: Types.ObjectId | null;
+  adminSessionId?: Types.ObjectId | null;
 }
 
 const EMAIL_VERIFICATION_TTL_MS = 24 * 60 * 60 * 1000;
@@ -75,6 +79,7 @@ export class AuthService {
     private readonly themeService: ThemeService,
     private readonly mailService: MailService,
     private readonly inviteCodesService: InviteCodesService,
+    private readonly plansService: PlansService,
   ) {}
 
   private get exposeDevTokens(): boolean {
@@ -378,7 +383,8 @@ export class AuthService {
     const deviceName =
       device.name?.trim() ||
       (mode === 'web' ? 'Navegador web' : 'Dispositivo móvil');
-    const maxDevices = user.maxDevices ?? settings.defaultMaxDevices;
+    const plan = await this.plansService.resolveForUser(user._id.toString());
+    const maxDevices = user.maxDevices ?? plan?.maxDevices ?? settings.defaultMaxDevices;
 
     const session = await this.createSessionWithSlot(user._id as Types.ObjectId, maxDevices, {
       refreshTokenHash: this.tokens.sha256(secret),
@@ -406,6 +412,7 @@ export class AuthService {
       refreshToken,
       refreshExpiresAt: session.expiresAt,
       csrfToken: generateCsrfToken(),
+      impersonatedBy: null,
     };
   }
 
@@ -472,10 +479,12 @@ export class AuthService {
     }
 
     const refreshToken = this.tokens.buildRefreshToken(updated._id.toString(), newSecret);
+    const impersonatedBy = updated.impersonatedBy ? updated.impersonatedBy.toString() : null;
     const { token: accessToken, expiresIn } = await this.jwtService.signAccess({
       sub: user._id.toString(),
       sid: updated._id.toString(),
       role: user.role,
+      ...(impersonatedBy ? { imp: impersonatedBy } : {}),
     });
 
     return {
@@ -485,7 +494,112 @@ export class AuthService {
       refreshToken,
       refreshExpiresAt: updated.expiresAt,
       csrfToken: generateCsrfToken(),
+      impersonatedBy,
     };
+  }
+
+  async impersonate(
+    admin: { id: string; sessionId: string; role: string },
+    targetUserId: string,
+    meta: RequestMeta,
+    mode: ClientMode,
+  ): Promise<AuthResult> {
+    if (admin.role !== 'admin') {
+      throw new AppException('FORBIDDEN', 403, 'Solo un administrador puede impersonar');
+    }
+    if (!isValidObjectId(targetUserId)) throw new AppException('USER_NOT_FOUND', 404, 'Usuario no encontrado');
+    if (targetUserId === admin.id) {
+      throw new AppException('CANNOT_IMPERSONATE_SELF', 400, 'No puedes impersonarte a ti mismo');
+    }
+    const target = await this.userModel.findById(targetUserId).exec();
+    if (!target) throw new AppException('USER_NOT_FOUND', 404, 'Usuario no encontrado');
+    if (target.role === 'admin') {
+      throw new AppException('CANNOT_IMPERSONATE_ADMIN', 403, 'No se puede impersonar a otro administrador');
+    }
+    const now = new Date();
+    if (target.status !== 'active') {
+      throw new AppException('ACCOUNT_DISABLED', 403, 'La cuenta no está activa');
+    }
+    if (target.expiresAt && target.expiresAt.getTime() <= now.getTime()) {
+      throw new AppException('ACCOUNT_EXPIRED', 403, 'La cuenta ha caducado');
+    }
+    const settings = await this.settingsService.getGlobal();
+    const plan = await this.plansService.resolveForUser(target._id.toString());
+    const baseLimit = target.maxDevices ?? plan?.maxDevices ?? settings.defaultMaxDevices;
+    const activeTargetSessions = await this.sessionModel
+      .countDocuments({ userId: target._id, revokedAt: null, expiresAt: { $gt: now } })
+      .exec();
+    const maxDevices = Math.max(baseLimit, activeTargetSessions + 1);
+    const expiresAt = new Date(now.getTime() + settings.refreshTtlDays * 24 * 60 * 60 * 1000);
+    const secret = this.tokens.randomToken();
+    const adminObjectId = new Types.ObjectId(admin.id);
+    const session = await this.createSessionWithSlot(target._id as Types.ObjectId, maxDevices, {
+      refreshTokenHash: this.tokens.sha256(secret),
+      familyId: randomUUID(),
+      deviceId: null,
+      deviceName: 'Impersonación de admin',
+      deviceType: mode === 'web' ? 'web' : 'android',
+      userAgent: meta.userAgent.slice(0, 300),
+      ip: meta.ip.slice(0, 64),
+      rememberMe: true,
+      expiresAt,
+      impersonatedBy: adminObjectId,
+      adminSessionId: new Types.ObjectId(admin.sessionId),
+    });
+    const refreshToken = this.tokens.buildRefreshToken(session._id.toString(), secret);
+    const { token: accessToken, expiresIn } = await this.jwtService.signAccess({
+      sub: target._id.toString(),
+      sid: session._id.toString(),
+      role: target.role,
+      imp: admin.id,
+    });
+    return {
+      user: toPublicUser(target),
+      accessToken,
+      expiresIn,
+      refreshToken,
+      refreshExpiresAt: session.expiresAt,
+      csrfToken: generateCsrfToken(),
+      impersonatedBy: admin.id,
+    };
+  }
+
+  async stopImpersonation(input: {
+    currentRefreshToken?: string | null;
+    adminRefreshToken?: string | null;
+    meta: RequestMeta;
+  }): Promise<AuthResult & { stoppedUserId: string }> {
+    const currentParsed = this.tokens.parseRefreshToken(input.currentRefreshToken);
+    const adminParsed = this.tokens.parseRefreshToken(input.adminRefreshToken);
+    if (!currentParsed || !adminParsed) {
+      throw new AppException('INVALID_REFRESH', 401, 'Sesión no válida; inicia sesión de nuevo');
+    }
+    const [impersonatedSession, adminSession] = await Promise.all([
+      this.sessionModel.findById(currentParsed.sessionId).exec(),
+      this.sessionModel.findById(adminParsed.sessionId).exec(),
+    ]);
+    const now = new Date();
+    if (
+      !impersonatedSession ||
+      !adminSession ||
+      impersonatedSession.revokedAt !== null ||
+      adminSession.revokedAt !== null ||
+      adminSession.expiresAt.getTime() <= now.getTime() ||
+      !impersonatedSession.impersonatedBy ||
+      String(impersonatedSession.adminSessionId ?? '') !== adminSession._id.toString() ||
+      this.tokens.sha256(currentParsed.secret) !== impersonatedSession.refreshTokenHash ||
+      this.tokens.sha256(adminParsed.secret) !== adminSession.refreshTokenHash
+    ) {
+      throw new AppException('INVALID_REFRESH', 401, 'Sesión no válida; inicia sesión de nuevo');
+    }
+    await this.sessionModel
+      .updateOne(
+        { _id: impersonatedSession._id, revokedAt: null },
+        { $set: { revokedAt: now, revokedReason: 'stop_impersonation' } },
+      )
+      .exec();
+    const adminResult = await this.refresh({ refreshToken: input.adminRefreshToken, meta: input.meta });
+    return { ...adminResult, impersonatedBy: null, stoppedUserId: impersonatedSession.userId.toString() };
   }
 
   async forgotPassword(email: string): Promise<ForgotPasswordResponseDto> {

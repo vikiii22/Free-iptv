@@ -180,6 +180,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/playback/live-heartbeat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PlaybackSessionsController_liveHeartbeat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/playback/continue": {
         parameters: {
             query?: never;
@@ -226,6 +242,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/vod/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AdminVodController_detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["AdminVodController_update"];
         trace?: never;
     };
     "/api/v1/admin/vod/enrich": {
@@ -468,6 +500,38 @@ export interface paths {
         patch: operations["AuthController_updateMe"];
         trace?: never;
     };
+    "/api/v1/auth/impersonate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AuthController_impersonate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/stop-impersonation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AuthController_stopImpersonation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/change-password": {
         parameters: {
             query?: never;
@@ -548,6 +612,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AdminPlansController_list"];
+        put?: never;
+        post: operations["AdminPlansController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/plans/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["AdminPlansController_remove"];
+        options?: never;
+        head?: never;
+        patch: operations["AdminPlansController_update"];
+        trace?: never;
+    };
     "/api/v1/proxy/stream": {
         parameters: {
             query?: never;
@@ -612,6 +708,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/settings/smtp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["AdminSettingsController_updateSmtp"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/settings/smtp/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AdminSettingsController_testSmtp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/appearance": {
         parameters: {
             query?: never;
@@ -623,6 +751,22 @@ export interface paths {
         put: operations["AdminAppearanceController_updateAppearance"];
         post?: never;
         delete: operations["AdminAppearanceController_resetAppearance"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/appearance/assets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AdminAppearanceController_uploadAsset"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -660,6 +804,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AdminUsersController_list"];
+        put?: never;
+        post: operations["AdminUsersController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AdminUsersController_detail"];
+        put?: never;
+        post?: never;
+        delete: operations["AdminUsersController_remove"];
+        options?: never;
+        head?: never;
+        patch: operations["AdminUsersController_update"];
+        trace?: never;
+    };
     "/api/v1/admin/users/{id}/approve": {
         parameters: {
             query?: never;
@@ -670,6 +846,150 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["AdminUsersController_approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{id}/reset-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AdminUsersController_resetPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{id}/verify-email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AdminUsersController_verifyEmail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{id}/force-password-change": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AdminUsersController_forcePasswordChange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{id}/revoke-sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AdminUsersController_revokeSessions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AdminCategoriesController_list"];
+        put?: never;
+        post: operations["AdminCategoriesController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/categories/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["AdminCategoriesController_remove"];
+        options?: never;
+        head?: never;
+        patch: operations["AdminCategoriesController_update"];
+        trace?: never;
+    };
+    "/api/v1/admin/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AdminAuditController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/outbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AdminOutboxController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AdminDashboardController_dashboard"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1222,12 +1542,21 @@ export interface components {
         };
         EndPlaybackSessionDto: {
             positionSeconds?: number;
+            /** @description Duración real del medio si se conoce al terminar */
+            durationSeconds?: number;
         };
         EndPlaybackSessionResponseDto: {
             completed: boolean;
             positionSeconds: number;
             durationSeconds: number;
             percentage: number;
+        };
+        LiveHeartbeatDto: {
+            channelId: string;
+        };
+        LiveHeartbeatResponseDto: {
+            ok: boolean;
+            sessionId: string;
         };
         ContinueWatchingListDto: {
             items: components["schemas"]["ContinueWatchingDto"][];
@@ -1257,6 +1586,11 @@ export interface components {
             isVisible: boolean;
             offersCount: number;
             tmdbId?: Record<string, never> | null;
+            countries: string[];
+            cast: string[];
+            director: string[];
+            trailerUrl?: Record<string, never> | null;
+            popularity: number;
         };
         AdminVodListDto: {
             items: components["schemas"]["AdminVodItemDto"][];
@@ -1264,6 +1598,7 @@ export interface components {
             page: number;
             limit: number;
         };
+        Function: Record<string, never>;
         EnrichVodDto: {
             /** @default 10 */
             limit: number;
@@ -1401,6 +1736,10 @@ export interface components {
             maxDevices?: Record<string, never> | null;
             mustChangePassword: boolean;
             parentalControl: components["schemas"]["ParentalControlDto"];
+            /** @description Plan activo del usuario, o null */
+            planId?: string | null;
+            /** @description ID del admin que impersona esta sesión, si aplica */
+            impersonatedBy?: string | null;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -1458,6 +1797,8 @@ export interface components {
             csrfToken?: string;
             /** @description Solo clientes nativos (X-Client-Platform: native) */
             refreshToken?: string;
+            /** @description ID del admin que impersona esta sesión, si aplica */
+            impersonatedBy?: string | null;
         };
         RefreshDto: {
             /** @description Solo clientes nativos */
@@ -1473,6 +1814,16 @@ export interface components {
         LogoutAllResponseDto: {
             ok: boolean;
             revoked: number;
+        };
+        ImpersonateUserDto: {
+            /** @description ID del usuario a impersonar */
+            userId: string;
+        };
+        StopImpersonationDto: {
+            /** @description Refresh token de la sesión impersonada (clientes nativos) */
+            refreshToken?: string;
+            /** @description Refresh token original del administrador (clientes nativos) */
+            adminRefreshToken?: string;
         };
         UpdateMeDto: {
             username?: string;
@@ -1517,6 +1868,43 @@ export interface components {
             token: string;
             password: string;
         };
+        PlanDto: {
+            id: string;
+            name: string;
+            description: string;
+            maxDevices?: Record<string, never> | null;
+            allowCatchup: boolean;
+            categoryIds: string[];
+            channelIds: string[];
+            active: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        PlanListDto: {
+            items: components["schemas"]["PlanDto"][];
+        };
+        CreatePlanDto: {
+            name: string;
+            description?: string;
+            maxDevices?: Record<string, never> | null;
+            /** @default true */
+            allowCatchup: boolean;
+            categoryIds?: string[];
+            channelIds?: string[];
+            /** @default true */
+            active: boolean;
+        };
+        UpdatePlanDto: {
+            name?: string;
+            description?: string;
+            maxDevices?: Record<string, never> | null;
+            allowCatchup?: boolean;
+            categoryIds?: string[];
+            channelIds?: string[];
+            active?: boolean;
+        };
         MaintenanceDto: {
             enabled: boolean;
             message: string;
@@ -1534,6 +1922,12 @@ export interface components {
             /** @description Indica si hay contraseña SMTP configurada; nunca se devuelve */
             hasPassword: boolean;
         };
+        ClassificationDto: {
+            seriesPatterns: string[];
+            seriesGroups: string[];
+            vodGroups: string[];
+            vodExtensions: string[];
+        };
         GlobalSettingsDto: {
             /** @enum {string} */
             registrationMode: "open" | "invite" | "approval";
@@ -1547,6 +1941,7 @@ export interface components {
             maintenance: components["schemas"]["MaintenanceDto"];
             tmdb: components["schemas"]["TmdbSettingsDto"];
             smtp: components["schemas"]["SmtpSettingsDto"];
+            classification: components["schemas"]["ClassificationDto"];
         };
         AdminSettingsResponseDto: {
             settings: components["schemas"]["GlobalSettingsDto"];
@@ -1554,6 +1949,12 @@ export interface components {
         UpdateMaintenanceDto: {
             enabled?: boolean;
             message?: string;
+        };
+        UpdateClassificationDto: {
+            seriesPatterns?: string[];
+            seriesGroups?: string[];
+            vodGroups?: string[];
+            vodExtensions?: string[];
         };
         UpdateGlobalSettingsDto: {
             /** @enum {string} */
@@ -1566,6 +1967,7 @@ export interface components {
             maxLoginAttempts?: number;
             lockoutMinutes?: number;
             maintenance?: components["schemas"]["UpdateMaintenanceDto"];
+            classification?: components["schemas"]["UpdateClassificationDto"];
         };
         UpdateTmdbKeyDto: {
             /** @description Clave API de TMDB; cadena vacía para eliminarla */
@@ -1578,6 +1980,23 @@ export interface components {
         TmdbTestResultDto: {
             ok: boolean;
             message: string;
+        };
+        UpdateSmtpDto: {
+            host: string;
+            port: number;
+            secure: boolean;
+            user: string;
+            /** @description Contraseña SMTP nueva; cadena vacía para eliminarla; omitir para no cambiarla */
+            password?: string;
+            from: string;
+        };
+        TestSmtpDto: {
+            to: string;
+        };
+        TestSmtpResponseDto: {
+            ok: boolean;
+            status: string;
+            outboxId: string;
         };
         BrandDto: {
             name: string;
@@ -1674,6 +2093,12 @@ export interface components {
         AppearanceResponseDto: {
             theme: components["schemas"]["ThemeDefinitionDto"];
         };
+        AppearanceAssetDto: {
+            url: string;
+            /** @enum {string} */
+            kind: "logo" | "favicon" | "background";
+            filename: string;
+        };
         InviteCodeDto: {
             id: string;
             code: string;
@@ -1700,6 +2125,221 @@ export interface components {
             /** Format: date-time */
             expiresAt?: string;
             note?: string;
+        };
+        AdminUserDto: {
+            id: string;
+            email: string;
+            username: string;
+            /** @enum {string} */
+            role: "user" | "support" | "admin";
+            /** @enum {string} */
+            status: "pending_verification" | "pending_approval" | "active" | "suspended" | "banned";
+            /** Format: date-time */
+            emailVerifiedAt?: Record<string, never> | null;
+            mustChangePassword: boolean;
+            maxDevices?: Record<string, never> | null;
+            planId?: Record<string, never> | null;
+            /** Format: date-time */
+            expiresAt?: Record<string, never> | null;
+            /** @enum {string} */
+            locale: "es" | "en";
+            parentalEnabled: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            lastActiveAt?: Record<string, never> | null;
+            activeSessionsCount: number;
+        };
+        AdminUserListDto: {
+            items: components["schemas"]["AdminUserDto"][];
+            total: number;
+            page: number;
+            limit: number;
+        };
+        CreateAdminUserDto: {
+            email: string;
+            username: string;
+            password: string;
+            /**
+             * @default user
+             * @enum {string}
+             */
+            role: "user" | "support" | "admin";
+            /**
+             * @default active
+             * @enum {string}
+             */
+            status: "pending_verification" | "pending_approval" | "active" | "suspended" | "banned";
+            mustChangePassword?: boolean;
+            maxDevices?: Record<string, never> | null;
+            planId?: Record<string, never> | null;
+            /** Format: date-time */
+            expiresAt?: Record<string, never> | null;
+            /** @enum {string} */
+            locale?: "es" | "en";
+        };
+        AdminSessionDto: {
+            id: string;
+            deviceName: string;
+            /** @enum {string} */
+            deviceType: "web" | "android" | "ios" | "tv";
+            ip: string;
+            userAgent: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            lastActiveAt: string;
+            /** Format: date-time */
+            expiresAt: string;
+            impersonatedBy?: Record<string, never> | null;
+        };
+        AdminUserHistoryDto: {
+            id: string;
+            mediaTitle?: Record<string, never> | null;
+            episodeId?: Record<string, never> | null;
+            positionSeconds: number;
+            durationSeconds: number;
+            state: string;
+            completed: boolean;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        AdminUserDetailDto: {
+            id: string;
+            email: string;
+            username: string;
+            /** @enum {string} */
+            role: "user" | "support" | "admin";
+            /** @enum {string} */
+            status: "pending_verification" | "pending_approval" | "active" | "suspended" | "banned";
+            /** Format: date-time */
+            emailVerifiedAt?: Record<string, never> | null;
+            mustChangePassword: boolean;
+            maxDevices?: Record<string, never> | null;
+            planId?: Record<string, never> | null;
+            /** Format: date-time */
+            expiresAt?: Record<string, never> | null;
+            /** @enum {string} */
+            locale: "es" | "en";
+            parentalEnabled: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            lastActiveAt?: Record<string, never> | null;
+            activeSessionsCount: number;
+            sessions: components["schemas"]["AdminSessionDto"][];
+            favorites: Record<string, never>;
+            history: components["schemas"]["AdminUserHistoryDto"][];
+            planName?: Record<string, never> | null;
+        };
+        UpdateAdminUserDto: {
+            email?: string;
+            username?: string;
+            password?: string;
+            /** @enum {string} */
+            role?: "user" | "support" | "admin";
+            /** @enum {string} */
+            status?: "pending_verification" | "pending_approval" | "active" | "suspended" | "banned";
+            mustChangePassword?: boolean;
+            maxDevices?: Record<string, never> | null;
+            planId?: Record<string, never> | null;
+            /** Format: date-time */
+            expiresAt?: Record<string, never> | null;
+            /** @enum {string} */
+            locale?: "es" | "en";
+        };
+        ResetAdminPasswordResponseDto: {
+            ok: boolean;
+            devResetUrl?: string;
+        };
+        RevokeSessionsResponseDto: {
+            revoked: number;
+        };
+        AdminCategoryDto: {
+            id: string;
+            /** @enum {string} */
+            type: "live" | "vod" | "genre";
+            name: string;
+            slug: string;
+            sort: number;
+            visible: boolean;
+            channelsCount?: number;
+        };
+        AdminCategoryListDto: {
+            items: components["schemas"]["AdminCategoryDto"][];
+        };
+        CreateAdminCategoryDto: {
+            /** @enum {string} */
+            type: "live" | "vod" | "genre";
+            name: string;
+            sort?: number;
+            /** @default true */
+            visible: boolean;
+        };
+        UpdateAdminCategoryDto: {
+            name?: string;
+            sort?: number;
+            visible?: boolean;
+        };
+        AdminAuditItemDto: {
+            id: string;
+            actorId?: Record<string, never> | null;
+            actorRole?: Record<string, never> | null;
+            action: string;
+            entityType: string;
+            entityId?: Record<string, never> | null;
+            changes?: Record<string, never> | null;
+            ip?: Record<string, never> | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        AdminAuditListDto: {
+            items: components["schemas"]["AdminAuditItemDto"][];
+            total: number;
+            page: number;
+            limit: number;
+        };
+        OutboxItemDto: {
+            id: string;
+            to: string;
+            subject: string;
+            template: string;
+            status: string;
+            error?: Record<string, never> | null;
+            text: string;
+            html: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        OutboxListDto: {
+            items: components["schemas"]["OutboxItemDto"][];
+        };
+        DashboardTotalsDto: {
+            users: number;
+            channels: number;
+            media: number;
+            sources: number;
+            epgSources: number;
+        };
+        DashboardTopChannelDto: {
+            id: string;
+            name: string;
+            views: number;
+        };
+        DashboardErrorDto: {
+            type: string;
+            message: string;
+            /** Format: date-time */
+            at: string;
+            entityId?: Record<string, never> | null;
+            name?: Record<string, never> | null;
+        };
+        DashboardResponseDto: {
+            totals: components["schemas"]["DashboardTotalsDto"];
+            activeUsersNow: number;
+            activeLiveStreams: number;
+            topChannels7d: components["schemas"]["DashboardTopChannelDto"][];
+            recentErrors: components["schemas"]["DashboardErrorDto"][];
         };
         EpgProgramSummaryDto: {
             id: string;
@@ -2311,6 +2951,29 @@ export interface operations {
             };
         };
     };
+    PlaybackSessionsController_liveHeartbeat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LiveHeartbeatDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveHeartbeatResponseDto"];
+                };
+            };
+        };
+    };
     PlaybackSessionsController_continueWatching: {
         parameters: {
             query?: never;
@@ -2372,6 +3035,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminVodListDto"];
+                };
+            };
+        };
+    };
+    AdminVodController_detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminVodItemDto"];
+                };
+            };
+        };
+    };
+    AdminVodController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Function"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminVodItemDto"];
                 };
             };
         };
@@ -2811,6 +3520,54 @@ export interface operations {
             };
         };
     };
+    AuthController_impersonate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImpersonateUserDto"];
+            };
+        };
+        responses: {
+            /** @description Sesión del usuario impersonado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoginResponseDto"];
+                };
+            };
+        };
+    };
+    AuthController_stopImpersonation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StopImpersonationDto"];
+            };
+        };
+        responses: {
+            /** @description Restaura la sesión del administrador original */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoginResponseDto"];
+                };
+            };
+        };
+    };
     AuthController_changePassword: {
         parameters: {
             query?: never;
@@ -2916,6 +3673,93 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LogoutResponseDto"];
+                };
+            };
+        };
+    };
+    AdminPlansController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanListDto"];
+                };
+            };
+        };
+    };
+    AdminPlansController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePlanDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanDto"];
+                };
+            };
+        };
+    };
+    AdminPlansController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Plan eliminado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AdminPlansController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePlanDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanDto"];
                 };
             };
         };
@@ -3026,6 +3870,52 @@ export interface operations {
             };
         };
     };
+    AdminSettingsController_updateSmtp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSmtpDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSettingsResponseDto"];
+                };
+            };
+        };
+    };
+    AdminSettingsController_testSmtp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestSmtpDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestSmtpResponseDto"];
+                };
+            };
+        };
+    };
     AdminAppearanceController_getAppearance: {
         parameters: {
             query?: never;
@@ -3083,6 +3973,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AppearanceResponseDto"];
+                };
+            };
+        };
+    };
+    AdminAppearanceController_uploadAsset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppearanceAssetDto"];
                 };
             };
         };
@@ -3149,6 +4058,121 @@ export interface operations {
             };
         };
     };
+    AdminUsersController_list: {
+        parameters: {
+            query?: {
+                search?: string;
+                role?: "user" | "support" | "admin";
+                status?: "pending_verification" | "pending_approval" | "active" | "suspended" | "banned";
+                planId?: string;
+                page?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserListDto"];
+                };
+            };
+        };
+    };
+    AdminUsersController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateAdminUserDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserDto"];
+                };
+            };
+        };
+    };
+    AdminUsersController_detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserDetailDto"];
+                };
+            };
+        };
+    };
+    AdminUsersController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Usuario eliminado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AdminUsersController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAdminUserDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserDto"];
+                };
+            };
+        };
+    };
     AdminUsersController_approve: {
         parameters: {
             query?: never;
@@ -3167,6 +4191,246 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicUserDto"];
+                };
+            };
+        };
+    };
+    AdminUsersController_resetPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResetAdminPasswordResponseDto"];
+                };
+            };
+        };
+    };
+    AdminUsersController_verifyEmail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserDto"];
+                };
+            };
+        };
+    };
+    AdminUsersController_forcePasswordChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserDto"];
+                };
+            };
+        };
+    };
+    AdminUsersController_revokeSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevokeSessionsResponseDto"];
+                };
+            };
+        };
+    };
+    AdminCategoriesController_list: {
+        parameters: {
+            query: {
+                type: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminCategoryListDto"];
+                };
+            };
+        };
+    };
+    AdminCategoriesController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateAdminCategoryDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminCategoryDto"];
+                };
+            };
+        };
+    };
+    AdminCategoriesController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Categoría eliminada */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AdminCategoriesController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAdminCategoryDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminCategoryDto"];
+                };
+            };
+        };
+    };
+    AdminAuditController_list: {
+        parameters: {
+            query?: {
+                actorId?: string;
+                action?: string;
+                entityType?: string;
+                from?: string;
+                to?: string;
+                page?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminAuditListDto"];
+                };
+            };
+        };
+    };
+    AdminOutboxController_list: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutboxListDto"];
+                };
+            };
+        };
+    };
+    AdminDashboardController_dashboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardResponseDto"];
                 };
             };
         };

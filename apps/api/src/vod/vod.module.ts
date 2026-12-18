@@ -4,6 +4,7 @@ import { AuthModule } from '../auth/auth.module.js';
 import { Channel, ChannelSchema } from '../channels/schemas/channel.schema.js';
 import { FavoritesModule } from '../favorites/favorites.module.js';
 import { ProxyModule } from '../proxy/proxy.module.js';
+import { PlansModule } from '../plans/plans.module.js';
 import { Source, SourceSchema } from '../sources/schemas/source.schema.js';
 import { AdminHomeController } from './admin-home.controller.js';
 import { AdminVodController } from './admin-vod.controller.js';
@@ -27,6 +28,7 @@ import { VodService } from './vod.service.js';
     AuthModule,
     FavoritesModule,
     ProxyModule,
+    PlansModule,
     MongooseModule.forFeature([
       { name: MediaItem.name, schema: MediaItemSchema },
       { name: Source.name, schema: SourceSchema },

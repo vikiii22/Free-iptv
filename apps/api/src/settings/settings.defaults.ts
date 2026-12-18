@@ -1,3 +1,5 @@
+import { DEFAULT_CLASSIFICATION_PATTERNS } from '../sources/m3u/m3u.classifier.js';
+
 export type RegistrationMode = 'open' | 'invite' | 'approval';
 
 export interface MaintenanceSettings {
@@ -7,6 +9,13 @@ export interface MaintenanceSettings {
 
 export interface TmdbSettings {
   apiKeyEncrypted: string | null;
+}
+
+export interface ClassificationSettings {
+  seriesPatterns: string[];
+  seriesGroups: string[];
+  vodGroups: string[];
+  vodExtensions: string[];
 }
 
 export interface SmtpSettings {
@@ -30,6 +39,7 @@ export interface GlobalSettings {
   maintenance: MaintenanceSettings;
   tmdb: TmdbSettings;
   smtp: SmtpSettings;
+  classification: ClassificationSettings;
 }
 
 export const DEFAULT_GLOBAL_SETTINGS: GlobalSettings = {
@@ -43,6 +53,12 @@ export const DEFAULT_GLOBAL_SETTINGS: GlobalSettings = {
   lockoutMinutes: 15,
   maintenance: { enabled: false, message: '' },
   tmdb: { apiKeyEncrypted: null },
+  classification: {
+    seriesPatterns: [...DEFAULT_CLASSIFICATION_PATTERNS.seriesPatterns],
+    seriesGroups: [...DEFAULT_CLASSIFICATION_PATTERNS.seriesGroups],
+    vodGroups: [...DEFAULT_CLASSIFICATION_PATTERNS.vodGroups],
+    vodExtensions: [...DEFAULT_CLASSIFICATION_PATTERNS.vodExtensions],
+  },
   smtp: {
     host: '',
     port: 587,

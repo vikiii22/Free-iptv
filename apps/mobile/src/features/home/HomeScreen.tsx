@@ -60,7 +60,8 @@ export function HomeScreen(): React.JSX.Element {
   const openMedia = useCallback(
     (media: VodCardType | null | undefined, episodeId?: string | null): void => {
       if (!media) return;
-      const suffix = episodeId ? `?episode=${encodeURIComponent(episodeId)}` : '';
+      const effectiveEpisode = episodeId ?? (media.kind === 'series' ? media.progress?.episodeId ?? null : null);
+      const suffix = effectiveEpisode ? `?episode=${encodeURIComponent(effectiveEpisode)}` : '';
       router.push(`/vod/${media.id}${suffix}` as never);
     },
     [router],
@@ -321,10 +322,10 @@ export function HomeScreen(): React.JSX.Element {
                   >
                     {items.map((item) => (
                       <VodCard
-                        key={`${row.id}-${item.id}`}
+                        key={`${row.id}-${item.id}-${item.progress?.episodeId ?? ''}`}
                         item={item}
                         width={cardWidth}
-                        onOpen={() => openMedia(item)}
+                        onOpen={() => openMedia(item, item.kind === 'series' ? item.progress?.episodeId ?? null : null)}
                         onToggleFavorite={() => void toggleFavorite(item)}
                         favoriteBusy={favoriteBusyId === item.id}
                       />

@@ -3,6 +3,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { AddonsModule } from '../addons/addons.module.js';
 import { Channel, ChannelSchema } from '../channels/schemas/channel.schema.js';
 import { ProxyModule } from '../proxy/proxy.module.js';
+import { PlansModule } from '../plans/plans.module.js';
 import { PlaybackController } from './playback.controller.js';
 import { PlaybackService } from './playback.service.js';
 
@@ -10,6 +11,7 @@ import { PlaybackService } from './playback.service.js';
   imports: [
     AddonsModule,
     ProxyModule,
+    PlansModule,
     MongooseModule.forFeature([{ name: Channel.name, schema: ChannelSchema }]),
   ],
   controllers: [PlaybackController],

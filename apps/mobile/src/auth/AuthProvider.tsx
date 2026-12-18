@@ -15,8 +15,10 @@ import {
   setAccessToken,
 } from '@/api/client';
 import {
+  getAdminRefreshToken,
   getOrCreateDeviceInfo,
   getRefreshToken,
+  setAdminRefreshToken,
   setCsrfToken,
   setRefreshToken,
 } from '@/api/tokenStore';
@@ -44,7 +46,10 @@ interface AuthContextValue {
   status: AuthStatus;
   user: PublicUserDto | null;
   isImpersonating: boolean;
+  impersonatedBy: string | null;
   login: (input: LoginInput) => Promise<void>;
+  startImpersonation: (userId: string) => Promise<void>;
+  stopImpersonation: () => Promise<void>;
   register: (input: RegisterRequest) => Promise<RegisterResponseDto>;
   logout: () => Promise<void>;
   logoutAll: () => Promise<LogoutAllResponseDto>;
@@ -65,18 +70,21 @@ export function AuthProvider({ children }: PropsWithChildren): React.JSX.Element
   const [user, setUser] = useState<PublicUserDto | null>(null);
   const [sessions, setSessions] = useState<SessionDto[]>([]);
   const [sessionsLoading, setSessionsLoading] = useState(false);
+  const [impersonatedBy, setImpersonatedBy] = useState<string | null>(null);
 
   useEffect(() => {
     configureApiClient({
       onSessionRefreshed: (data: LoginResponseDto) => {
         setAccessToken(data.accessToken);
         setUser(data.user);
+        setImpersonatedBy(data.impersonatedBy ?? null);
         setStatus('authenticated');
       },
       onAuthExpired: () => {
         setAccessToken(null);
         setUser(null);
         setSessions([]);
+        setImpersonatedBy(null);
         setStatus('guest');
       },
     });
@@ -87,6 +95,7 @@ export function AuthProvider({ children }: PropsWithChildren): React.JSX.Element
       if (cancelled) return;
       if (restored) {
         setUser(restored.user);
+        setImpersonatedBy(restored.impersonatedBy ?? null);
         setStatus('authenticated');
       } else {
         setAccessToken(null);
@@ -120,6 +129,71 @@ export function AuthProvider({ children }: PropsWithChildren): React.JSX.Element
       await setRefreshToken(data.refreshToken ?? null, Boolean(input.rememberMe));
     }
     setUser(data.user);
+    setImpersonatedBy(data.impersonatedBy ?? null);
+    await setAdminRefreshToken(null).catch(() => undefined);
+    setStatus('authenticated');
+  }, []);
+
+  const startImpersonation = useCallback(async (userId: string) => {
+    if (isWeb) {
+      const data = await apiFetch<LoginResponseDto>('/auth/impersonate', {
+        method: 'POST',
+        body: { userId },
+      });
+      setAccessToken(data.accessToken);
+      if (data.csrfToken) setCsrfToken(data.csrfToken);
+      setUser(data.user);
+      setImpersonatedBy(data.impersonatedBy ?? null);
+      setSessions([]);
+      setStatus('authenticated');
+      return;
+    }
+    const adminRefreshToken = await getAdminRefreshToken();
+    const previousRefresh = await getRefreshToken();
+    if (!adminRefreshToken && previousRefresh) {
+      await setAdminRefreshToken(previousRefresh);
+    }
+    const data = await apiFetch<LoginResponseDto>('/auth/impersonate', {
+      method: 'POST',
+      body: { userId },
+    });
+    setAccessToken(data.accessToken);
+    await setRefreshToken(data.refreshToken ?? null, true);
+    setUser(data.user);
+    setImpersonatedBy(data.impersonatedBy ?? null);
+    setSessions([]);
+    setStatus('authenticated');
+  }, []);
+
+  const stopImpersonation = useCallback(async () => {
+    if (isWeb) {
+      const data = await apiFetch<LoginResponseDto>('/auth/stop-impersonation', {
+        method: 'POST',
+        body: {},
+      });
+      setAccessToken(data.accessToken);
+      if (data.csrfToken) setCsrfToken(data.csrfToken);
+      setUser(data.user);
+      setImpersonatedBy(data.impersonatedBy ?? null);
+      setSessions([]);
+      setStatus('authenticated');
+      return;
+    }
+    const adminRefreshToken = await getAdminRefreshToken();
+    const currentRefreshToken = await getRefreshToken();
+    const data = await apiFetch<LoginResponseDto>('/auth/stop-impersonation', {
+      method: 'POST',
+      body: {
+        ...(currentRefreshToken ? { refreshToken: currentRefreshToken } : {}),
+        ...(adminRefreshToken ? { adminRefreshToken } : {}),
+      },
+    });
+    setAccessToken(data.accessToken);
+    await setRefreshToken(data.refreshToken ?? null, true);
+    await setAdminRefreshToken(null);
+    setUser(data.user);
+    setImpersonatedBy(data.impersonatedBy ?? null);
+    setSessions([]);
     setStatus('authenticated');
   }, []);
 
@@ -137,6 +211,8 @@ export function AuthProvider({ children }: PropsWithChildren): React.JSX.Element
     if (isWeb) setCsrfToken(null);
     setUser(null);
     setSessions([]);
+    setImpersonatedBy(null);
+    await setAdminRefreshToken(null).catch(() => undefined);
     setStatus('guest');
   }, []);
 
@@ -208,8 +284,11 @@ export function AuthProvider({ children }: PropsWithChildren): React.JSX.Element
     () => ({
       status,
       user,
-      isImpersonating: false,
+      isImpersonating: Boolean(impersonatedBy),
+      impersonatedBy,
       login,
+      startImpersonation,
+      stopImpersonation,
       register,
       logout,
       logoutAll,
@@ -224,7 +303,10 @@ export function AuthProvider({ children }: PropsWithChildren): React.JSX.Element
     [
       status,
       user,
+      impersonatedBy,
       login,
+      startImpersonation,
+      stopImpersonation,
       register,
       logout,
       logoutAll,

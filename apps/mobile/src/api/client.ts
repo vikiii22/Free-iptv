@@ -113,7 +113,8 @@ export async function apiFetch<T>(path: string, options: ApiFetchOptions = {}): 
     'X-Client-Platform': isWeb ? 'web' : 'native',
     ...(options.headers ?? {}),
   };
-  if (options.body !== undefined) headers['Content-Type'] = 'application/json';
+  const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
+  if (options.body !== undefined && !isFormData) headers['Content-Type'] = 'application/json';
   if (auth && accessToken) headers.Authorization = `Bearer ${accessToken}`;
   if (isWeb && method !== 'GET' && options.headers?.['X-CSRF-Token'] === undefined) {
     const csrf = getCsrfToken();
@@ -126,7 +127,12 @@ export async function apiFetch<T>(path: string, options: ApiFetchOptions = {}): 
       method,
       headers,
       credentials: isWeb ? 'include' : 'omit',
-      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      body:
+        options.body !== undefined
+          ? isFormData
+            ? (options.body as FormData)
+            : JSON.stringify(options.body)
+          : undefined,
     });
   } catch {
     throw new ApiError(0, 'NETWORK_ERROR', 'No se pudo conectar con el servidor');

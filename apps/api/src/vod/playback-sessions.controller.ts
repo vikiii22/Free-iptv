@@ -7,6 +7,8 @@ import {
   EndPlaybackSessionDto,
   EndPlaybackSessionResponseDto,
   HistoryListDto,
+  LiveHeartbeatDto,
+  LiveHeartbeatResponseDto,
   PlaybackSessionDto,
   StartPlaybackSessionDto,
   UpdatePlaybackSessionDto,
@@ -44,6 +46,13 @@ export class PlaybackSessionsController {
     @Body() dto: EndPlaybackSessionDto,
   ): Promise<EndPlaybackSessionResponseDto> {
     return this.sessionsService.end(user, id, dto);
+  }
+
+  @Post('live-heartbeat')
+  @HttpCode(200)
+  @ApiOkResponse({ type: LiveHeartbeatResponseDto })
+  liveHeartbeat(@CurrentUser() user: AuthUser, @Body() dto: LiveHeartbeatDto): Promise<LiveHeartbeatResponseDto> {
+    return this.sessionsService.liveHeartbeat(user, dto.channelId);
   }
 
   @Get('continue')

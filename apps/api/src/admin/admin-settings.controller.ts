@@ -6,8 +6,10 @@ import type { AuthUser } from '../auth/auth.types.js';
 import { CurrentUser, Roles } from '../common/decorators.js';
 import type { DeepPartial } from '../common/deep-merge.js';
 import { EncryptionService } from '../common/encryption.service.js';
+import { MailService } from '../mail/mail.service.js';
 import type { GlobalSettings } from '../settings/settings.defaults.js';
 import { SettingsService } from '../settings/settings.service.js';
+import { ThemeService } from '../theme/theme.service.js';
 import { TmdbService } from '../vod/tmdb.service.js';
 import { auditContext } from './audit-context.js';
 import {
@@ -18,6 +20,7 @@ import {
   UpdateGlobalSettingsDto,
   UpdateTmdbKeyDto,
 } from './dto/admin.dto.js';
+import { TestSmtpDto, TestSmtpResponseDto, UpdateSmtpDto } from './dto/admin-panel.dto.js';
 
 @ApiTags('admin')
 @ApiBearerAuth()
@@ -29,6 +32,8 @@ export class AdminSettingsController {
     private readonly auditService: AuditService,
     private readonly encryption: EncryptionService,
     private readonly tmdbService: TmdbService,
+    private readonly mailService: MailService,
+    private readonly themeService: ThemeService,
   ) {}
 
   private toDto(settings: GlobalSettings): GlobalSettingsDto {
@@ -50,6 +55,12 @@ export class AdminSettingsController {
         user: settings.smtp.user,
         from: settings.smtp.from,
         hasPassword: Boolean(settings.smtp.passwordEncrypted),
+      },
+      classification: {
+        seriesPatterns: [...settings.classification.seriesPatterns],
+        seriesGroups: [...settings.classification.seriesGroups],
+        vodGroups: [...settings.classification.vodGroups],
+        vodExtensions: [...settings.classification.vodExtensions],
       },
     };
   }
@@ -83,6 +94,16 @@ export class AdminSettingsController {
       patch.maintenance = {
         ...(dto.maintenance.enabled !== undefined ? { enabled: dto.maintenance.enabled } : {}),
         ...(dto.maintenance.message !== undefined ? { message: dto.maintenance.message } : {}),
+      };
+    }
+    if (dto.classification) {
+      patch.classification = {
+        ...(dto.classification.seriesPatterns !== undefined
+          ? { seriesPatterns: dto.classification.seriesPatterns }
+          : {}),
+        ...(dto.classification.seriesGroups !== undefined ? { seriesGroups: dto.classification.seriesGroups } : {}),
+        ...(dto.classification.vodGroups !== undefined ? { vodGroups: dto.classification.vodGroups } : {}),
+        ...(dto.classification.vodExtensions !== undefined ? { vodExtensions: dto.classification.vodExtensions } : {}),
       };
     }
     const updated = await this.settingsService.updateGlobal(patch);
@@ -124,5 +145,68 @@ export class AdminSettingsController {
   @ApiOkResponse({ type: TmdbTestResultDto })
   async testTmdbKey(@Body() dto: TestTmdbKeyDto): Promise<TmdbTestResultDto> {
     return this.tmdbService.testConnection(dto.apiKey);
+  }
+
+  @Put('smtp')
+  @Roles('admin')
+  @ApiOkResponse({ type: AdminSettingsResponseDto })
+  async updateSmtp(
+    @Body() dto: UpdateSmtpDto,
+    @CurrentUser() user: AuthUser,
+    @Req() req: FastifyRequest,
+  ): Promise<AdminSettingsResponseDto> {
+    const updated = await this.settingsService.updateGlobal({
+      smtp: {
+        host: dto.host.trim(),
+        port: dto.port,
+        secure: dto.secure,
+        user: dto.user.trim(),
+        from: dto.from.trim(),
+        ...(dto.password !== undefined
+          ? { passwordEncrypted: dto.password.trim() ? this.encryption.encrypt(dto.password) : null }
+          : {}),
+      },
+    });
+    await this.auditService.log({
+      ...auditContext(req, user),
+      action: 'settings.smtp',
+      entityType: 'settings',
+      entityId: 'smtp',
+      changes: {
+        host: dto.host.trim(),
+        port: dto.port,
+        secure: dto.secure,
+        user: dto.user.trim(),
+        from: dto.from.trim(),
+        passwordChanged: dto.password !== undefined,
+      },
+    });
+    return { settings: this.toDto(updated) };
+  }
+
+  @Post('smtp/test')
+  @HttpCode(200)
+  @Roles('admin')
+  @ApiOkResponse({ type: TestSmtpResponseDto })
+  async testSmtp(
+    @Body() dto: TestSmtpDto,
+    @CurrentUser() user: AuthUser,
+    @Req() req: FastifyRequest,
+  ): Promise<TestSmtpResponseDto> {
+    const theme = await this.themeService.getEffectiveTheme();
+    const sent = await this.mailService.send({
+      to: dto.to.trim().toLowerCase(),
+      template: 'test-email',
+      locale: user.id ? 'es' : 'es',
+      data: { appName: theme.brand.name, name: user.username },
+    });
+    await this.auditService.log({
+      ...auditContext(req, user),
+      action: 'settings.smtp_test',
+      entityType: 'settings',
+      entityId: 'smtp',
+      changes: { to: dto.to.trim().toLowerCase(), status: sent.status },
+    });
+    return { ok: true, status: sent.status, outboxId: sent.outboxId };
   }
 }

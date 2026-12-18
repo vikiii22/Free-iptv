@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Types, type Model } from 'mongoose';
 import type { AuthUser } from '../auth/auth.types.js';
+import type { UpdateAdminVodDto } from '../admin/dto/admin-panel.dto.js';
 import { Channel } from '../channels/schemas/channel.schema.js';
 import { pickPlayableOffer, type SourcePriorityLike } from '../channels/channel-offers.js';
 import { AppException } from '../common/app-exception.js';
@@ -22,6 +23,7 @@ import type {
 import { ParentalService } from './parental.service.js';
 import { PlaybackSessionsService } from './playback-sessions.service.js';
 import { MediaItem } from './schemas/media-item.schema.js';
+import { slugify } from '../sources/m3u/m3u.classifier.js';
 import {
   episodeKey,
   isoOrNull,
@@ -306,8 +308,81 @@ export class VodService {
         isVisible: media.isVisible !== false,
         offersCount,
         tmdbId: media.tmdbId ?? null,
+        countries: media.countries ?? [],
+        cast: media.cast ?? [],
+        director: media.director ?? [],
+        trailerUrl: media.trailerUrl ?? null,
+        popularity: media.popularity ?? 0,
       };
     });
     return { items, total, page, limit };
+  }
+
+  private toAdminItem(media: MediaLike): AdminVodItemDto {
+    const card = toVodCard(media, { isFavorite: false });
+    const offersCount =
+      media.kind === 'movie'
+        ? (media.offers ?? []).length
+        : (media.seasons ?? []).reduce(
+            (sum, season) =>
+              sum + season.episodes.reduce((epSum, episode) => epSum + (episode.offers ?? []).length, 0),
+            0,
+          );
+    return {
+      ...card,
+      isVisible: media.isVisible !== false,
+      offersCount,
+      tmdbId: media.tmdbId ?? null,
+      countries: media.countries ?? [],
+      cast: media.cast ?? [],
+      director: media.director ?? [],
+      trailerUrl: media.trailerUrl ?? null,
+      popularity: media.popularity ?? 0,
+    };
+  }
+
+  async adminDetail(id: string): Promise<AdminVodItemDto> {
+    if (!isValidObjectId(id)) throw new AppException('MEDIA_NOT_FOUND', 404, 'Contenido no encontrado');
+    const media = (await this.mediaModel.findById(id).lean().exec()) as unknown as MediaLike | null;
+    if (!media) throw new AppException('MEDIA_NOT_FOUND', 404, 'Contenido no encontrado');
+    return this.toAdminItem(media);
+  }
+
+  async adminUpdate(id: string, dto: UpdateAdminVodDto): Promise<AdminVodItemDto> {
+    if (!isValidObjectId(id)) throw new AppException('MEDIA_NOT_FOUND', 404, 'Contenido no encontrado');
+    const media = await this.mediaModel.findById(id).exec();
+    if (!media) throw new AppException('MEDIA_NOT_FOUND', 404, 'Contenido no encontrado');
+    const set: Record<string, unknown> = {};
+    if (dto.title !== undefined) {
+      const title = dto.title.trim();
+      set.title = title;
+      set.slug = slugify(title);
+    }
+    if (dto.originalTitle !== undefined) set.originalTitle = dto.originalTitle.trim();
+    if (dto.overview !== undefined) set.overview = dto.overview;
+    if (dto.poster !== undefined) set.poster = dto.poster?.trim() || null;
+    if (dto.backdrop !== undefined) set.backdrop = dto.backdrop?.trim() || null;
+    if (dto.year !== undefined) set.year = dto.year;
+    if (dto.runtimeMinutes !== undefined) set.runtimeMinutes = dto.runtimeMinutes;
+    if (dto.genres !== undefined) set.genres = [...new Set(dto.genres.map((v) => v.trim()).filter(Boolean))];
+    if (dto.languages !== undefined) set.languages = [...new Set(dto.languages.map((v) => v.trim()).filter(Boolean))];
+    if (dto.countries !== undefined) set.countries = [...new Set(dto.countries.map((v) => v.trim()).filter(Boolean))];
+    if (dto.cast !== undefined) set.cast = dto.cast.map((v) => v.trim()).filter(Boolean);
+    if (dto.director !== undefined) set.director = dto.director.map((v) => v.trim()).filter(Boolean);
+    if (dto.ageRating !== undefined) set.ageRating = dto.ageRating;
+    if (dto.trailerUrl !== undefined) {
+      const url = dto.trailerUrl?.trim() || null;
+      if (url && !/^https?:\/\/[^\s]+$/i.test(url)) {
+        throw new AppException('VALIDATION_ERROR', 400, 'trailerUrl debe ser una URL http(s)');
+      }
+      set.trailerUrl = url;
+    }
+    if (dto.popularity !== undefined) set.popularity = dto.popularity;
+    if (dto.isVisible !== undefined) set.isVisible = dto.isVisible;
+    if (Object.keys(set).length > 0) {
+      await this.mediaModel.updateOne({ _id: media._id }, { $set: set }).exec();
+    }
+    const updated = (await this.mediaModel.findById(id).lean().exec()) as unknown as MediaLike;
+    return this.toAdminItem(updated);
   }
 }

@@ -45,6 +45,12 @@ export class PublicUserDto {
   @ApiProperty({ type: ParentalControlDto })
   parentalControl: ParentalControlDto;
 
+  @ApiPropertyOptional({ nullable: true, type: String, description: 'Plan activo del usuario, o null' })
+  planId: string | null;
+
+  @ApiPropertyOptional({ nullable: true, type: String, description: 'ID del admin que impersona esta sesión, si aplica' })
+  impersonatedBy?: string | null;
+
   @ApiProperty({ format: 'date-time' })
   createdAt: string;
 
@@ -78,6 +84,9 @@ export class LoginResponseDto {
 
   @ApiPropertyOptional({ description: 'Solo clientes nativos (X-Client-Platform: native)' })
   refreshToken?: string;
+
+  @ApiPropertyOptional({ nullable: true, type: String, description: 'ID del admin que impersona esta sesión, si aplica' })
+  impersonatedBy?: string | null;
 }
 
 export class VerifyEmailResponseDto {

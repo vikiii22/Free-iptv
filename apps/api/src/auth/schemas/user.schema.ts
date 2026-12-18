@@ -10,6 +10,7 @@ export interface ParentalControl {
   maxRating: number;
   failedAttempts?: number;
   lockedUntil?: Date | null;
+  pinVersion?: number;
 }
 
 @Schema({ collection: 'users', timestamps: true, versionKey: false })
@@ -64,12 +65,18 @@ export class User {
 
   @Prop({
     type: Object,
-    default: () => ({ enabled: false, pinHash: null, maxRating: 12, failedAttempts: 0, lockedUntil: null }),
+    default: () => ({ enabled: false, pinHash: null, maxRating: 12, failedAttempts: 0, lockedUntil: null, pinVersion: 0 }),
   })
   parentalControl: ParentalControl;
 
   @Prop({ type: SchemaTypes.ObjectId, ref: 'InviteCode', default: null })
   inviteCodeId: Types.ObjectId | null;
+
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'Plan', default: null })
+  planId: Types.ObjectId | null;
+
+  @Prop({ type: Date, default: null })
+  lastActiveAt: Date | null;
 
   @Prop({ type: SchemaTypes.ObjectId, ref: 'User', default: null })
   createdBy: Types.ObjectId | null;

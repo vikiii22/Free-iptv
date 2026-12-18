@@ -9,6 +9,7 @@ import { AppException } from '../common/app-exception.js';
 import { ENV } from '../config/config.module.js';
 import type { EnvConfig } from '../config/env.js';
 import { ProxyTokenService } from '../proxy/proxy-token.service.js';
+import { PlansService } from '../plans/plans.service.js';
 import type { PlaybackTicketDto } from './playback.dto.js';
 
 @Injectable()
@@ -17,6 +18,7 @@ export class PlaybackService {
     @InjectModel(Channel.name) private readonly channelModel: Model<Channel>,
     private readonly addonRegistry: AddonRegistry,
     private readonly proxyTokens: ProxyTokenService,
+    private readonly plansService: PlansService,
     @Inject(ENV) private readonly env: EnvConfig,
   ) {}
 
@@ -26,10 +28,19 @@ export class PlaybackService {
     }
     const channel = await this.channelModel
       .findOne({ _id: channelId, isVisible: true, available: true })
-      .select('_id name number')
+      .select('_id name number categoryId')
       .lean()
       .exec();
     if (!channel) {
+      throw new AppException('CHANNEL_UNAVAILABLE', 404, 'El canal no está disponible');
+    }
+    const plan = await this.plansService.resolveForUser(user.id);
+    if (
+      !this.plansService.canAccessChannel(plan, {
+        id: String(channel._id),
+        categoryId: channel.categoryId ? String(channel.categoryId) : null,
+      })
+    ) {
       throw new AppException('CHANNEL_UNAVAILABLE', 404, 'El canal no está disponible');
     }
 

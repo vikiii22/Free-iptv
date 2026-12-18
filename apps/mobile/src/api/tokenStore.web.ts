@@ -56,3 +56,11 @@ export async function getOrCreateDeviceInfo(): Promise<DeviceInfo> {
   }
   return { id, name: 'Navegador web', type: 'web' };
 }
+
+export async function setAdminRefreshToken(_token: string | null): Promise<void> {
+  // En web el refresh token original del admin vive en la cookie httpOnly jv_orig_rt.
+}
+
+export async function getAdminRefreshToken(): Promise<string | null> {
+  return null;
+}

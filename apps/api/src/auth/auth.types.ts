@@ -24,6 +24,7 @@ export const PASSWORD_MESSAGE =
 
 export const REFRESH_COOKIE = 'jv_rt';
 export const CSRF_COOKIE = 'jv_csrf';
+export const IMPERSONATION_COOKIE = 'jv_orig_rt';
 export const REFRESH_COOKIE_PATH = '/api/v1/auth';
 export const CSRF_COOKIE_PATH = '/';
 

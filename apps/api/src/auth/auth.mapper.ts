@@ -13,6 +13,7 @@ type UserLike = Pick<
   | 'maxDevices'
   | 'mustChangePassword'
   | 'parentalControl'
+  | 'planId'
   | 'createdAt'
   | 'updatedAt'
 > & { _id: unknown };
@@ -34,6 +35,7 @@ export function toPublicUser(user: UserLike): PublicUserDto {
       enabled: Boolean(user.parentalControl?.enabled),
       maxRating: user.parentalControl?.maxRating ?? 12,
     },
+    planId: user.planId ? String(user.planId) : null,
     createdAt: user.createdAt ? user.createdAt.toISOString() : now,
     updatedAt: user.updatedAt ? user.updatedAt.toISOString() : now,
   };

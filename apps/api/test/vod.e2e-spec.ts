@@ -31,6 +31,7 @@ describe('VOD, reproducción, progreso, home y control parental (e2e)', () => {
   let adminAuth: Record<string, string>;
   let userAuth: Record<string, string>;
   let lockAuth: Record<string, string>;
+  let raceAuth: Record<string, string>;
   let sourceId: string;
   let channelId: string;
   let peliLocalId: string;
@@ -112,12 +113,15 @@ describe('VOD, reproducción, progreso, home y control parental (e2e)', () => {
     await createActiveUser(ctx, { email: 'admin@test.local', username: 'admin', role: 'admin', maxDevices: 30 });
     await createActiveUser(ctx, { email: 'normal@test.local', username: 'normal', maxDevices: 30 });
     await createActiveUser(ctx, { email: 'lock@test.local', username: 'lock', maxDevices: 30 });
+    await createActiveUser(ctx, { email: 'race@test.local', username: 'race', maxDevices: 30 });
     const admin = await loginAgent(ctx.app, 'admin@test.local');
     adminAuth = { Authorization: `Bearer ${admin.body.accessToken as string}` };
     const viewer = await loginAgent(ctx.app, 'normal@test.local');
     userAuth = { Authorization: `Bearer ${viewer.body.accessToken as string}` };
     const lockUser = await loginAgent(ctx.app, 'lock@test.local');
     lockAuth = { Authorization: `Bearer ${lockUser.body.accessToken as string}` };
+    const raceUser = await loginAgent(ctx.app, 'race@test.local');
+    raceAuth = { Authorization: `Bearer ${raceUser.body.accessToken as string}` };
 
     const source = await admin.agent
       .post(`${API}/admin/sources`)
@@ -404,11 +408,12 @@ describe('VOD, reproducción, progreso, home y control parental (e2e)', () => {
       .send({ pin: '1234', mediaId: peliHlsId })
       .expect(200);
     expect(unlock.body.unlockToken).toBeTruthy();
-    await request(ctx.app.getHttpServer())
+    const unlockedPlayback = await request(ctx.app.getHttpServer())
       .post(`${API}/vod/${peliHlsId}/playback`)
       .set(userAuth)
       .send({ parentalUnlockToken: unlock.body.unlockToken })
       .expect(200);
+    const unlockedProxy = new URL(unlockedPlayback.body.proxyUrl as string);
     const tampered = await request(ctx.app.getHttpServer())
       .post(`${API}/vod/${peliHlsId}/playback`)
       .set(userAuth)
@@ -435,7 +440,13 @@ describe('VOD, reproducción, progreso, home y control parental (e2e)', () => {
       .expect(200);
     expect(lowered.body).toMatchObject({ enabled: true, maxRating: 7 });
 
-    // Token emitido para otro contenido no sirve (ligado a usuario+sesión+media).
+    // Un ticket emitido antes de bajar el límite deja de servir en el proxy.
+    const revokedByPolicy = await request(ctx.app.getHttpServer())
+      .get(`${unlockedProxy.pathname}${unlockedProxy.search}`)
+      .expect(403);
+    expect(revokedByPolicy.body.code).toBe('STREAM_TOKEN_INVALID');
+
+    // Token emitido para otro contenido no sirve (ligado a usuario+sesión+media y versión parental).
     const mismatch = await request(ctx.app.getHttpServer())
       .post(`${API}/vod/${peliLocalId}/playback`)
       .set(userAuth)
@@ -504,6 +515,25 @@ describe('VOD, reproducción, progreso, home y control parental (e2e)', () => {
     expect(whileLocked.body.code).toBe('PARENTAL_LOCKED');
     const lockState = await request(ctx.app.getHttpServer()).get(`${API}/me/parental`).set(lockAuth).expect(200);
     expect(lockState.body.lockedUntil).toBeTruthy();
+
+    // Intentos concurrentes: el contador atómico evita eludir el bloqueo.
+    await request(ctx.app.getHttpServer())
+      .put(`${API}/me/parental`)
+      .set(raceAuth)
+      .send({ enabled: true, maxRating: 0, pin: '4321' })
+      .expect(200);
+    const attempts = await Promise.all(
+      Array.from({ length: 6 }, () =>
+        request(ctx.app.getHttpServer())
+          .post(`${API}/me/parental/unlock`)
+          .set(raceAuth)
+          .send({ pin: '0000', mediaId: peliKidsId }),
+      ),
+    );
+    expect(attempts.some((response) => response.status === 423)).toBe(true);
+    expect(attempts.every((response) => response.status === 401 || response.status === 423)).toBe(true);
+    const raceState = await request(ctx.app.getHttpServer()).get(`${API}/me/parental`).set(raceAuth).expect(200);
+    expect(raceState.body.lockedUntil).toBeTruthy();
   });
 
   it('progreso, historial, home automática, filas configurables y admin VOD/TMDB', async () => {
@@ -539,6 +569,26 @@ describe('VOD, reproducción, progreso, home y control parental (e2e)', () => {
       .send({ positionSeconds: 95 })
       .expect(200);
     expect(ended.body).toMatchObject({ completed: true, percentage: 95 });
+    // Un end posterior con posición baja no revierte el estado completado.
+    const endedAgain = await request(ctx.app.getHttpServer())
+      .post(`${API}/playback/sessions/${sessionId}/end`)
+      .set(userAuth)
+      .send({ positionSeconds: 1 })
+      .expect(200);
+    expect(endedAgain.body.completed).toBe(true);
+
+    // Terminar un vídeo corto con duración real distinta a la de metadatos lo marca completado.
+    const shortSession = await request(ctx.app.getHttpServer())
+      .post(`${API}/playback/sessions`)
+      .set(userAuth)
+      .send({ mediaId: peliKidsId, positionSeconds: 1, durationSeconds: 600 })
+      .expect(201);
+    const shortEnded = await request(ctx.app.getHttpServer())
+      .post(`${API}/playback/sessions/${shortSession.body.id as string}/end`)
+      .set(userAuth)
+      .send({ positionSeconds: 10, durationSeconds: 10 })
+      .expect(200);
+    expect(shortEnded.body).toMatchObject({ completed: true, durationSeconds: 10, percentage: 100 });
 
     await request(ctx.app.getHttpServer())
       .post(`${API}/playback/sessions`)
@@ -676,7 +726,8 @@ describe('VOD, reproducción, progreso, home y control parental (e2e)', () => {
       const u = new URL(String(input));
       expect(u.searchParams.get('api_key')).toBe('fake-tmdb-key');
       if (u.pathname === '/3/search/movie') {
-        return jsonResponse({ results: [{ id: 555, title: 'Peli Local', release_date: '2020-01-01' }] });
+        const query = u.searchParams.get('query') ?? 'Peli Local';
+        return jsonResponse({ results: [{ id: 555, title: query, release_date: '2020-01-01' }] });
       }
       if (u.pathname === '/3/movie/555') {
         return jsonResponse({
@@ -696,7 +747,8 @@ describe('VOD, reproducción, progreso, home y control parental (e2e)', () => {
         });
       }
       if (u.pathname === '/3/search/tv') {
-        return jsonResponse({ results: [{ id: 666, name: 'Serie Local', first_air_date: '2020-01-01' }] });
+        const query = u.searchParams.get('query') ?? 'Serie Local';
+        return jsonResponse({ results: [{ id: 666, name: query, first_air_date: '2020-01-01' }] });
       }
       if (u.pathname === '/3/tv/666/season/1') {
         return jsonResponse({
@@ -763,5 +815,24 @@ describe('VOD, reproducción, progreso, home y control parental (e2e)', () => {
 
     expect(await ctx.models.AuditLog.countDocuments({ action: 'vod.enrich' })).toBeGreaterThanOrEqual(2);
     expect(await ctx.models.AuditLog.countDocuments({ action: 'home.hero.create' })).toBe(1);
+
+    // Un resync posterior preserva el título de episodio enriquecido con TMDB.
+    await request(ctx.app.getHttpServer()).post(`${API}/admin/sources/${sourceId}/sync`).set(adminAuth).expect(200);
+    const afterSync = await request(ctx.app.getHttpServer()).get(`${API}/vod/${serieId}`).set(userAuth).expect(200);
+    expect(afterSync.body.seasons[0].episodes[0].title).toBe('Piloto TMDB');
+
+    // El historial no expone metadatos de contenido oculto.
+    await mediaModel.updateOne({ _id: peliLocalId }, { $set: { isVisible: false } }).exec();
+    const hiddenHistory = await request(ctx.app.getHttpServer()).get(`${API}/my-list`).set(userAuth).expect(200);
+    const hiddenItem = hiddenHistory.body.history.find(
+      (item: { media: { id: string } | null }) => item.media === null || item.media.id !== peliLocalId,
+    );
+    expect(hiddenItem).toBeTruthy();
+    expect(
+      hiddenHistory.body.history.some(
+        (item: { media: { id: string; title: string } | null }) => item.media?.id === peliLocalId,
+      ),
+    ).toBe(false);
+    await mediaModel.updateOne({ _id: peliLocalId }, { $set: { isVisible: true } }).exec();
   });
 });

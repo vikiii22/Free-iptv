@@ -1,3 +1,4 @@
+import { stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { Inject, Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
@@ -128,6 +129,7 @@ export class SeedService implements OnApplicationBootstrap {
 
   private async ensureDemoSource(adminId: string): Promise<{ channels: number; movies: number; series: number }> {
     const filePath = fileURLToPath(new URL('../../assets/demo/demo.m3u', import.meta.url));
+    const assetMtimeMs = (await stat(filePath)).mtimeMs;
     let source = await this.sourceModel.findOne({ name: DEMO_SOURCE_NAME }).exec();
     if (
       source &&
@@ -140,7 +142,13 @@ export class SeedService implements OnApplicationBootstrap {
         .select('offers.catchup')
         .lean()
         .exec();
-      if (mux && (mux.offers ?? []).some((offer) => offer.catchup?.supported)) {
+      const syncedAt = source.lastSyncAt ? new Date(source.lastSyncAt).getTime() : 0;
+      if (
+        mux &&
+        (mux.offers ?? []).some((offer) => offer.catchup?.supported) &&
+        source.lastSyncAt &&
+        syncedAt >= assetMtimeMs - 1000
+      ) {
         const stats = { ...emptySyncStats(), ...(source.lastSyncStats ?? {}) };
         return { channels: stats.channels, movies: stats.movies, series: stats.series };
       }
@@ -200,7 +208,12 @@ export class SeedService implements OnApplicationBootstrap {
       if (!item.poster) set.poster = meta.poster;
       if (!item.backdrop) set.backdrop = meta.backdrop;
       if (item.runtimeMinutes == null && meta.runtimeMinutes != null) set.runtimeMinutes = meta.runtimeMinutes;
-      if ((item.genres ?? []).length === 0) set.genres = meta.genres;
+      if (
+        (item.genres ?? []).length === 0 ||
+        (item.genres ?? []).every((genre) => genre === 'Películas' || genre === 'Series')
+      ) {
+        set.genres = meta.genres;
+      }
       if ((item.languages ?? []).length === 0) set.languages = meta.languages;
       if ((item.countries ?? []).length === 0) set.countries = meta.countries;
       if ((item.cast ?? []).length === 0) set.cast = meta.cast;

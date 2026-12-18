@@ -3,10 +3,13 @@ import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Types, type Model } from 'mongoose';
 import type { AuthUser } from '../auth/auth.types.js';
 import { AppException } from '../common/app-exception.js';
+import { Channel } from '../channels/schemas/channel.schema.js';
 import { FavoritesService } from '../favorites/favorites.service.js';
+import { PlansService } from '../plans/plans.service.js';
 import type {
   EndPlaybackSessionDto,
   EndPlaybackSessionResponseDto,
+  LiveHeartbeatResponseDto,
   PlaybackSessionDto,
   StartPlaybackSessionDto,
   UpdatePlaybackSessionDto,
@@ -67,7 +70,9 @@ export class PlaybackSessionsService {
   constructor(
     @InjectModel(PlaybackSession.name) private readonly sessionModel: Model<PlaybackSession>,
     @InjectModel(MediaItem.name) private readonly mediaModel: Model<MediaItem>,
+    @InjectModel(Channel.name) private readonly channelModel: Model<Channel>,
     private readonly favoritesService: FavoritesService,
+    private readonly plansService: PlansService,
   ) {}
 
   private async resolveMedia(
@@ -187,16 +192,20 @@ export class PlaybackSessionsService {
 
   async end(user: AuthUser, sessionId: string, dto: EndPlaybackSessionDto): Promise<EndPlaybackSessionResponseDto> {
     const session = await this.findOwned(user.id, sessionId);
-    const durationSeconds = Math.max(0, session.durationSeconds ?? 0);
+    const durationSeconds =
+      typeof dto.durationSeconds === 'number' && dto.durationSeconds > 0
+        ? dto.durationSeconds
+        : Math.max(0, session.durationSeconds ?? 0);
     const rawPosition = dto.positionSeconds !== undefined ? dto.positionSeconds : session.positionSeconds ?? 0;
     const positionSeconds = clampPosition(rawPosition, durationSeconds);
-    const completed = isPositionCompleted(positionSeconds, durationSeconds);
+    const completed = Boolean(session.completed) || isPositionCompleted(positionSeconds, durationSeconds);
     await this.sessionModel
       .updateOne(
         { _id: session._id },
         {
           $set: {
             positionSeconds,
+            durationSeconds,
             state: 'ended',
             completed,
             lastHeartbeatAt: new Date(),
@@ -356,7 +365,7 @@ export class PlaybackSessionsService {
     if (sessions.length === 0) return [];
     const mediaIds = [...new Set(sessions.map((session) => String(session.mediaId)))].filter((id) => isValidObjectId(id));
     const mediaDocs = (await this.mediaModel
-      .find({ _id: { $in: mediaIds.map((id) => new Types.ObjectId(id)) } })
+      .find({ _id: { $in: mediaIds.map((id) => new Types.ObjectId(id)) }, available: true, isVisible: true })
       .lean()
       .exec()) as unknown as MediaLike[];
     const mediaById = new Map(mediaDocs.map((media) => [String(media._id), media]));
@@ -379,5 +388,59 @@ export class PlaybackSessionsService {
         updatedAt: isoOrNull(session.updatedAt) ?? new Date().toISOString(),
       };
     });
+  }
+
+  async liveHeartbeat(user: AuthUser, channelId: string): Promise<LiveHeartbeatResponseDto> {
+    if (!isValidObjectId(channelId)) throw new AppException('CHANNEL_UNAVAILABLE', 404, 'El canal no está disponible');
+    const channel = await this.channelModel
+      .findOne({ _id: new Types.ObjectId(channelId), available: true, isVisible: true })
+      .select('_id categoryId')
+      .lean()
+      .exec();
+    if (!channel) throw new AppException('CHANNEL_UNAVAILABLE', 404, 'El canal no está disponible');
+    const plan = await this.plansService.resolveForUser(user.id);
+    if (
+      !this.plansService.canAccessChannel(plan, {
+        id: String(channel._id),
+        categoryId: channel.categoryId ? String(channel.categoryId) : null,
+      })
+    ) {
+      throw new AppException('CHANNEL_UNAVAILABLE', 404, 'El canal no está disponible');
+    }
+    const now = new Date();
+    const userOid = new Types.ObjectId(user.id);
+    const channelOid = new Types.ObjectId(channelId);
+    const existing = (await this.sessionModel
+      .findOne({
+        userId: userOid,
+        authSessionId: user.sessionId,
+        kind: 'live',
+        channelId: channelOid,
+        lastHeartbeatAt: { $gte: new Date(now.getTime() - 5 * 60_000) },
+      })
+      .select('_id')
+      .lean()
+      .exec()) as unknown as { _id: unknown } | null;
+    if (existing) {
+      await this.sessionModel
+        .updateOne({ _id: existing._id }, { $set: { lastHeartbeatAt: now, state: 'playing' } })
+        .exec();
+      return { ok: true, sessionId: String(existing._id) };
+    }
+    const created = await this.sessionModel.create({
+      userId: userOid,
+      authSessionId: user.sessionId,
+      mediaId: null,
+      episodeId: null,
+      channelId: channelOid,
+      kind: 'live',
+      positionSeconds: 0,
+      durationSeconds: 0,
+      state: 'playing',
+      completed: false,
+      startedAt: now,
+      lastHeartbeatAt: now,
+    });
+    return { ok: true, sessionId: created._id.toString() };
   }
 }

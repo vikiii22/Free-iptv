@@ -1,4 +1,4 @@
-export type MailTemplate = 'verify-email' | 'reset-password' | 'password-changed';
+export type MailTemplate = 'verify-email' | 'reset-password' | 'password-changed' | 'test-email';
 
 export interface RenderedMail {
   subject: string;
@@ -78,6 +78,20 @@ export function renderMail(
       subject,
       text: `${title}\n\n${intro}\n\n${url}\n\n${footer}`,
       html: layout(appName, title, `<p>${escapeHtml(intro)}</p>${button(url, cta)}`, footer),
+    };
+  }
+
+  if (template === 'test-email') {
+    const subject = es ? `Correo de prueba de ${appName}` : `Test email from ${appName}`;
+    const title = es ? 'Correo de prueba' : 'Test email';
+    const body = es
+      ? `Hola ${name}, este es un correo de prueba enviado desde el panel de administración de ${appName}. Si lo recibes, el SMTP funciona correctamente.`
+      : `Hi ${name}, this is a test email sent from the ${appName} admin panel. If you receive it, SMTP is working correctly.`;
+    const footer = es ? 'Enviado desde el panel de administración.' : 'Sent from the admin panel.';
+    return {
+      subject,
+      text: `${title}\n\n${body}\n\n${footer}`,
+      html: layout(appName, title, `<p>${escapeHtml(body)}</p>`, footer),
     };
   }
 

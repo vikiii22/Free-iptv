@@ -81,6 +81,20 @@ export class AuthGuard implements CanActivate {
       .exec()
       .catch(() => undefined);
 
+    void this.userModel
+      .updateOne(
+        {
+          _id: user._id,
+          $or: [
+            { lastActiveAt: null },
+            { lastActiveAt: { $lt: new Date(Date.now() - 60_000) } },
+          ],
+        },
+        { $set: { lastActiveAt: new Date() } },
+      )
+      .exec()
+      .catch(() => undefined);
+
     return true;
   }
 }

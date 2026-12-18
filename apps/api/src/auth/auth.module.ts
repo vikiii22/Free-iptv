@@ -4,8 +4,10 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
 import { AuthGuard } from './guards/auth.guard.js';
+import { MaintenanceGuard } from '../common/maintenance.guard.js';
 import { RolesGuard } from './guards/roles.guard.js';
 import { JwtService } from './jwt.service.js';
+import { PlansModule } from '../plans/plans.module.js';
 import { PasswordService } from './password.service.js';
 import { InviteCode, InviteCodeSchema } from './schemas/invite-code.schema.js';
 import { LoginAttempt, LoginAttemptSchema } from './schemas/login-attempt.schema.js';
@@ -22,6 +24,7 @@ import { TokenService } from './token.service.js';
       { name: LoginAttempt.name, schema: LoginAttemptSchema },
       { name: InviteCode.name, schema: InviteCodeSchema },
     ]),
+    PlansModule,
   ],
   controllers: [AuthController],
   providers: [
@@ -32,8 +35,10 @@ import { TokenService } from './token.service.js';
     AuthService,
     AuthGuard,
     RolesGuard,
+    MaintenanceGuard,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
+    { provide: APP_GUARD, useClass: MaintenanceGuard },
   ],
   exports: [
     AuthService,

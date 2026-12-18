@@ -88,6 +88,7 @@ describe('SeedService', () => {
     expect(movie?.overview).toBeTruthy();
     expect(movie?.poster).toContain('picsum.photos');
     expect(movie?.ageRating).toBe(12);
+    expect(movie?.genres).toEqual(expect.arrayContaining(['Animación', 'Fantasía']));
     const series = await mediaModel.findOne({ kind: 'series', title: 'Cortos Blender' }).lean();
     expect(series?.seasons[0]?.episodes[0]?.overview).toBeTruthy();
     expect(series?.seasons[0]?.episodes[0]?.still).toContain('picsum.photos');
@@ -124,5 +125,16 @@ describe('SeedService', () => {
 
     const invite = await inviteModel.findOne({ code: 'JOSETE-DEMO' }).lean();
     expect(invite).toMatchObject({ maxUses: 100, usedCount: 0, active: true, note: 'Invitación de demo' });
+  });
+
+  it('resincroniza la fuente demo si el asset M3U es más reciente que el último sync', async () => {
+    await seedService.run();
+    await sourceModel.updateOne({ name: 'Demo JoseteV' }, { $set: { lastSyncAt: new Date(0) } }).exec();
+    await seedService.run();
+    const source = await sourceModel.findOne({ name: 'Demo JoseteV' }).lean();
+    expect(source?.lastSyncAt).toBeTruthy();
+    expect(new Date(source?.lastSyncAt as Date).getTime()).toBeGreaterThan(Date.now() - 120_000);
+    expect(await mediaModel.countDocuments({ kind: 'movie' })).toBe(6);
+    expect(await channelModel.countDocuments({})).toBe(6);
   });
 });

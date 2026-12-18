@@ -267,6 +267,11 @@ export class AdminVodItemDto extends VodCardDto {
   @ApiProperty() isVisible: boolean;
   @ApiProperty() offersCount: number;
   @ApiPropertyOptional({ nullable: true }) tmdbId: string | null;
+  @ApiProperty({ type: [String] }) countries: string[];
+  @ApiProperty({ type: [String] }) cast: string[];
+  @ApiProperty({ type: [String] }) director: string[];
+  @ApiPropertyOptional({ nullable: true }) trailerUrl: string | null;
+  @ApiProperty() popularity: number;
 }
 
 export class AdminVodListDto {

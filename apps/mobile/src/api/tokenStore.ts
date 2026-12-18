@@ -57,3 +57,24 @@ export async function getOrCreateDeviceInfo(): Promise<DeviceInfo> {
   const name = isTv ? 'Android TV' : Platform.OS === 'ios' ? 'Dispositivo iOS' : 'Dispositivo Android';
   return { id, name, type };
 }
+
+const ADMIN_REFRESH_KEY = 'josetev.adminRefresh';
+let memoryAdminRefreshToken: string | null = null;
+
+export async function setAdminRefreshToken(token: string | null): Promise<void> {
+  memoryAdminRefreshToken = token;
+  if (token === null) {
+    await SecureStore.deleteItemAsync(ADMIN_REFRESH_KEY).catch(() => undefined);
+    return;
+  }
+  await SecureStore.setItemAsync(ADMIN_REFRESH_KEY, token).catch(() => undefined);
+}
+
+export async function getAdminRefreshToken(): Promise<string | null> {
+  if (memoryAdminRefreshToken) return memoryAdminRefreshToken;
+  try {
+    return await SecureStore.getItemAsync(ADMIN_REFRESH_KEY);
+  } catch {
+    return null;
+  }
+}
