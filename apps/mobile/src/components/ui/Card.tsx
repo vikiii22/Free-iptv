@@ -5,12 +5,14 @@ import { useTheme } from '@/theme/ThemeProvider';
 interface CardProps extends PropsWithChildren {
   style?: StyleProp<ViewStyle>;
   padded?: boolean;
+  testID?: string;
 }
 
-export function Card({ children, style, padded = true }: CardProps): React.JSX.Element {
+export function Card({ children, style, padded = true, testID }: CardProps): React.JSX.Element {
   const { colors, radii } = useTheme();
   return (
     <View
+      testID={testID}
       style={[
         {
           backgroundColor: colors.surface,

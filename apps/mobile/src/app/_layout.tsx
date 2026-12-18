@@ -10,6 +10,7 @@ import React, { useEffect } from 'react';
 import { StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { AuthProvider } from '@/auth/AuthProvider';
 import { I18nProvider } from '@/i18n';
 import { ThemeProvider } from '@/theme/ThemeProvider';
 
@@ -52,14 +53,16 @@ export default function RootLayout(): React.JSX.Element | null {
         <QueryClientProvider client={queryClient}>
           <ThemeProvider>
             <I18nProvider>
-              <StatusBar style="auto" />
-              <Stack
-                screenOptions={{
-                  headerShown: false,
-                  contentStyle: { backgroundColor: '#070B18' },
-                  animation: 'fade',
-                }}
-              />
+              <AuthProvider>
+                <StatusBar style="auto" />
+                <Stack
+                  screenOptions={{
+                    headerShown: false,
+                    contentStyle: { backgroundColor: '#070B18' },
+                    animation: 'fade',
+                  }}
+                />
+              </AuthProvider>
             </I18nProvider>
           </ThemeProvider>
         </QueryClientProvider>
