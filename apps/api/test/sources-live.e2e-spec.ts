@@ -81,21 +81,25 @@ describe('M3U sources, sync and channels (e2e)', () => {
     expect(invalidUpload.body.code).toBe('INVALID_M3U');
 
     const sync = await admin.agent.post(`${API}/admin/sources/${sourceId}/sync`).set(auth).expect(200);
-    expect(sync.body.stats).toMatchObject({ channels: 3, channelsNew: 2, channelsUpdated: 1, movies: 1, errors: 0 });
+    expect(sync.body.stats).toMatchObject({ channels: 3, channelsNew: 3, channelsUpdated: 0, movies: 1, errors: 0 });
     expect(sync.body.source.lastSyncStatus).toBe('ok');
     expect(sync.body.source.nextSyncAt).toBeTruthy();
 
-    expect(await channelModel.countDocuments({})).toBe(2);
+    expect(await channelModel.countDocuments({})).toBe(3);
     expect(await mediaModel.countDocuments({ kind: 'movie' })).toBe(1);
-    const storedChannel = await channelModel.findOne({ 'tvgId': 'c1' }).lean();
-    // Los dos registros con tvg-id c1 se deduplican en un canal con una sola oferta (la última).
+    const storedChannel = await channelModel.findOne({ name: 'Canal Uno' }).lean();
+    // Dos canales distintos pueden compartir tvg-id en proveedores reales: no se colapsan.
     expect(storedChannel?.offers).toHaveLength(1);
     expect(JSON.stringify(storedChannel)).not.toContain('upstream.example');
 
     const normal = await loginAgent(ctx.app, 'normal@test.local');
     const userAuth = { Authorization: `Bearer ${normal.body.accessToken as string}` };
     const channels = await request(ctx.app.getHttpServer()).get(`${API}/channels`).set(userAuth).expect(200);
-    expect(channels.body.items.map((item: { name: string }) => item.name)).toEqual(['Canal Dos', 'Canal Uno']);
+    expect(channels.body.items.map((item: { name: string }) => item.name)).toEqual([
+      'Canal Dos',
+      'Canal Uno',
+      'Canal Uno Duplicado',
+    ]);
     expect(channels.body.items[0]).toMatchObject({ number: 5, isFavorite: false, currentProgram: null });
     expect(channels.body.items[1]).toMatchObject({ number: 100, categoryName: 'Noticias' });
     const serializedChannels = JSON.stringify(channels.body);
@@ -106,7 +110,7 @@ describe('M3U sources, sync and channels (e2e)', () => {
     const categories = await request(ctx.app.getHttpServer()).get(`${API}/channels/categories`).set(userAuth).expect(200);
     expect(categories.body.items).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ name: 'Noticias', count: 1 }),
+        expect.objectContaining({ name: 'Noticias', count: 2 }),
         expect.objectContaining({ name: 'Deportes', count: 1 }),
       ]),
     );
@@ -123,9 +127,9 @@ describe('M3U sources, sync and channels (e2e)', () => {
     expect(favs.body.items).toHaveLength(1);
     expect(favs.body.items[0]).toMatchObject({ name: 'Canal Dos', isFavorite: true });
 
-    const search = await request(ctx.app.getHttpServer()).get(`${API}/channels?search=uno`).set(auth).expect(200);
+    const search = await request(ctx.app.getHttpServer()).get(`${API}/channels?search=duplicado`).set(auth).expect(200);
     expect(search.body.items).toHaveLength(1);
-    expect(search.body.items[0].name).toBe('Canal Uno');
+    expect(search.body.items[0].name).toBe('Canal Uno Duplicado');
 
     const invalidCategory = await request(ctx.app.getHttpServer()).get(`${API}/channels?categoryId=nope`).set(auth).expect(400);
     expect(invalidCategory.body.code).toBe('VALIDATION_ERROR');
@@ -175,19 +179,19 @@ describe('M3U sources, sync and channels (e2e)', () => {
     const hidden = await request(ctx.app.getHttpServer()).get(`${API}/channels`).set(userAuth).expect(200);
     expect(hidden.body.items).toEqual([]);
     const unavailable = await admin.agent.get(`${API}/admin/channels?available=false`).set(auth).expect(200);
-    expect(unavailable.body.items).toHaveLength(2);
+    expect(unavailable.body.items).toHaveLength(3);
     // El VOD de una fuente deshabilitada tampoco debe seguir disponible.
     expect((await mediaModel.findOne({ kind: 'movie' }).lean())?.available).toBe(false);
 
     await admin.agent.patch(`${API}/admin/sources/${sourceId}`).set(auth).send({ enabled: true }).expect(200);
     const restored = await request(ctx.app.getHttpServer()).get(`${API}/channels`).set(userAuth).expect(200);
-    expect(restored.body.items).toHaveLength(2);
+    expect(restored.body.items).toHaveLength(3);
     expect((await mediaModel.findOne({ kind: 'movie' }).lean())?.available).toBe(true);
 
     await admin.agent.delete(`${API}/admin/sources/${sourceId}`).set(auth).expect(200);
     const removed = await request(ctx.app.getHttpServer()).get(`${API}/channels`).set(userAuth).expect(200);
     expect(removed.body.items).toEqual([]);
-    expect(await channelModel.countDocuments({})).toBe(2);
+    expect(await channelModel.countDocuments({})).toBe(3);
     const movie = await mediaModel.findOne({ kind: 'movie' }).lean();
     expect(movie?.available).toBe(false);
     expect(movie?.offers).toEqual([]);

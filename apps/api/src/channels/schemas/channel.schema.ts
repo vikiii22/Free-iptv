@@ -58,7 +58,7 @@ export const EMPTY_CHANNEL_HEALTH: ChannelHealth = {
 
 @Schema({ collection: 'channels', timestamps: true, versionKey: false })
 export class Channel {
-  /** `tvg:<id>` si hay tvg-id; si no `name:<nombre normalizado>`. */
+  /** `tvg:<id>|name:<nombre>` si hay tvg-id; si no `name:<nombre normalizado>`. */
   @Prop({ type: String, required: true, unique: true })
   dedupeKey: string;
 

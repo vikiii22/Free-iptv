@@ -69,7 +69,8 @@ describe('clasificador M3U', () => {
   });
 
   it('genera claves de deduplicación estables', () => {
-    expect(channelDedupeKey({ tvgId: 'La1.es', name: 'La 1' })).toBe('tvg:la1.es');
+    expect(channelDedupeKey({ tvgId: 'La1.es', name: 'La 1' })).toBe('tvg:la1.es|name:la 1');
+    expect(channelDedupeKey({ tvgId: 'La1.es', name: 'La 1 HD' })).toBe('tvg:la1.es|name:la 1 hd');
     expect(channelDedupeKey({ tvgId: '  ', name: 'La 1 HD' })).toBe('name:la 1 hd');
     expect(vodDedupeKey('movie', 'Big Buck Bunny', 2008)).toBe('movie:big-buck-bunny:2008');
     expect(vodDedupeKey('series', 'Cortos Blender', null)).toBe('series:cortos-blender:na');

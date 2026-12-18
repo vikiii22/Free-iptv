@@ -48,9 +48,12 @@ export function slugify(value: string): string {
 }
 
 export function channelDedupeKey(input: { tvgId?: string | null; name: string }): string {
+  // Algunos proveedores reutilizan el mismo tvg-id en canales distintos (SD/HD/FHD,
+  // variantes A/B...). Incluir el nombre evita colapsarlos en un único canal.
   const tvgId = input.tvgId?.trim().toLowerCase();
-  if (tvgId) return `tvg:${tvgId}`;
-  return `name:${normalizeName(input.name)}`;
+  const name = normalizeName(input.name);
+  if (tvgId) return `tvg:${tvgId}|name:${name}`;
+  return `name:${name}`;
 }
 
 export function vodDedupeKey(kind: 'movie' | 'series', title: string, year: number | null): string {

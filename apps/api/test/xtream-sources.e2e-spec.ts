@@ -50,6 +50,8 @@ describe('Listas Xtream personales: m3u_plus/m3u8 + EPG XMLTV (e2e)', () => {
           `#EXTM3U\n` +
             `#EXTINF:-1 tvg-id="xtream.uno" tvg-name="Canal Xtream Uno" group-title="Deportes",Canal Xtream Uno\n${base}/live/user/pass/uno.m3u8\n` +
             `#EXTINF:-1 tvg-id="xtream.dos" tvg-name="Canal Xtream Dos" group-title="Noticias",Canal Xtream Dos\n${base}/live/user/pass/dos.m3u8\n` +
+            `#EXTINF:-1 tvg-id="xtream.shared" tvg-name="Canal Compartido A" group-title="Deportes",Canal Compartido A\n${base}/live/user/pass/compartido-a.m3u8\n` +
+            `#EXTINF:-1 tvg-id="xtream.shared" tvg-name="Canal Compartido B" group-title="Noticias",Canal Compartido B\n${base}/live/user/pass/compartido-b.m3u8\n` +
             `#EXTINF:-1 group-title="Películas",Peli ignorada (2020)\n${base}/movie.mp4\n`,
         );
         return;
@@ -99,19 +101,26 @@ describe('Listas Xtream personales: m3u_plus/m3u8 + EPG XMLTV (e2e)', () => {
       .expect(201);
     sourceId = created.body.id as string;
     expect(created.body).toMatchObject({ name: 'Lista Xtream', lastSyncStatus: 'ok' });
-    expect(created.body.stats).toMatchObject({ channels: 2, skipped: 1 });
+    expect(created.body.stats).toMatchObject({ channels: 4, channelsNew: 4, skipped: 1 });
 
     const categories = await request(ctx.app.getHttpServer()).get(`${API}/channels/categories`).set(aliceAuth).expect(200);
     const byName = Object.fromEntries(
       (categories.body.items as Array<{ name: string; count: number }>).map((item) => [item.name, item.count]),
     );
-    expect(byName.Deportes).toBeGreaterThanOrEqual(1);
-    expect(byName.Noticias).toBeGreaterThanOrEqual(1);
+    expect(byName.Deportes).toBeGreaterThanOrEqual(2);
+    expect(byName.Noticias).toBeGreaterThanOrEqual(2);
     expect(byName['Sin categoría']).toBeUndefined();
 
     const channels = await request(ctx.app.getHttpServer()).get(`${API}/channels`).set(aliceAuth).expect(200);
     const names = channels.body.items.map((channel: { name: string }) => channel.name);
-    expect(names).toEqual(expect.arrayContaining(['Canal Xtream Uno', 'Canal Xtream Dos']));
+    expect(names).toEqual(
+      expect.arrayContaining([
+        'Canal Xtream Uno',
+        'Canal Xtream Dos',
+        'Canal Compartido A',
+        'Canal Compartido B',
+      ]),
+    );
     expect(names).not.toContain('Peli ignorada');
     channelId = channels.body.items.find((channel: { name: string }) => channel.name === 'Canal Xtream Uno').id;
 
