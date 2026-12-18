@@ -1,0 +1,78 @@
+import { INestApplication } from '@nestjs/common';
+import { getModelToken } from '@nestjs/mongoose';
+import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
+import { Test } from '@nestjs/testing';
+import { MongoMemoryServer } from 'mongodb-memory-server';
+import type { Model } from 'mongoose';
+import { PasswordService } from '../auth/password.service.js';
+import { InviteCode } from '../auth/schemas/invite-code.schema.js';
+import { User } from '../auth/schemas/user.schema.js';
+import { setTestEnv } from '../../test/test-env.js';
+import { AppModule } from '../app.module.js';
+import { SeedService } from './seed.service.js';
+
+describe('SeedService', () => {
+  let mongo: MongoMemoryServer;
+  let app: INestApplication;
+  let seedService: SeedService;
+  let userModel: Model<User>;
+  let inviteModel: Model<InviteCode>;
+  let passwords: PasswordService;
+
+  beforeAll(async () => {
+    mongo = await MongoMemoryServer.create();
+    setTestEnv(mongo.getUri('josetev_seed_test'));
+    process.env.SEED_ON_START = 'false';
+    process.env.SEED_ADMIN_EMAIL = 'admin@seed.local';
+    process.env.SEED_DEMO_EMAIL = 'demo@seed.local';
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter());
+    await app.init();
+    seedService = app.get(SeedService);
+    userModel = app.get<Model<User>>(getModelToken(User.name));
+    inviteModel = app.get<Model<InviteCode>>(getModelToken(InviteCode.name));
+    passwords = app.get(PasswordService);
+    await Promise.all([userModel.init(), inviteModel.init()]);
+  });
+
+  afterAll(async () => {
+    await app?.close();
+    await mongo?.stop();
+  });
+
+  it('es idempotente y crea admin, demo e invitación una sola vez', async () => {
+    const first = await seedService.run();
+    expect(first).toEqual({
+      adminEmail: 'admin@seed.local',
+      demoEmail: 'demo@seed.local',
+      createdAdmin: true,
+      createdDemo: true,
+      demoInviteCode: 'JOSETE-DEMO',
+    });
+
+    const second = await seedService.run();
+    expect(second).toEqual({
+      adminEmail: 'admin@seed.local',
+      demoEmail: 'demo@seed.local',
+      createdAdmin: false,
+      createdDemo: false,
+      demoInviteCode: 'JOSETE-DEMO',
+    });
+
+    expect(await userModel.countDocuments({ email: 'admin@seed.local' })).toBe(1);
+    expect(await userModel.countDocuments({ email: 'demo@seed.local' })).toBe(1);
+    expect(await inviteModel.countDocuments({ code: 'JOSETE-DEMO' })).toBe(1);
+
+    const admin = await userModel.findOne({ email: 'admin@seed.local' }).exec();
+    expect(admin).toBeTruthy();
+    expect(admin).toMatchObject({ role: 'admin', status: 'active', maxDevices: 5 });
+    expect(admin?.emailVerifiedAt).toBeInstanceOf(Date);
+    await expect(passwords.verify(admin?.passwordHash ?? '', 'Admin1234!')).resolves.toBe(true);
+
+    const demo = await userModel.findOne({ email: 'demo@seed.local' }).exec();
+    expect(demo).toMatchObject({ role: 'user', status: 'active', maxDevices: 3 });
+
+    const invite = await inviteModel.findOne({ code: 'JOSETE-DEMO' }).lean();
+    expect(invite).toMatchObject({ maxUses: 100, usedCount: 0, active: true, note: 'Invitación de demo' });
+  });
+});

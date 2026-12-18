@@ -10,6 +10,7 @@ import { DatabaseModule } from './database/database.module.js';
 import { HealthModule } from './health/health.module.js';
 import { MailModule } from './mail/mail.module.js';
 import { PublicModule } from './public/public.module.js';
+import { SeedModule } from './seed/seed.module.js';
 import { SettingsModule } from './settings/settings.module.js';
 import { ThemeModule } from './theme/theme.module.js';
 
@@ -28,6 +29,7 @@ import { ThemeModule } from './theme/theme.module.js';
     MailModule,
     AuthModule,
     AdminModule,
+    SeedModule,
     HealthModule,
     PublicModule,
   ],
