@@ -1,0 +1,16 @@
+node_modules
+**/node_modules
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+.superpowers
+coverage
+uploads
+apps/api/uploads
+apps/api/dist
+apps/mobile/dist
+apps/mobile/.expo
+*.log
+docs/superpowers

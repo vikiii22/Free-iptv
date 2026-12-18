@@ -1,0 +1,79 @@
+name: josetev
+
+services:
+  mongo:
+    image: mongo:8
+    restart: unless-stopped
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    environment:
+      NODE_ENV: development
+      PORT: "3000"
+      HOST: 0.0.0.0
+      APP_VERSION: "0.1.0"
+      MONGODB_URI: mongodb://mongo:27017/josetev
+      REDIS_URL: redis://redis:6379
+      # Secretos SOLO de desarrollo local. No reutilizar en producción.
+      # Se usan nombres COMPOSE_* para no depender de un .env local externo.
+      JWT_ACCESS_SECRET: ${COMPOSE_JWT_ACCESS_SECRET:-josetev-compose-dev-access-secret-0123456789}
+      ENCRYPTION_KEY: ${COMPOSE_ENCRYPTION_KEY:-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef}
+      CORS_ORIGINS: http://localhost:8080
+      WEB_PUBLIC_URL: http://localhost:8080
+      THEME_FILE: /app/theme.json
+      UPLOAD_DIR: /app/uploads
+      DEV_EXPOSE_AUTH_TOKENS: "true"
+      SEED_ON_START: "true"
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@josetev.local}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-Admin1234!}
+      SEED_DEMO_EMAIL: ${SEED_DEMO_EMAIL:-demo@josetev.local}
+      SEED_DEMO_PASSWORD: ${SEED_DEMO_PASSWORD:-Demo1234!}
+      FEATURE_LIVE: "false"
+      FEATURE_EPG: "false"
+      FEATURE_VOD: "false"
+      FEATURE_TMDB: "false"
+      FEATURE_ADDONS: "false"
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - uploads_data:/app/uploads
+    ports:
+      - "3000:3000"
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/mobile/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "8080:80"
+
+volumes:
+  mongo_data:
+  uploads_data:

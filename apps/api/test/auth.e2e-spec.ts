@@ -83,7 +83,12 @@ describe('Auth core (e2e)', () => {
     expect(login.body.expiresIn).toBe(900);
     expect(login.body.refreshToken).toBeUndefined();
     expect(login.body.csrfToken).toBeTruthy();
-    const cookies = (login.headers['set-cookie'] ?? []).join(';');
+    const rawCookies = login.headers['set-cookie'];
+    const cookies = Array.isArray(rawCookies)
+      ? rawCookies.join(';')
+      : typeof rawCookies === 'string'
+        ? rawCookies
+        : '';
     expect(cookies).toContain('jv_rt=');
     expect(cookies).toContain('HttpOnly');
     expect(cookies).toContain('jv_csrf=');

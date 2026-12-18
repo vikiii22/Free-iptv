@@ -13,14 +13,15 @@
     "test": "vitest run --config vitest.config.ts",
     "test:e2e": "vitest run --config vitest.config.e2e.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "openapi:export": "node dist/scripts/export-openapi.js"
+    "openapi:export": "node dist/scripts/export-openapi.js",
+    "start:memory": "nest build && node dist/scripts/start-memory.js"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.6",
     "@fastify/cors": "^11.4.3",
     "@fastify/helmet": "^13.2.1",
     "@fastify/multipart": "^10.1.10",
-    "@fastify/static": "^11.0.0",
+    "@fastify/static": "^10.1.12",
     "@josetev/contracts": "*",
     "@nestjs/common": "^12.7.3",
     "@nestjs/config": "^12.1.1",

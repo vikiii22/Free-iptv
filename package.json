@@ -13,12 +13,20 @@
     "test:e2e": "npm run build -w @josetev/contracts && npm run test:e2e -w @josetev/api",
     "typecheck": "npm run build -w @josetev/contracts && npm run typecheck -w @josetev/api && npm run typecheck -w @josetev/mobile",
     "dev:api": "npm run start:dev -w @josetev/api",
+    "dev:api:memory": "npm run start:memory -w @josetev/api",
     "dev:mobile": "npm run start -w @josetev/mobile",
+    "export:web": "npm run export:web -w @josetev/mobile",
+    "web:serve": "node scripts/serve-web.mjs apps/mobile/dist",
+    "docker:up": "docker compose up --build",
+    "docker:down": "docker compose down",
     "seed": "npm run seed -w @josetev/api",
     "openapi": "npm run build -w @josetev/api && node apps/api/dist/scripts/export-openapi.js && npm run codegen -w @josetev/contracts && npm run build -w @josetev/contracts",
-    "assets:generate": "node scripts/generate-brand-assets.mjs"
+    "assets:generate": "node scripts/generate-brand-assets.mjs",
+    "test:mobile": "npm run test -w @josetev/mobile",
+    "verify": "npm run build && npm run test -w @josetev/api && npm run test -w @josetev/mobile && npm run test:e2e -w @josetev/api && npm run typecheck -w @josetev/api"
   },
   "devDependencies": {
+    "playwright-core": "^1.66.1",
     "sharp": "^0.35.6"
   },
   "engines": {
