@@ -996,6 +996,134 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/addons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AddonsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/addons/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AddonsController_catalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/addons/meta/{type}/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AddonsController_meta"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/addons/streams/{type}/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AddonsController_streams"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/addons/playback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AddonsController_playback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/addons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AdminAddonsController_list"];
+        put?: never;
+        post: operations["AdminAddonsController_install"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/addons/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["AdminAddonsController_remove"];
+        options?: never;
+        head?: never;
+        patch: operations["AdminAddonsController_update"];
+        trace?: never;
+    };
+    "/api/v1/admin/addons/{id}/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AdminAddonsController_refresh"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/channels": {
         parameters: {
             query?: never;
@@ -1598,7 +1726,24 @@ export interface components {
             page: number;
             limit: number;
         };
-        Function: Record<string, never>;
+        UpdateAdminVodDto: {
+            title?: string;
+            originalTitle?: string;
+            overview?: string;
+            poster?: Record<string, never> | null;
+            backdrop?: Record<string, never> | null;
+            year?: Record<string, never> | null;
+            runtimeMinutes?: Record<string, never> | null;
+            genres?: string[];
+            languages?: string[];
+            countries?: string[];
+            cast?: string[];
+            director?: string[];
+            ageRating?: Record<string, never> | null;
+            trailerUrl?: Record<string, never> | null;
+            popularity?: number;
+            isVisible?: boolean;
+        };
         EnrichVodDto: {
             /** @default 10 */
             limit: number;
@@ -2341,6 +2486,82 @@ export interface components {
             topChannels7d: components["schemas"]["DashboardTopChannelDto"][];
             recentErrors: components["schemas"]["DashboardErrorDto"][];
         };
+        AddonManifestPublicDto: {
+            id: string;
+            version: string;
+            name: string;
+            description: string;
+            logo?: Record<string, never> | null;
+            background?: Record<string, never> | null;
+            types: string[];
+            catalogs: Record<string, never>[];
+            resources: Record<string, never>[];
+            internal: boolean;
+            enabled?: boolean;
+        };
+        AddonListDto: {
+            items: components["schemas"]["AddonManifestPublicDto"][];
+        };
+        AddonStreamDescriptorDto: {
+            index: number;
+            addonId: string;
+            addonName: string;
+            name?: Record<string, never> | null;
+            title?: Record<string, never> | null;
+            description?: Record<string, never> | null;
+            /** @enum {string} */
+            format: "hls" | "file";
+        };
+        AddonStreamsResponseDto: {
+            items: components["schemas"]["AddonStreamDescriptorDto"][];
+        };
+        AddonPlaybackDto: {
+            type: string;
+            id: string;
+            addonId?: string;
+            index: number;
+        };
+        AddonPlaybackTicketDto: {
+            proxyUrl: string;
+            /** Format: date-time */
+            expiresAt: string;
+            /** @enum {string} */
+            mode: "addon";
+            title: string;
+            /** @enum {string} */
+            format: "hls" | "file";
+            addonId: string;
+        };
+        AdminAddonDto: {
+            id: string;
+            version: string;
+            name: string;
+            description: string;
+            logo?: Record<string, never> | null;
+            background?: Record<string, never> | null;
+            types: string[];
+            catalogs: Record<string, never>[];
+            resources: Record<string, never>[];
+            internal: boolean;
+            enabled?: boolean;
+            recordId?: string;
+            hasUrl?: boolean;
+            lastError?: Record<string, never> | null;
+            /** Format: date-time */
+            lastFetchedAt?: Record<string, never> | null;
+            /** Format: date-time */
+            createdAt?: string;
+        };
+        AdminAddonListDto: {
+            items: components["schemas"]["AdminAddonDto"][];
+        };
+        InstallAddonDto: {
+            /** @description URL del manifest.json del addon HTTP */
+            manifestUrl: string;
+        };
+        UpdateAddonDto: {
+            enabled?: boolean;
+        };
         EpgProgramSummaryDto: {
             id: string;
             title: string;
@@ -3071,7 +3292,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Function"];
+                "application/json": components["schemas"]["UpdateAdminVodDto"];
             };
         };
         responses: {
@@ -4431,6 +4652,227 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DashboardResponseDto"];
+                };
+            };
+        };
+    };
+    AddonsController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddonListDto"];
+                };
+            };
+        };
+    };
+    AddonsController_catalog: {
+        parameters: {
+            query: {
+                type: string;
+                id: string;
+                search?: string;
+                skip?: number;
+                addonId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    AddonsController_meta: {
+        parameters: {
+            query?: {
+                addonId?: string;
+            };
+            header?: never;
+            path: {
+                type: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    AddonsController_streams: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                type: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddonStreamsResponseDto"];
+                };
+            };
+        };
+    };
+    AddonsController_playback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddonPlaybackDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddonPlaybackTicketDto"];
+                };
+            };
+        };
+    };
+    AdminAddonsController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminAddonListDto"];
+                };
+            };
+        };
+    };
+    AdminAddonsController_install: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InstallAddonDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminAddonDto"];
+                };
+            };
+        };
+    };
+    AdminAddonsController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Addon desinstalado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AdminAddonsController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAddonDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminAddonDto"];
+                };
+            };
+        };
+    };
+    AdminAddonsController_refresh: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminAddonDto"];
                 };
             };
         };

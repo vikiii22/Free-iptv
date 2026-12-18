@@ -5,6 +5,7 @@ import { useAuth } from '@/auth/AuthProvider';
 import { Text } from '@/components/ui/Text';
 import { useI18n } from '@/i18n';
 import { useTheme } from '@/theme/ThemeProvider';
+import { AdminAddons } from './AdminAddons';
 import { AdminAppearance } from './AdminAppearance';
 import { AdminAudit, AdminOutbox } from './AdminAuditOutbox';
 import { AdminContent } from './AdminContent';
@@ -14,7 +15,7 @@ import { AdminSettings } from './AdminSettings';
 import { AdminUsers } from './AdminUsers';
 import { Chip, ChipRow } from './adminShared';
 
-type AdminTab = 'dashboard' | 'users' | 'plans' | 'content' | 'appearance' | 'settings' | 'audit' | 'outbox';
+type AdminTab = 'dashboard' | 'users' | 'plans' | 'content' | 'addons' | 'appearance' | 'settings' | 'audit' | 'outbox';
 
 export function AdminScreen(): React.JSX.Element {
   const { user } = useAuth();
@@ -39,6 +40,7 @@ export function AdminScreen(): React.JSX.Element {
     ['users', t('admin.tabs.users')],
     ...(isAdmin ? ([['plans', t('admin.tabs.plans')]] as Array<[AdminTab, string]>) : []),
     ['content', t('admin.tabs.content')],
+    ['addons', t('admin.tabs.addons')],
     ['appearance', t('admin.tabs.appearance')],
     ['settings', t('admin.tabs.settings')],
     ['audit', t('admin.tabs.audit')],
@@ -61,6 +63,7 @@ export function AdminScreen(): React.JSX.Element {
         {tab === 'users' ? <AdminUsers /> : null}
         {tab === 'plans' && isAdmin ? <AdminPlans /> : null}
         {tab === 'content' ? <AdminContent /> : null}
+        {tab === 'addons' ? <AdminAddons /> : null}
         {tab === 'appearance' ? <AdminAppearance /> : null}
         {tab === 'settings' ? <AdminSettings /> : null}
         {tab === 'audit' ? <AdminAudit /> : null}

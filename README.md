@@ -6,7 +6,7 @@ Plataforma propia de **TV en directo + guía de programación (EPG) + contenido 
 - **Backend:** NestJS 12 (adaptador Fastify, ESM) + MongoDB/Mongoose + Redis opcional, API REST versionada en `/api/v1` y documentada con OpenAPI.
 - **Repositorio:** monorepo npm workspaces con `apps/api`, `apps/mobile` y `packages/contracts`.
 
-> **Estado:** Fases 1 a 5 completadas (auth, theming runtime, cliente Expo base, fuentes M3U, proxy HLS, addon interno, salud de streams, seed demo, TV en directo, EPG XMLTV, VOD con TMDB/Home/progreso/control parental y panel de administración completo con usuarios, planes, contenido, apariencia, ajustes, auditoría, outbox, mantenimiento e impersonación). La Fase 6 (addons externos) se implementa a continuación; este README se amplía al cerrar la fase.
+> **Estado:** Fases 1 a 6 completadas: plataforma funcional con auth, theming runtime, cliente Expo (web/PWA, Android/iOS y Android TV), TV en directo con proxy HLS, EPG XMLTV y catch-up, VOD con TMDB opcional/Home/progreso/control parental, panel de administración completo y capa de addons HTTP externos con agregación de catálogos, fichas y streams.
 >
 > Diseño: [`docs/superpowers/specs/2026-12-18-josetev-design.md`](docs/superpowers/specs/2026-12-18-josetev-design.md)
 > Plan Fase 1: [`docs/superpowers/plans/2026-12-18-josetev-phase-1.md`](docs/superpowers/plans/2026-12-18-josetev-phase-1.md)
@@ -83,6 +83,16 @@ Invitación de demo: `JOSETE-DEMO` (100 usos). Cambia estas credenciales fuera d
 
 ## 2. Qué funciona
 
+### Fase 6 — Addons HTTP externos
+
+- **Contrato Stremio v1 (subconjunto):** un addon se instala con la URL de su `manifest.json` y expone `catalog/{type}/{id}.json` (con `search`/`skip`), `meta/{type}/{id}.json` y `stream/{type}/{id}.json`. El servidor valida el manifest (id/version/name/resources/types/catalogs), limita respuestas a 2 MB y 8 s de timeout, y aplica `safeFetch`/validación SSRF en cada petición.
+- **Administración:** `GET/POST /api/v1/admin/addons`, `PATCH/DELETE /api/v1/admin/addons/:id`, `POST /api/v1/admin/addons/:id/refresh` (admin/support, auditado `addon.install|update|delete|refresh`). Las URLs se guardan cifradas y nunca se devuelven; los addons habilitados se registran en memoria al arrancar y al habilitar/refrescar. La UI `/admin` incluye la pestaña **Addons**.
+- **Agregación para usuarios:** `GET /api/v1/addons` (addon interno + externos habilitados), `GET /api/v1/addons/catalog?type=&id=&search=&skip=&addonId=`, `GET /api/v1/addons/meta/:type/:id`, `GET /api/v1/addons/streams/:type/:id`. Los streams se devuelven como descriptores saneados (sin URL ni cabeceras); un addon caído no bloquea al resto.
+- **Reproducción segura:** `POST /api/v1/addons/playback` `{type,id,addonId?,index}` vuelve a resolver el stream en servidor, valida la URL http(s) y emite un ticket de proxy firmado (mismas revalidaciones de sesión/usuario que el resto del proxy); los manifiestos HLS se reescriben y ninguna URL original llega al cliente.
+- **Pantalla Explorar addons:** accesible desde Ajustes → *Explorar addons*; selector de catálogo, búsqueda debounced, tarjetas de resultados, ficha (sinopsis, reparto, vídeos) y selector de streams con reproducción HLS embebida mediante el proxy.
+- **Calidad:** `addons.e2e-spec.ts` con servidor de addon HTTP local (instalación, duplicados, protocolo inválido, agregación catálogo/meta/streams sin fugas, playback HLS por proxy con segmento, deshabilitar/refrescar/eliminar y auditoría) y smoke Playwright admin+usuario con addon mock local (`LEAKS: 0`, `ERRORS: 0`).
+- **Cierre:** OpenAPI actualizado, README completo con instalación, variables, tema, fuentes, addons, TV/EAS y pruebas; PWA y `eas.json` presentes para builds nativos/TV.
+
 ### Fase 5 — Panel de administración completo
 
 - **Dashboard:** `GET /api/v1/admin/dashboard` con totales, usuarios activos en los últimos 5 min, directos activos (heartbeat cada 20 s desde el reproductor en directo), canales más vistos 7 días y últimos errores de sync/salud.
@@ -142,7 +152,7 @@ Invitación de demo: `JOSETE-DEMO` (100 usos). Cambia estas credenciales fuera d
 - **Cliente Expo:** login partido con fondo animado configurable, registro, recuperación, verificación, shell responsive (sidebar en escritorio/TV, barra inferior en móvil), Home provisional, Ajustes (perfil, tema, idioma, contraseña, dispositivos, logout), PWA (manifest + service worker), i18n es/en y logo/iconos propios.
 - **Calidad:** tests unitarios y e2e de API con Mongo en memoria (auth, admin, fuentes M3U, proxy/playback con upstream local, salud, seed), tests de móvil, typecheck, export web y OpenAPI 3.0 con tipos TypeScript generados.
 
-Todavía **no** está implementada la capa de addons HTTP externos (Fase 6). El addon interno `org.josetev.library` sigue resolviendo los streams internos.
+La plataforma está funcional de extremo a extremo. El addon interno `org.josetev.library` sigue resolviendo los streams internos y los addons HTTP externos se agregan mediante el contrato descrito.
 
 ---
 
@@ -239,6 +249,7 @@ curl -X DELETE http://localhost:3000/api/v1/admin/sources/<ID> -H "Authorization
 - **Reproducción:** el cliente nunca recibe la URL del canal; recibe `proxyUrl` con token cifrado. El proxy solo acepta esos tokens (no URLs arbitrarias), revalida sesión/usuario/canal en cada petición, reescribe manifiestos HLS y reenvía `Range` y cabeceras del canal.
 - **Demo:** con `SEED_ON_START=true` (Compose o `npm run dev:api:memory`) se crea y sincroniza la fuente `Demo JoseteV` con 6 canales HLS públicos (con catch-up en `Mux Demo HD`), 6 películas MP4 y 2 series de 3 episodios con metadatos demo, y la fuente `Demo JoseteV EPG` con 144 programas para ayer/hoy/mañana. En la app: **Inicio** con hero/filas, **TV en directo** para zapping (`↑`/`↓` o número), **Guía de programación** para fechas/búsqueda/ficha/catch-up, **Películas y series** para catálogo/ficha/reproducción y **Mi lista** para favoritos y progreso.
 - **Catch-up:** el parser extrae `catchup`, `catchup-days`, `catchup-source`, `catchup-correction` y `catchup-timezone`; `POST /api/v1/epg/programs/:id/catchup` expande la plantilla, firma un ticket de proxy temporal y lo reproduce a través del mismo proxy HLS.
+- **Addons:** `GET /api/v1/addons`, `GET /api/v1/addons/catalog`, `GET /api/v1/addons/meta/:type/:id`, `GET /api/v1/addons/streams/:type/:id`, `POST /api/v1/addons/playback`; admin `GET/POST /api/v1/admin/addons`, `PATCH/DELETE /api/v1/admin/addons/:id`, `POST /api/v1/admin/addons/:id/refresh`.
 - **VOD, Home y parental:** `GET /api/v1/vod`, `GET /api/v1/vod/:id`, `PUT /api/v1/vod/:id/favorite`, `POST /api/v1/vod/:id/playback`, `GET /api/v1/my-list`, `GET /api/v1/home`, `GET/PUT /api/v1/me/parental`, `POST /api/v1/me/parental/pin|unlock`, `POST/PATCH /api/v1/playback/sessions` + `POST /api/v1/playback/sessions/:id/end`, `GET /api/v1/playback/continue|history`. Admin: `GET /api/v1/admin/vod`, `POST /api/v1/admin/vod/:id/enrich`, `POST /api/v1/admin/vod/enrich`, `GET/POST/PATCH/DELETE /api/v1/admin/home/hero|rows`, `PUT /api/v1/admin/settings/tmdb`, `POST /api/v1/admin/settings/tmdb/test`.
 
 ---
@@ -325,4 +336,4 @@ docker-compose.yml
 | 3 | ✅ Completada | XMLTV/EPG, guía por días, búsqueda, ficha, catch-up y tira de programación real |
 | 4 | ✅ Completada | VOD, TMDB opcional, Home con hero/filas, reproductor VOD, progreso, Mi lista, control parental |
 | 5 | ✅ Completada | Panel admin completo, dashboard, usuarios/impersonación, planes, contenido, apariencia, ajustes, auditoría, outbox, mantenimiento |
-| 6 | ⏳ Siguiente | Addons externos, agregación de catálogos/streams, PWA final, e2e Playwright, pulido |
+| 6 | ✅ Completada | Addons HTTP externos, agregación de catálogos/meta/streams, UI Explorar addons, admin de addons, PWA/EAS y e2e Playwright |

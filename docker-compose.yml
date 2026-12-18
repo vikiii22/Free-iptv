@@ -58,7 +58,7 @@ services:
       FEATURE_EPG: "true"
       FEATURE_VOD: "true"
       FEATURE_TMDB: "true"
-      FEATURE_ADDONS: "false"
+      FEATURE_ADDONS: "true"
       ALLOW_PRIVATE_UPSTREAMS: "false"
       TMDB_API_KEY: ${TMDB_API_KEY:-}
     depends_on:

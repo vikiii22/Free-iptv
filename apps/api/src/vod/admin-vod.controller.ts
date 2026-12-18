@@ -2,9 +2,9 @@ import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query, Req } from 
 import { ApiBearerAuth, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import type { FastifyRequest } from 'fastify';
 import { auditContext } from '../admin/audit-context.js';
-import type { UpdateAdminVodDto } from '../admin/dto/admin-panel.dto.js';
 import { AuditService } from '../audit/audit.service.js';
 import type { AuthUser } from '../auth/auth.types.js';
+import { UpdateAdminVodDto } from '../admin/dto/admin-panel.dto.js';
 import { CurrentUser, Roles } from '../common/decorators.js';
 import {
   AdminVodItemDto,
