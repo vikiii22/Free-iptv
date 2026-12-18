@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { Inject, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { ThemeDefinition } from '@josetev/contracts';
-import { Model } from 'mongoose';
+import type { Model } from 'mongoose';
 import { CacheService } from '../common/cache.service.js';
 import { deepMerge, DeepPartial } from '../common/deep-merge.js';
 import { AppException } from '../common/app-exception.js';

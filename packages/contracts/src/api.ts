@@ -1,0 +1,33 @@
+import type { components } from './generated';
+
+export type ApiSchemas = components['schemas'];
+export type ApiPaths = import('./generated').paths;
+export type ApiOperations = import('./generated').operations;
+
+export type AdminAppearanceResponseDto = ApiSchemas['AdminAppearanceResponseDto'];
+export type AdminSettingsResponseDto = ApiSchemas['AdminSettingsResponseDto'];
+export type AppearanceResponseDto = ApiSchemas['AppearanceResponseDto'];
+export type BootstrapResponseDto = ApiSchemas['BootstrapResponseDto'];
+export type ChangePasswordDto = ApiSchemas['ChangePasswordDto'];
+export type CreateInviteDto = ApiSchemas['CreateInviteDto'];
+export type ForgotPasswordDto = ApiSchemas['ForgotPasswordDto'];
+export type ForgotPasswordResponseDto = ApiSchemas['ForgotPasswordResponseDto'];
+export type GlobalSettingsDto = ApiSchemas['GlobalSettingsDto'];
+export type InviteCodeDto = ApiSchemas['InviteCodeDto'];
+export type InviteListDto = ApiSchemas['InviteListDto'];
+export type LoginDto = ApiSchemas['LoginDto'];
+export type LoginResponseDto = ApiSchemas['LoginResponseDto'];
+export type LogoutAllResponseDto = ApiSchemas['LogoutAllResponseDto'];
+export type LogoutResponseDto = ApiSchemas['LogoutResponseDto'];
+export type PublicUserDto = ApiSchemas['PublicUserDto'];
+export type RegisterDto = ApiSchemas['RegisterDto'];
+export type RegisterResponseDto = ApiSchemas['RegisterResponseDto'];
+export type ResendVerificationResponseDto = ApiSchemas['ResendVerificationResponseDto'];
+export type ResetPasswordDto = ApiSchemas['ResetPasswordDto'];
+export type SessionDto = ApiSchemas['SessionDto'];
+export type SessionListDto = ApiSchemas['SessionListDto'];
+export type ThemeDefinitionDto = ApiSchemas['ThemeDefinitionDto'];
+export type UpdateAppearanceDto = ApiSchemas['UpdateAppearanceDto'];
+export type UpdateGlobalSettingsDto = ApiSchemas['UpdateGlobalSettingsDto'];
+export type UpdateMeDto = ApiSchemas['UpdateMeDto'];
+export type VerifyEmailResponseDto = ApiSchemas['VerifyEmailResponseDto'];

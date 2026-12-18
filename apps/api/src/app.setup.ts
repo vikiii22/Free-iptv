@@ -1,5 +1,6 @@
 import { ValidationPipe, ValidationError } from '@nestjs/common';
 import { NestFastifyApplication } from '@nestjs/platform-fastify';
+import { DocumentBuilder, OpenAPIObject, SwaggerModule } from '@nestjs/swagger';
 import cookie from '@fastify/cookie';
 import helmet from '@fastify/helmet';
 import { AppException } from './common/app-exception.js';
@@ -56,4 +57,25 @@ export async function configureApp(app: NestFastifyApplication): Promise<void> {
     }),
   );
   app.useGlobalFilters(new AllExceptionsFilter());
+}
+
+export function buildOpenApiDocument(app: NestFastifyApplication): OpenAPIObject {
+  const config = new DocumentBuilder()
+    .setTitle('JoseteV API')
+    .setDescription(
+      'API REST de JoseteV: autenticación por sesiones, theming runtime, TV en directo, EPG, VOD, administración y addons.',
+    )
+    .setVersion(process.env.APP_VERSION ?? '0.1.0')
+    .addBearerAuth({ type: 'http', scheme: 'bearer', bearerFormat: 'JWT' }, 'bearer')
+    .build();
+  return SwaggerModule.createDocument(app, config);
+}
+
+export function setupSwagger(app: NestFastifyApplication): OpenAPIObject {
+  const document = buildOpenApiDocument(app);
+  SwaggerModule.setup('api/docs', app, document, {
+    jsonDocumentUrl: 'api/docs-json',
+    swaggerOptions: { persistAuthorization: true },
+  });
+  return document;
 }

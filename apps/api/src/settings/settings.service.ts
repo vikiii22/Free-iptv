@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import type { Model } from 'mongoose';
 import { deepMerge, DeepPartial } from '../common/deep-merge.js';
 import { DEFAULT_GLOBAL_SETTINGS, GlobalSettings } from './settings.defaults.js';
 import { Setting } from './settings.schema.js';

@@ -1,7 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { isValidObjectId, Model, Types } from 'mongoose';
+import { isValidObjectId, Types } from 'mongoose';
+import type { Model } from 'mongoose';
 import { AppException } from '../common/app-exception.js';
 import type { CreateInviteDto, InviteCodeDto } from './dto/invite.dto.js';
 import { InviteCode, type InviteCodeDocument } from './schemas/invite-code.schema.js';

@@ -300,6 +300,7 @@ export class AuthController {
   @Post('forgot-password')
   @HttpCode(200)
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @ApiOkResponse({ type: ForgotPasswordResponseDto })
   forgotPassword(@Body() dto: ForgotPasswordDto): Promise<ForgotPasswordResponseDto> {
     return this.authService.forgotPassword(dto.email);
   }

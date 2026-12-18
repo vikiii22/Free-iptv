@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { Types } from 'mongoose';
+import type { Model } from 'mongoose';
 import { PasswordService } from '../auth/password.service.js';
 import { InviteCode } from '../auth/schemas/invite-code.schema.js';
 import { User } from '../auth/schemas/user.schema.js';
