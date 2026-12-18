@@ -60,6 +60,7 @@ export async function configureApp(app: NestFastifyApplication): Promise<void> {
       'Authorization',
       'X-CSRF-Token',
       'X-Client-Platform',
+      'Range',
     ],
     methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
   });

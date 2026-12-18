@@ -36,7 +36,7 @@ import { ProgramStrip } from './ProgramStrip';
 
 const LAST_CHANNEL_KEY = 'josetev.lastChannelId';
 const MAX_RETRIES = 4;
-const RETRY_DELAYS = [1000, 2000, 4000, 8000];
+const RETRY_DELAYS = [1500, 3000, 6000, 10000];
 const EMPTY_CHANNELS: LiveChannel[] = [];
 
 function useDebouncedValue<T>(value: T, delay = 250): T {

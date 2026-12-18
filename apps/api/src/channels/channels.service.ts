@@ -20,6 +20,7 @@ import type {
   UpdateAdminChannelDto,
 } from '../sources/dto/source.dto.js';
 import { pickPlayableOffer, type SourcePriorityLike } from './channel-offers.js';
+import { buildChannelSearchPattern } from './channel-search.js';
 import { Channel } from './schemas/channel.schema.js';
 import { PlansService } from '../plans/plans.service.js';
 
@@ -175,7 +176,23 @@ export class ChannelsService {
     };
     if (query.categoryId) filter.categoryId = new Types.ObjectId(query.categoryId);
     if (query.search?.trim()) {
-      filter.name = { $regex: escapeRegex(query.search.trim()), $options: 'i' };
+      const pattern = buildChannelSearchPattern(query.search);
+      if (pattern) {
+        const regex = { $regex: pattern, $options: 'i' };
+        const matchingCategories = await this.categoryModel
+          .find({ type: 'live', name: regex })
+          .select('_id')
+          .lean()
+          .exec();
+        filter.$or = [
+          { name: regex },
+          { tvgId: regex },
+          { groupTitle: regex },
+          ...(matchingCategories.length > 0
+            ? [{ categoryId: { $in: matchingCategories.map((category) => category._id) } }]
+            : []),
+        ];
+      }
     }
     if (query.favoritesOnly) {
       filter._id = {

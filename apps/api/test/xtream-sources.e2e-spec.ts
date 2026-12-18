@@ -29,6 +29,7 @@ describe('Listas Xtream personales: m3u_plus/m3u8 + EPG XMLTV (e2e)', () => {
   let sourceId = '';
   let channelId = '';
   let programId = '';
+  let segmentRequests = 0;
 
   beforeAll(async () => {
     upstream = createServer((req, res) => {
@@ -67,6 +68,7 @@ describe('Listas Xtream personales: m3u_plus/m3u8 + EPG XMLTV (e2e)', () => {
         return;
       }
       if (raw.pathname.endsWith('/seg.ts')) {
+        segmentRequests += 1;
         const data = Buffer.from('XTREAMSEG', 'utf8');
         res.writeHead(200, { 'content-type': 'video/mp2t', 'content-length': String(data.length) });
         res.end(data);
@@ -133,6 +135,31 @@ describe('Listas Xtream personales: m3u_plus/m3u8 + EPG XMLTV (e2e)', () => {
     const manifest = await request(ctx.app.getHttpServer()).get(`${proxyUrl.pathname}${proxyUrl.search}`).expect(200);
     expect(manifest.text).toContain('#EXTM3U');
     expect(manifest.text).not.toContain('127.0.0.1');
+    const childLine = manifest.text.split(/\r?\n/).find((line: string) => line && !line.startsWith('#'));
+    expect(childLine).toBeTruthy();
+    const childUrl = new URL(childLine as string);
+    const firstSegment = await request(ctx.app.getHttpServer()).get(`${childUrl.pathname}${childUrl.search}`).expect(200);
+    expect(firstSegment.body.toString('utf8')).toBe('XTREAMSEG');
+    // hls.js puede reintentar el mismo segmento: el proxy lo sirve desde caché sin volver al proveedor.
+    const secondSegment = await request(ctx.app.getHttpServer()).get(`${childUrl.pathname}${childUrl.search}`).expect(200);
+    expect(secondSegment.body.toString('utf8')).toBe('XTREAMSEG');
+    expect(segmentRequests).toBe(1);
+
+    const searchTokens = await request(ctx.app.getHttpServer())
+      .get(`${API}/channels?search=canal%20xtream`)
+      .set(aliceAuth)
+      .expect(200);
+    expect(searchTokens.body.items.map((channel: { name: string }) => channel.name)).toEqual([
+      'Canal Xtream Uno',
+      'Canal Xtream Dos',
+    ]);
+    const searchCategory = await request(ctx.app.getHttpServer())
+      .get(`${API}/channels?search=deportes`)
+      .set(aliceAuth)
+      .expect(200);
+    expect(searchCategory.body.items.map((channel: { name: string }) => channel.name)).toEqual(
+      expect.arrayContaining(['Canal Xtream Uno', 'Canal Compartido A']),
+    );
   });
 
   it('importa la EPG XMLTV derivada y la aísla por usuario', async () => {

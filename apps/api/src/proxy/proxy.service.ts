@@ -31,6 +31,16 @@ export type ProxyResult =
 
 const MAX_MANIFEST_BYTES = 5 * 1024 * 1024;
 const UPSTREAM_HEADERS_TIMEOUT_MS = 15_000;
+const SEGMENT_CACHE_TTL_MS = 20_000;
+const SEGMENT_CACHE_MAX_SEGMENT_BYTES = 14 * 1024 * 1024;
+const SEGMENT_CACHE_MAX_TOTAL_BYTES = 80 * 1024 * 1024;
+
+interface CachedSegment {
+  body: Buffer;
+  contentType: string;
+  acceptRanges: string;
+  expiresAt: number;
+}
 
 @Injectable()
 export class ProxyService {
@@ -42,6 +52,48 @@ export class ProxyService {
     @InjectModel(Channel.name) private readonly channelModel: Model<Channel>,
     @InjectModel(MediaItem.name) private readonly mediaModel: Model<MediaItem>,
   ) {}
+
+  /** Caché en memoria de segmentos HLS para absorber reintentos de hls.js sin castigar al upstream. */
+  private readonly segmentCache = new Map<string, CachedSegment>();
+  private segmentCacheBytes = 0;
+
+  private segmentCacheKey(url: string, headers: Record<string, string>): string {
+    return `${url}|${JSON.stringify(headers)}`;
+  }
+
+  private getCachedSegment(key: string): CachedSegment | null {
+    const entry = this.segmentCache.get(key);
+    if (!entry) return null;
+    if (entry.expiresAt <= Date.now()) {
+      this.segmentCache.delete(key);
+      this.segmentCacheBytes -= entry.body.length;
+      return null;
+    }
+    return entry;
+  }
+
+  private putCachedSegment(key: string, segment: CachedSegment): void {
+    const previous = this.segmentCache.get(key);
+    if (previous) {
+      this.segmentCache.delete(key);
+      this.segmentCacheBytes -= previous.body.length;
+    }
+    this.segmentCache.set(key, segment);
+    this.segmentCacheBytes += segment.body.length;
+    const now = Date.now();
+    for (const [entryKey, entry] of this.segmentCache) {
+      if (entry.expiresAt <= now) {
+        this.segmentCache.delete(entryKey);
+        this.segmentCacheBytes -= entry.body.length;
+      }
+    }
+    while (this.segmentCache.size > 12 || this.segmentCacheBytes > SEGMENT_CACHE_MAX_TOTAL_BYTES) {
+      const oldest = this.segmentCache.entries().next().value as [string, CachedSegment] | undefined;
+      if (!oldest) break;
+      this.segmentCache.delete(oldest[0]);
+      this.segmentCacheBytes -= oldest[1].body.length;
+    }
+  }
 
   private invalidToken(): AppException {
     return new AppException('STREAM_TOKEN_INVALID', 403, 'Token de stream inválido o caducado');
@@ -136,6 +188,34 @@ export class ProxyService {
     if (!Object.keys(headers).some((key) => key.toLowerCase() === 'user-agent')) {
       headers['user-agent'] = 'JoseteV/0.1 (+HLS proxy)';
     }
+    let inputPathname = '';
+    try {
+      inputPathname = new URL(payload.u).pathname.toLowerCase();
+    } catch {
+      inputPathname = '';
+    }
+    const cacheable =
+      !rangeHeader &&
+      (inputPathname.endsWith('.ts') ||
+        inputPathname.endsWith('.m4s') ||
+        inputPathname.endsWith('.aac'));
+    const cacheKey = cacheable ? this.segmentCacheKey(payload.u, headers) : '';
+    if (cacheable) {
+      const cached = this.getCachedSegment(cacheKey);
+      if (cached) {
+        return {
+          type: 'stream',
+          status: 200,
+          stream: Readable.from(cached.body),
+          headers: {
+            'content-type': cached.contentType,
+            'content-length': String(cached.body.length),
+            'accept-ranges': cached.acceptRanges,
+            'cache-control': 'no-store',
+          },
+        };
+      }
+    }
     if (rangeHeader) headers.range = rangeHeader;
 
     const controller = new AbortController();
@@ -193,6 +273,43 @@ export class ProxyService {
 
     if (!response.body) {
       throw new AppException('UPSTREAM_ERROR', 502, 'El servidor de origen no devolvió contenido');
+    }
+    if (cacheable && response.status === 200) {
+      const declaredLength = Number(response.headers.get('content-length') ?? '');
+      if (!Number.isFinite(declaredLength) || declaredLength <= SEGMENT_CACHE_MAX_SEGMENT_BYTES) {
+        const body = Buffer.from(await response.arrayBuffer());
+        if (body.length <= SEGMENT_CACHE_MAX_SEGMENT_BYTES) {
+          const acceptRanges = response.headers.get('accept-ranges') ?? 'bytes';
+          this.putCachedSegment(cacheKey, {
+            body,
+            contentType,
+            acceptRanges,
+            expiresAt: Date.now() + SEGMENT_CACHE_TTL_MS,
+          });
+          return {
+            type: 'stream',
+            status: 200,
+            stream: Readable.from(body),
+            headers: {
+              'content-type': contentType,
+              'content-length': String(body.length),
+              'accept-ranges': acceptRanges,
+              'cache-control': 'no-store',
+            },
+          };
+        }
+        return {
+          type: 'stream',
+          status: 200,
+          stream: Readable.from(body),
+          headers: {
+            'content-type': contentType,
+            'content-length': String(body.length),
+            'accept-ranges': 'bytes',
+            'cache-control': 'no-store',
+          },
+        };
+      }
     }
     const stream = Readable.fromWeb(response.body as never);
     const outHeaders: Record<string, string> = {

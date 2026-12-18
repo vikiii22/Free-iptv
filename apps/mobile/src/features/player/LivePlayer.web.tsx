@@ -46,7 +46,7 @@ export function LivePlayer({ src, title, live = true, onPlaying, onError }: Live
     setShowQuality(false);
 
     let cancelled = false;
-    let mediaRecovered = false;
+    let mediaRecoveries = 0;
     let hls: Hls | null = null;
 
     const attemptPlay = (): void => {
@@ -101,8 +101,8 @@ export function LivePlayer({ src, title, live = true, onPlaying, onError }: Live
       });
       hls.on(Hls.Events.ERROR, (_event, data) => {
         if (cancelled || !data.fatal) return;
-        if (data.type === Hls.ErrorTypes.MEDIA_ERROR && !mediaRecovered) {
-          mediaRecovered = true;
+        if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRecoveries < 4) {
+          mediaRecoveries += 1;
           hls?.recoverMediaError();
           return;
         }
