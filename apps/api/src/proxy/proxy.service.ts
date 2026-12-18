@@ -201,6 +201,30 @@ export class ProxyService {
       else extraHeaders.push(`${key}: ${String(value).replace(/[\r\n]+/g, ' ')}`);
     }
     const binary = process.env.FFMPEG_PATH?.trim() || (typeof ffmpegPath === 'string' ? ffmpegPath : 'ffmpeg');
+    const parseBoundedInt = (raw: string | undefined, fallback: number, min: number, max: number): number => {
+      const value = Number.parseInt(raw ?? '', 10);
+      return Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
+    };
+    const parseRate = (raw: string | undefined, fallback: string): string => {
+      const value = raw?.trim();
+      return value && /^\d+[kKmM]?$/.test(value) ? value : fallback;
+    };
+    const allowedPresets = new Set([
+      'ultrafast',
+      'superfast',
+      'veryfast',
+      'faster',
+      'fast',
+      'medium',
+    ]);
+    const requestedPreset = process.env.TRANSCODE_PRESET?.trim().toLowerCase() ?? '';
+    const preset = allowedPresets.has(requestedPreset) ? requestedPreset : 'veryfast';
+    const videoBitrate = parseRate(process.env.TRANSCODE_VIDEO_BITRATE, '4500k');
+    const maxRate = parseRate(process.env.TRANSCODE_MAXRATE, '5500k');
+    const bufsize = parseRate(process.env.TRANSCODE_BUFSIZE, '9000k');
+    const maxWidth = parseBoundedInt(process.env.TRANSCODE_MAX_WIDTH, 1920, 426, 3840);
+    const maxHeight = parseBoundedInt(process.env.TRANSCODE_MAX_HEIGHT, 1080, 240, 2160);
+    const videoFilter = `scale=w='min(${maxWidth},iw)':h='min(${maxHeight},ih)':force_original_aspect_ratio=decrease,scale=trunc(iw/2)*2:trunc(ih/2)*2`;
     const args = [
       '-hide_banner',
       '-loglevel',
@@ -222,11 +246,11 @@ export class ProxyService {
       '-map',
       '0:a:0?',
       '-vf',
-      'scale=trunc(iw/2)*2:trunc(ih/2)*2',
+      videoFilter,
       '-c:v',
       'libx264',
       '-preset',
-      'ultrafast',
+      preset,
       '-tune',
       'zerolatency',
       '-pix_fmt',
@@ -238,11 +262,11 @@ export class ProxyService {
       '-sc_threshold',
       '0',
       '-b:v',
-      '1600k',
+      videoBitrate,
       '-maxrate',
-      '2000k',
+      maxRate,
       '-bufsize',
-      '3200k',
+      bufsize,
       '-c:a',
       'aac',
       '-b:a',
