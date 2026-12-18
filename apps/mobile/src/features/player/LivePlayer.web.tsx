@@ -128,7 +128,13 @@ export function LivePlayer({ src, fallbackSrc, title, live = true, onPlaying, on
           const mpegts = mod.default;
           mpegPlayer = mpegts.createPlayer(
             { type: 'mpegts', isLive: true, url: fallbackSrc },
-            { enableWorker: false, liveBufferLatencyChasing: true, lazyLoad: false },
+            {
+              enableWorker: false,
+              enableStashBuffer: true,
+              stashInitialSize: 1024,
+              lazyLoad: false,
+              liveBufferLatencyChasing: false,
+            },
           );
           const player = mpegPlayer;
           player.on(mpegts.Events.ERROR, () => {
