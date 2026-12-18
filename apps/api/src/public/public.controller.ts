@@ -1,11 +1,11 @@
 import { Controller, Get, Inject } from '@nestjs/common';
 import { ApiOkResponse, ApiTags } from '@nestjs/swagger';
-import type { BootstrapResponse } from '@josetev/contracts';
 import { Public } from '../common/decorators.js';
 import { ENV } from '../config/config.module.js';
 import type { EnvConfig } from '../config/env.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { ThemeService } from '../theme/theme.service.js';
+import { BootstrapResponseDto } from './dto/bootstrap.dto.js';
 
 @Public()
 @ApiTags('public')
@@ -18,8 +18,8 @@ export class PublicController {
   ) {}
 
   @Get('bootstrap')
-  @ApiOkResponse({ description: 'Tema efectivo, versión, modo de registro y features públicas' })
-  async bootstrap(): Promise<BootstrapResponse> {
+  @ApiOkResponse({ type: BootstrapResponseDto })
+  async bootstrap(): Promise<BootstrapResponseDto> {
     const [theme, settings] = await Promise.all([
       this.themeService.getEffectiveTheme(),
       this.settingsService.getGlobal(),

@@ -300,17 +300,16 @@ export class AuthController {
   @Post('forgot-password')
   @HttpCode(200)
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
-  forgotPassword(@Body() _dto: ForgotPasswordDto): Promise<ForgotPasswordResponseDto> {
-    // Se completa en la Task 4 (modos de registro y recuperación).
-    return Promise.resolve({ ok: true });
+  forgotPassword(@Body() dto: ForgotPasswordDto): Promise<ForgotPasswordResponseDto> {
+    return this.authService.forgotPassword(dto.email);
   }
 
   @Public()
   @Post('reset-password')
   @HttpCode(200)
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
-  resetPassword(@Body() _dto: ResetPasswordDto): Promise<{ ok: boolean }> {
-    // Se completa en la Task 4 (modos de registro y recuperación).
-    return Promise.resolve({ ok: true });
+  @ApiOkResponse({ type: LogoutResponseDto })
+  resetPassword(@Body() dto: ResetPasswordDto): Promise<{ ok: boolean }> {
+    return this.authService.resetPassword(dto.token, dto.password);
   }
 }

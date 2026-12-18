@@ -31,6 +31,19 @@ export class MailService {
     return this.env.devExposeAuthTokens && !this.env.isProduction;
   }
 
+  async assertDeliverable(): Promise<void> {
+    const settings = await this.settingsService.getGlobal();
+    const smtp = settings.smtp;
+    const configured = Boolean(smtp.host && smtp.port && smtp.from);
+    if (!configured && !this.devExposed) {
+      throw new AppException(
+        'MAIL_NOT_CONFIGURED',
+        503,
+        'El envío de correo no está configurado. Configura SMTP en el panel de administración.',
+      );
+    }
+  }
+
   async send(input: SendMailInput): Promise<{ outboxId: string; status: EmailOutbox['status'] }> {
     const locale = input.locale ?? 'es';
     const rendered = renderMail(input.template, input.data, locale);

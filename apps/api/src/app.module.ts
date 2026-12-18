@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { AdminModule } from './admin/admin.module.js';
 import { AuditModule } from './audit/audit.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { CommonModule } from './common/common.module.js';
@@ -26,6 +27,7 @@ import { ThemeModule } from './theme/theme.module.js';
     ThemeModule,
     MailModule,
     AuthModule,
+    AdminModule,
     HealthModule,
     PublicModule,
   ],

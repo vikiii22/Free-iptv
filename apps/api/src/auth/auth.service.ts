@@ -13,12 +13,14 @@ import type { ClientMode, RequestMeta, UserRole } from './auth.types.js';
 import { generateCsrfToken } from './csrf.js';
 import { ChangePasswordDto, LoginDto, RegisterDto, UpdateMeDto } from './dto/auth.dto.js';
 import type {
+  ForgotPasswordResponseDto,
   LogoutAllResponseDto,
   PublicUserDto,
   RegisterResponseDto,
   SessionDto,
   VerifyEmailResponseDto,
 } from './dto/auth-responses.dto.js';
+import { InviteCodesService } from './invite-codes.service.js';
 import { JwtService } from './jwt.service.js';
 import { PasswordService } from './password.service.js';
 import { LoginAttempt } from './schemas/login-attempt.schema.js';
@@ -71,6 +73,7 @@ export class AuthService {
     private readonly settingsService: SettingsService,
     private readonly themeService: ThemeService,
     private readonly mailService: MailService,
+    private readonly inviteCodesService: InviteCodesService,
   ) {}
 
   private get exposeDevTokens(): boolean {
@@ -107,6 +110,16 @@ export class AuthService {
     }
 
     const settings = await this.settingsService.getGlobal();
+    const mode = settings.registrationMode;
+    let inviteCodeId: Types.ObjectId | null = null;
+    if (mode === 'invite') {
+      if (!dto.inviteCode?.trim()) {
+        throw new AppException('INVITE_REQUIRED', 400, 'Se requiere un código de invitación para registrarse');
+      }
+      const invite = await this.inviteCodesService.consume(dto.inviteCode);
+      inviteCodeId = invite._id as Types.ObjectId;
+    }
+    const approvalRequired = mode === 'approval';
     const passwordHash = await this.passwords.hash(dto.password);
     const requiresEmailVerification = settings.requireEmailVerification;
     const verificationToken = requiresEmailVerification ? this.tokens.randomToken(32) : null;
@@ -119,17 +132,23 @@ export class AuthService {
         username,
         passwordHash,
         role: 'user',
-        status: requiresEmailVerification ? 'pending_verification' : 'active',
+        status: requiresEmailVerification
+          ? 'pending_verification'
+          : approvalRequired
+            ? 'pending_approval'
+            : 'active',
         emailVerifiedAt: requiresEmailVerification ? null : now,
         emailVerificationTokenHash: verificationToken ? this.tokens.sha256(verificationToken) : null,
         emailVerificationExpiresAt: verificationToken
           ? new Date(now.getTime() + EMAIL_VERIFICATION_TTL_MS)
           : null,
-        approvalRequired: false,
+        approvalRequired,
+        inviteCodeId,
         locale: dto.locale ?? 'es',
         parentalControl: { enabled: false, pinHash: null, maxRating: 12 },
       });
     } catch (error) {
+      if (inviteCodeId) await this.inviteCodesService.release(inviteCodeId);
       if (isDuplicateKeyError(error)) {
         const keyPattern = (error as { keyPattern?: Record<string, unknown> }).keyPattern ?? {};
         if ('email' in keyPattern) {
@@ -153,6 +172,7 @@ export class AuthService {
       } catch (error) {
         // Compensación: si no se pudo enviar el correo, no dejamos una cuenta huérfana.
         await this.userModel.deleteOne({ _id: user._id }).exec();
+        if (inviteCodeId) await this.inviteCodesService.release(inviteCodeId);
         throw error;
       }
       devVerificationUrl = this.devUrl('/verify-email', verificationToken);
@@ -454,6 +474,68 @@ export class AuthService {
       refreshExpiresAt: updated.expiresAt,
       csrfToken: generateCsrfToken(),
     };
+  }
+
+  async forgotPassword(email: string): Promise<ForgotPasswordResponseDto> {
+    await this.mailService.assertDeliverable();
+    const normalized = email.trim().toLowerCase();
+    const user = await this.userModel.findOne({ email: normalized }).exec();
+    if (!user || user.status !== 'active') {
+      return { ok: true };
+    }
+    const token = this.tokens.randomToken(32);
+    user.passwordResetTokenHash = this.tokens.sha256(token);
+    user.passwordResetExpiresAt = new Date(Date.now() + 30 * 60 * 1000);
+    await user.save();
+    const url = `${this.env.webPublicUrl}/reset-password?token=${encodeURIComponent(token)}`;
+    await this.mailService.send({
+      to: user.email,
+      template: 'reset-password',
+      locale: user.locale,
+      data: {
+        appName: await this.appName(),
+        name: user.username,
+        url,
+        expiresMinutes: '30',
+      },
+    });
+    const devResetUrl = this.devUrl('/reset-password', token);
+    return { ok: true, ...(devResetUrl ? { devResetUrl } : {}) };
+  }
+
+  async resetPassword(token: string, newPassword: string): Promise<{ ok: boolean }> {
+    const hash = this.tokens.sha256(token);
+    const user = await this.userModel
+      .findOne({
+        passwordResetTokenHash: hash,
+        passwordResetExpiresAt: { $gt: new Date() },
+      })
+      .exec();
+    if (!user) {
+      throw new AppException('RESET_TOKEN_INVALID', 400, 'El enlace para restablecer la contraseña no es válido o ha caducado');
+    }
+    user.passwordHash = await this.passwords.hash(newPassword);
+    user.passwordResetTokenHash = null;
+    user.passwordResetExpiresAt = null;
+    user.mustChangePassword = false;
+    await user.save();
+    await this.sessionModel
+      .updateMany(
+        { userId: user._id, revokedAt: null },
+        { $set: { revokedAt: new Date(), revokedReason: 'password_reset' } },
+      )
+      .exec();
+    try {
+      await this.mailService.send({
+        to: user.email,
+        template: 'password-changed',
+        locale: user.locale,
+        data: { appName: await this.appName(), name: user.username },
+      });
+    } catch {
+      // Aviso best-effort.
+    }
+    return { ok: true };
   }
 
   async logout(refreshToken: string | null | undefined): Promise<void> {

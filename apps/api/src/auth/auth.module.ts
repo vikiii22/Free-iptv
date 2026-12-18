@@ -7,9 +7,11 @@ import { AuthGuard } from './guards/auth.guard.js';
 import { RolesGuard } from './guards/roles.guard.js';
 import { JwtService } from './jwt.service.js';
 import { PasswordService } from './password.service.js';
+import { InviteCode, InviteCodeSchema } from './schemas/invite-code.schema.js';
 import { LoginAttempt, LoginAttemptSchema } from './schemas/login-attempt.schema.js';
 import { Session, SessionSchema } from './schemas/session.schema.js';
 import { User, UserSchema } from './schemas/user.schema.js';
+import { InviteCodesService } from './invite-codes.service.js';
 import { TokenService } from './token.service.js';
 
 @Module({
@@ -18,6 +20,7 @@ import { TokenService } from './token.service.js';
       { name: User.name, schema: UserSchema },
       { name: Session.name, schema: SessionSchema },
       { name: LoginAttempt.name, schema: LoginAttemptSchema },
+      { name: InviteCode.name, schema: InviteCodeSchema },
     ]),
   ],
   controllers: [AuthController],
@@ -25,6 +28,7 @@ import { TokenService } from './token.service.js';
     PasswordService,
     TokenService,
     JwtService,
+    InviteCodesService,
     AuthService,
     AuthGuard,
     RolesGuard,
@@ -36,6 +40,7 @@ import { TokenService } from './token.service.js';
     PasswordService,
     TokenService,
     JwtService,
+    InviteCodesService,
     AuthGuard,
     RolesGuard,
     MongooseModule,
