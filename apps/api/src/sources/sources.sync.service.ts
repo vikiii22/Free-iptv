@@ -48,6 +48,9 @@ interface EpisodeLike {
   still: string | null;
   runtimeMinutes: number | null;
   airDate: Date | string | null;
+  tmdbId?: string | null;
+  subtitles?: Array<{ lang: string; label: string; url: string }>;
+  audioTracks?: string[];
   offers: OfferLikePlain[];
 }
 
@@ -231,7 +234,7 @@ export class SourcesSyncService {
           if (entry.kind === 'movie' && entry.vod) {
             const key = vodDedupeKey('movie', entry.vod.title, entry.vod.year);
             const offer = this.buildOffer(sourceOid, entry, now);
-            const existing = await this.mediaModel.findOne({ dedupeKey: key }).select('_id offers').lean().exec();
+            const existing = await this.mediaModel.findOne({ dedupeKey: key }).select('_id offers ageRating').lean().exec();
             if (existing) {
               const offers = [
                 ...((existing.offers ?? []) as unknown as OfferLikePlain[]).filter(
@@ -239,11 +242,13 @@ export class SourcesSyncService {
                 ),
                 offer,
               ];
+              const set: Record<string, unknown> = {
+                offers,
+                available: offersAvailable(offers, enabledIds),
+              };
+              if (entry.rating !== null && existing.ageRating == null) set.ageRating = entry.rating;
               await this.mediaModel
-                .updateOne(
-                  { _id: existing._id },
-                  { $set: { offers, available: offersAvailable(offers, enabledIds) } },
-                )
+                .updateOne({ _id: existing._id }, { $set: set })
                 .exec();
             } else {
               await this.mediaModel.create({
@@ -252,6 +257,7 @@ export class SourcesSyncService {
                 slug: slugify(entry.vod.title),
                 dedupeKey: key,
                 year: entry.vod.year,
+                ageRating: entry.rating,
                 genres: entry.rawGroup.trim() ? [entry.rawGroup.trim()] : [],
                 languages: entry.language ? [entry.language] : [],
                 offers: [offer],
@@ -269,7 +275,7 @@ export class SourcesSyncService {
             const key = vodDedupeKey('series', entry.vod.title, entry.vod.year);
             const seasonNumber = entry.vod.season ?? 1;
             const offer = this.buildOffer(sourceOid, entry, now);
-            const existing = await this.mediaModel.findOne({ dedupeKey: key }).lean().exec();
+            const existing = await this.mediaModel.findOne({ dedupeKey: key }).select('_id seasons offers ageRating').lean().exec();
             const seasons: SeasonLike[] = existing?.seasons
               ? (JSON.parse(JSON.stringify(existing.seasons)) as SeasonLike[])
               : [];
@@ -291,6 +297,9 @@ export class SourcesSyncService {
                 still: null,
                 runtimeMinutes: null,
                 airDate: null,
+                tmdbId: null,
+                subtitles: [],
+                audioTracks: [],
                 offers: [],
               };
               season.episodes.push(episode);
@@ -303,11 +312,13 @@ export class SourcesSyncService {
               offer,
             ];
             if (existing) {
+              const set: Record<string, unknown> = {
+                seasons,
+                available: seasonsAvailable(seasons, enabledIds),
+              };
+              if (entry.rating !== null && existing.ageRating == null) set.ageRating = entry.rating;
               await this.mediaModel
-                .updateOne(
-                  { _id: existing._id },
-                  { $set: { seasons, available: seasonsAvailable(seasons, enabledIds) } },
-                )
+                .updateOne({ _id: existing._id }, { $set: set })
                 .exec();
             } else {
               await this.mediaModel.create({
@@ -316,6 +327,7 @@ export class SourcesSyncService {
                 slug: slugify(entry.vod.title),
                 dedupeKey: key,
                 year: entry.vod.year,
+                ageRating: entry.rating,
                 genres: entry.rawGroup.trim() ? [entry.rawGroup.trim()] : [],
                 languages: entry.language ? [entry.language] : [],
                 offers: [],

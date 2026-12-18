@@ -84,6 +84,13 @@ describe('SeedService', () => {
     expect(await epgSourceModel.countDocuments({ name: 'Demo JoseteV EPG' })).toBe(1);
     const mux = await channelModel.findOne({ 'tvgId': 'demo.mux' }).lean();
     expect(mux?.offers[0]?.catchup).toMatchObject({ supported: true, type: 'default', days: 3 });
+    const movie = await mediaModel.findOne({ kind: 'movie', title: 'Sintel' }).lean();
+    expect(movie?.overview).toBeTruthy();
+    expect(movie?.poster).toContain('picsum.photos');
+    expect(movie?.ageRating).toBe(12);
+    const series = await mediaModel.findOne({ kind: 'series', title: 'Cortos Blender' }).lean();
+    expect(series?.seasons[0]?.episodes[0]?.overview).toBeTruthy();
+    expect(series?.seasons[0]?.episodes[0]?.still).toContain('picsum.photos');
 
     const second = await seedService.run();
     expect(second).toEqual({

@@ -23,6 +23,20 @@ export class MediaOffer {
 export const MediaOfferSchema = SchemaFactory.createForClass(MediaOffer);
 
 @Schema({ _id: false })
+export class EpisodeSubtitle {
+  @Prop({ type: String, required: true })
+  lang: string;
+
+  @Prop({ type: String, required: true })
+  label: string;
+
+  @Prop({ type: String, required: true })
+  url: string;
+}
+
+export const EpisodeSubtitleSchema = SchemaFactory.createForClass(EpisodeSubtitle);
+
+@Schema({ _id: false })
 export class EpisodeItem {
   @Prop({ type: Number, required: true })
   episodeNumber: number;
@@ -41,6 +55,15 @@ export class EpisodeItem {
 
   @Prop({ type: Date, default: null })
   airDate: Date | null;
+
+  @Prop({ type: String, default: null })
+  tmdbId: string | null;
+
+  @Prop({ type: [EpisodeSubtitleSchema], default: [] })
+  subtitles: EpisodeSubtitle[];
+
+  @Prop({ type: [String], default: [] })
+  audioTracks: string[];
 
   @Prop({ type: [MediaOfferSchema], default: [] })
   offers: MediaOffer[];
@@ -68,6 +91,9 @@ export class MediaItem {
 
   @Prop({ type: String, required: true, trim: true })
   title: string;
+
+  @Prop({ type: String, default: '' })
+  originalTitle: string;
 
   @Prop({ type: String, required: true })
   slug: string;
@@ -120,6 +146,9 @@ export class MediaItem {
 
   @Prop({ type: Number, default: 0 })
   popularity: number;
+
+  @Prop({ type: Date, default: () => new Date(), index: true })
+  addedAt: Date;
 
   @Prop({ type: Boolean, default: true, index: true })
   available: boolean;

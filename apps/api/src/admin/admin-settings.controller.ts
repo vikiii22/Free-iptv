@@ -1,17 +1,22 @@
-import { Body, Controller, Get, Patch, Req } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Patch, Post, Put, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import type { FastifyRequest } from 'fastify';
 import { AuditService } from '../audit/audit.service.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { CurrentUser, Roles } from '../common/decorators.js';
 import type { DeepPartial } from '../common/deep-merge.js';
+import { EncryptionService } from '../common/encryption.service.js';
 import type { GlobalSettings } from '../settings/settings.defaults.js';
 import { SettingsService } from '../settings/settings.service.js';
+import { TmdbService } from '../vod/tmdb.service.js';
 import { auditContext } from './audit-context.js';
 import {
   AdminSettingsResponseDto,
   GlobalSettingsDto,
+  TestTmdbKeyDto,
+  TmdbTestResultDto,
   UpdateGlobalSettingsDto,
+  UpdateTmdbKeyDto,
 } from './dto/admin.dto.js';
 
 @ApiTags('admin')
@@ -22,6 +27,8 @@ export class AdminSettingsController {
   constructor(
     private readonly settingsService: SettingsService,
     private readonly auditService: AuditService,
+    private readonly encryption: EncryptionService,
+    private readonly tmdbService: TmdbService,
   ) {}
 
   private toDto(settings: GlobalSettings): GlobalSettingsDto {
@@ -87,5 +94,35 @@ export class AdminSettingsController {
       changes: { ...dto },
     });
     return { settings: this.toDto(updated) };
+  }
+
+  @Put('tmdb')
+  @Roles('admin')
+  @ApiOkResponse({ type: AdminSettingsResponseDto })
+  async updateTmdbKey(
+    @Body() dto: UpdateTmdbKeyDto,
+    @CurrentUser() user: AuthUser,
+    @Req() req: FastifyRequest,
+  ): Promise<AdminSettingsResponseDto> {
+    const key = dto.apiKey.trim();
+    const updated = await this.settingsService.updateGlobal({
+      tmdb: { apiKeyEncrypted: key ? this.encryption.encrypt(key) : null },
+    });
+    await this.auditService.log({
+      ...auditContext(req, user),
+      action: 'settings.tmdb',
+      entityType: 'settings',
+      entityId: 'tmdb',
+      changes: { configured: Boolean(key) },
+    });
+    return { settings: this.toDto(updated) };
+  }
+
+  @Post('tmdb/test')
+  @HttpCode(200)
+  @Roles('admin', 'support')
+  @ApiOkResponse({ type: TmdbTestResultDto })
+  async testTmdbKey(@Body() dto: TestTmdbKeyDto): Promise<TmdbTestResultDto> {
+    return this.tmdbService.testConnection(dto.apiKey);
   }
 }

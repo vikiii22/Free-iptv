@@ -7,6 +7,7 @@ import { EpgModule } from '../epg/epg.module.js';
 import { EpgSource, EpgSourceSchema } from '../epg/schemas/epg-source.schema.js';
 import { Source, SourceSchema } from '../sources/schemas/source.schema.js';
 import { SourcesModule } from '../sources/sources.module.js';
+import { MediaItem, MediaItemSchema } from '../vod/schemas/media-item.schema.js';
 import { SeedService } from './seed.service.js';
 
 @Module({
@@ -19,6 +20,7 @@ import { SeedService } from './seed.service.js';
       { name: InviteCode.name, schema: InviteCodeSchema },
       { name: Source.name, schema: SourceSchema },
       { name: EpgSource.name, schema: EpgSourceSchema },
+      { name: MediaItem.name, schema: MediaItemSchema },
     ]),
   ],
   providers: [SeedService],

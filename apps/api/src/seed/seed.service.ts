@@ -14,6 +14,8 @@ import { EpgSource, emptyEpgStats } from '../epg/schemas/epg-source.schema.js';
 import { Source, emptySyncStats } from '../sources/schemas/source.schema.js';
 import { computeNextSyncAt } from '../sources/source-cron.js';
 import { SourcesSyncService } from '../sources/sources.sync.service.js';
+import { MediaItem } from '../vod/schemas/media-item.schema.js';
+import { DEMO_MEDIA_METADATA } from './seed.data.js';
 import {
   SEED_ADMIN_MAX_DEVICES,
   SEED_ADMIN_USERNAME,
@@ -50,6 +52,7 @@ export class SeedService implements OnApplicationBootstrap {
     @InjectModel(InviteCode.name) private readonly inviteModel: Model<InviteCode>,
     @InjectModel(Source.name) private readonly sourceModel: Model<Source>,
     @InjectModel(EpgSource.name) private readonly epgSourceModel: Model<EpgSource>,
+    @InjectModel(MediaItem.name) private readonly mediaModel: Model<MediaItem>,
     @Inject(ENV) private readonly env: EnvConfig,
     private readonly passwords: PasswordService,
     private readonly sourcesSyncService: SourcesSyncService,
@@ -175,6 +178,70 @@ export class SeedService implements OnApplicationBootstrap {
     return stats.programmes;
   }
 
+  private async ensureDemoMetadata(): Promise<void> {
+    const demoItems = await this.mediaModel
+      .find({ title: { $in: Object.keys(DEMO_MEDIA_METADATA).map((key) => key.slice(key.indexOf(':') + 1)) } })
+      .exec();
+    for (const item of demoItems) {
+      const meta = DEMO_MEDIA_METADATA[`${item.kind}:${item.title}`];
+      if (!meta) continue;
+      const set: Record<string, unknown> = {};
+      if (!item.overview) set.overview = meta.overview;
+      if (!item.poster) set.poster = meta.poster;
+      if (!item.backdrop) set.backdrop = meta.backdrop;
+      if (item.runtimeMinutes == null && meta.runtimeMinutes != null) set.runtimeMinutes = meta.runtimeMinutes;
+      if ((item.genres ?? []).length === 0) set.genres = meta.genres;
+      if ((item.languages ?? []).length === 0) set.languages = meta.languages;
+      if ((item.countries ?? []).length === 0) set.countries = meta.countries;
+      if ((item.cast ?? []).length === 0) set.cast = meta.cast;
+      if ((item.director ?? []).length === 0) set.director = meta.director;
+      if (item.ageRating == null) set.ageRating = meta.ageRating;
+      if (!item.trailerUrl && meta.trailerUrl) set.trailerUrl = meta.trailerUrl;
+      if (!item.popularity) set.popularity = meta.popularity;
+
+      if (item.kind === 'series' && meta.episodes && (item.seasons ?? []).length > 0) {
+        const seasons = JSON.parse(JSON.stringify(item.seasons)) as Array<{
+          seasonNumber: number;
+          episodes: Array<{
+            episodeNumber: number;
+            title: string;
+            overview?: string;
+            still?: string | null;
+            runtimeMinutes?: number | null;
+            airDate?: Date | string | null;
+          }>;
+        }>;
+        let changed = false;
+        for (const season of seasons) {
+          for (const episode of season.episodes) {
+            const episodeMeta = meta.episodes[episode.title];
+            if (!episodeMeta) continue;
+            if (!episode.overview) {
+              episode.overview = episodeMeta.overview;
+              changed = true;
+            }
+            if (!episode.still) {
+              episode.still = episodeMeta.still;
+              changed = true;
+            }
+            if (episode.runtimeMinutes == null) {
+              episode.runtimeMinutes = episodeMeta.runtimeMinutes;
+              changed = true;
+            }
+            if (!episode.airDate) {
+              episode.airDate = new Date(`${episodeMeta.airDate}T00:00:00.000Z`);
+              changed = true;
+            }
+          }
+        }
+        if (changed) set.seasons = seasons;
+      }
+      if (Object.keys(set).length > 0) {
+        await this.mediaModel.updateOne({ _id: item._id }, { $set: set }).exec();
+      }
+    }
+  }
+
   async run(): Promise<SeedResult> {
     const admin = await this.ensureUser({
       email: this.env.seedAdminEmail,
@@ -192,6 +259,7 @@ export class SeedService implements OnApplicationBootstrap {
     });
     await this.ensureInvite(admin.id);
     const demoStats = await this.ensureDemoSource(admin.id);
+    await this.ensureDemoMetadata();
     const demoEpgProgrammes = await this.ensureDemoEpg(admin.id);
     return {
       adminEmail: this.env.seedAdminEmail,

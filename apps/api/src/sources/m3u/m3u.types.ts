@@ -30,6 +30,7 @@ export interface M3uEntry {
   tvgLogo: string | null;
   tvgChno: number | null;
   language: string | null;
+  rating: number | null;
   vod: VodClassification | null;
 }
 

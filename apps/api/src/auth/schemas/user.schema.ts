@@ -8,6 +8,8 @@ export interface ParentalControl {
   enabled: boolean;
   pinHash: string | null;
   maxRating: number;
+  failedAttempts?: number;
+  lockedUntil?: Date | null;
 }
 
 @Schema({ collection: 'users', timestamps: true, versionKey: false })
@@ -62,7 +64,7 @@ export class User {
 
   @Prop({
     type: Object,
-    default: () => ({ enabled: false, pinHash: null, maxRating: 12 }),
+    default: () => ({ enabled: false, pinHash: null, maxRating: 12, failedAttempts: 0, lockedUntil: null }),
   })
   parentalControl: ParentalControl;
 

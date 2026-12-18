@@ -120,4 +120,14 @@ describe('parseM3u', () => {
     const parsed = parseM3u('#EXTM3U\r\n#EXTINF:-1 tvg-name="Canal Respaldo",\r\nhttps://example.com/a.m3u8\r\n');
     expect(parsed.entries[0]?.name).toBe('Canal Respaldo');
   });
+
+  it('extrae la edad recomendada de atributos tvg-rating/age-rating/parental-rating', () => {
+    const parsed = parseM3u(
+      '#EXTM3U\n#EXTINF:-1 tvg-rating="+12",Peli A (2010)\nhttps://example.com/a.mp4\n' +
+        '#EXTINF:-1 age-rating="TP",Peli B (2011)\nhttps://example.com/b.mp4\n' +
+        '#EXTINF:-1 parental-rating="TV-MA",Peli C (2012)\nhttps://example.com/c.mp4\n' +
+        '#EXTINF:-1 group-title="Cine",Peli D (2013)\nhttps://example.com/d.mp4\n',
+    );
+    expect(parsed.entries.map((entry) => entry.rating)).toEqual([12, 0, 18, null]);
+  });
 });

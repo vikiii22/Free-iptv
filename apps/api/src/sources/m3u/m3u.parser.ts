@@ -1,5 +1,5 @@
-import { channelDedupeKey } from './m3u.classifier.js';
-import { classifyEntry } from './m3u.classifier.js';
+import { parseAgeRating } from '../../common/age-rating.js';
+import { channelDedupeKey, classifyEntry, vodDedupeKey } from './m3u.classifier.js';
 import type {
   CatchupInfo,
   M3uEntry,
@@ -178,6 +178,15 @@ function buildEntry(
     tvgLogo: attrs['tvg-logo']?.trim() || null,
     tvgChno: chno,
     language: attrs['tvg-language']?.trim() || null,
+    rating: parseAgeRating(
+      attrs['tvg-rating'] ??
+        attrs['age-rating'] ??
+        attrs['parental-rating'] ??
+        attrs['rating'] ??
+        header['tvg-rating'] ??
+        header['age-rating'] ??
+        null,
+    ),
     vod: classified.vod,
   };
 }

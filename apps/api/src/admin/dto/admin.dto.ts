@@ -94,6 +94,26 @@ export class TmdbSettingsDto {
   hasTmdbKey: boolean;
 }
 
+export class UpdateTmdbKeyDto {
+  @ApiProperty({ description: 'Clave API de TMDB; cadena vacía para eliminarla', maxLength: 200 })
+  @IsString()
+  @MaxLength(200)
+  apiKey: string;
+}
+
+export class TestTmdbKeyDto {
+  @ApiPropertyOptional({ description: 'Clave a probar; si se omite se usa la guardada' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  apiKey?: string;
+}
+
+export class TmdbTestResultDto {
+  @ApiProperty() ok: boolean;
+  @ApiProperty() message: string;
+}
+
 export class SmtpSettingsDto {
   @ApiProperty()
   host: string;
