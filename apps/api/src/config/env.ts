@@ -29,6 +29,10 @@ export interface EnvConfig {
   seedDemoEmail: string;
   seedDemoPassword: string;
   appVersion: string;
+  publicApiUrl: string;
+  streamEntryTokenTtlSeconds: number;
+  streamChildTokenTtlSeconds: number;
+  healthCheckCron: string;
   features: FeatureFlags;
 }
 
@@ -129,6 +133,10 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env, cwd = process.c
     seedDemoEmail: (source.SEED_DEMO_EMAIL ?? 'demo@josetev.local').trim().toLowerCase(),
     seedDemoPassword: source.SEED_DEMO_PASSWORD ?? 'Demo1234!',
     appVersion: (source.APP_VERSION ?? '0.1.0').trim(),
+    publicApiUrl: (source.PUBLIC_API_URL ?? 'http://localhost:3000/api/v1').replace(/\/+$/, ''),
+    streamEntryTokenTtlSeconds: toInt(source.STREAM_ENTRY_TOKEN_TTL_SECONDS, 120, 'STREAM_ENTRY_TOKEN_TTL_SECONDS'),
+    streamChildTokenTtlSeconds: toInt(source.STREAM_CHILD_TOKEN_TTL_SECONDS, 14400, 'STREAM_CHILD_TOKEN_TTL_SECONDS'),
+    healthCheckCron: (source.HEALTH_CHECK_CRON ?? '*/5 * * * *').trim(),
     features: {
       tmdb: toBool(source.FEATURE_TMDB, false),
       addons: toBool(source.FEATURE_ADDONS, false),

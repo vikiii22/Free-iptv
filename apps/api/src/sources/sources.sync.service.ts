@@ -1,0 +1,422 @@
+import { readFile } from 'node:fs/promises';
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { isValidObjectId, Types, type Model } from 'mongoose';
+import { CategoriesService } from '../categories/categories.service.js';
+import { EMPTY_CHANNEL_HEALTH, Channel, type ChannelOffer } from '../channels/schemas/channel.schema.js';
+import { EncryptionService } from '../common/encryption.service.js';
+import { AppException } from '../common/app-exception.js';
+import { ENV } from '../config/config.module.js';
+import type { EnvConfig } from '../config/env.js';
+import { MediaItem } from '../vod/schemas/media-item.schema.js';
+import { channelDedupeKey, slugify, vodDedupeKey } from './m3u/m3u.classifier.js';
+import { parseM3u } from './m3u/m3u.parser.js';
+import type { M3uEntry } from './m3u/m3u.types.js';
+import { Source, emptySyncStats, type SourceSyncStats } from './schemas/source.schema.js';
+import { computeNextSyncAt } from './source-cron.js';
+
+const MAX_CONTENT_BYTES = 10 * 1024 * 1024;
+
+interface OfferLikePlain {
+  sourceId: Types.ObjectId | string;
+  streamUrlEncrypted: string;
+  headersEncrypted: string | null;
+  lastSeenAt: Date | string;
+  rawName: string;
+}
+
+interface EpisodeLike {
+  episodeNumber: number;
+  title: string;
+  overview: string;
+  still: string | null;
+  runtimeMinutes: number | null;
+  airDate: Date | string | null;
+  offers: OfferLikePlain[];
+}
+
+interface SeasonLike {
+  seasonNumber: number;
+  episodes: EpisodeLike[];
+}
+
+@Injectable()
+export class SourcesSyncService {
+  private readonly logger = new Logger(SourcesSyncService.name);
+  private readonly locks = new Set<string>();
+
+  constructor(
+    @InjectModel(Source.name) private readonly sourceModel: Model<Source>,
+    @InjectModel(Channel.name) private readonly channelModel: Model<Channel>,
+    @InjectModel(MediaItem.name) private readonly mediaModel: Model<MediaItem>,
+    private readonly categories: CategoriesService,
+    private readonly encryption: EncryptionService,
+    @Inject(ENV) private readonly env: EnvConfig,
+  ) {}
+
+  private async readText(text: string, origin: string): Promise<string> {
+    if (Buffer.byteLength(text, 'utf8') > MAX_CONTENT_BYTES) {
+      throw new Error(`La fuente ${origin} supera los 10 MB permitidos`);
+    }
+    return text;
+  }
+
+  private async readContent(source: Source & { _id: unknown }): Promise<string> {
+    if (source.type === 'url') {
+      if (!source.urlEncrypted) throw new Error('La fuente no tiene URL configurada');
+      const url = this.encryption.decrypt(source.urlEncrypted);
+      let response: Response;
+      try {
+        response = await fetch(url, {
+          method: 'GET',
+          redirect: 'follow',
+          signal: AbortSignal.timeout(20_000),
+          headers: { 'user-agent': 'JoseteV/0.1 (+M3U sync)' },
+        });
+      } catch {
+        throw new Error('No se pudo descargar la lista M3U (tiempo de espera o error de red)');
+      }
+      if (!response.ok) throw new Error(`El servidor de la lista respondió HTTP ${response.status}`);
+      const text = await response.text();
+      return this.readText(text, 'remota');
+    }
+    if (!source.filePath) throw new Error('La fuente no tiene fichero asociado');
+    const buffer = await readFile(source.filePath);
+    if (buffer.length > MAX_CONTENT_BYTES) throw new Error('El fichero M3U supera los 10 MB permitidos');
+    return buffer.toString('utf8');
+  }
+
+  private buildOffer(sourceId: Types.ObjectId, entry: M3uEntry, now: Date): ChannelOffer {
+    const headers = entry.headers ?? {};
+    return {
+      sourceId,
+      streamUrlEncrypted: this.encryption.encrypt(entry.url),
+      headersEncrypted:
+        Object.keys(headers).length > 0 ? this.encryption.encrypt(JSON.stringify(headers)) : null,
+      catchup: entry.catchup,
+      lastSeenAt: now,
+      healthy: null,
+      rawName: entry.name,
+    };
+  }
+
+  async syncSource(sourceId: string): Promise<SourceSyncStats> {
+    if (!isValidObjectId(sourceId)) throw new AppException('SOURCE_NOT_FOUND', 404, 'Fuente no encontrada');
+    if (this.locks.has(sourceId)) {
+      throw new AppException('SOURCE_SYNC_IN_PROGRESS', 409, 'La fuente ya se está sincronizando');
+    }
+    this.locks.add(sourceId);
+
+    try {
+      const source = await this.sourceModel.findById(sourceId).exec();
+      if (!source) throw new AppException('SOURCE_NOT_FOUND', 404, 'Fuente no encontrada');
+      const sourceOid = source._id as Types.ObjectId;
+      const stats = emptySyncStats();
+      const now = new Date();
+
+      try {
+        const content = await this.readContent(source.toObject() as Source & { _id: unknown });
+        const parsed = parseM3u(content);
+        stats.errors = parsed.errors.length;
+        if (parsed.entries.length === 0 && parsed.errors.length > 0) {
+          throw new Error(`La lista no contiene entradas válidas: ${parsed.errors[0]}`);
+        }
+
+        const enabledSources = await this.sourceModel.find({ enabled: true }).select('_id').lean().exec();
+        const enabledIds = new Set(enabledSources.map((item) => String(item._id)));
+
+        const existingChannels = await this.channelModel.find({}).select('number').lean().exec();
+        const usedNumbers = new Set(existingChannels.map((channel) => channel.number));
+        let nextNumber = existingChannels.length
+          ? Math.max(100, ...existingChannels.map((channel) => channel.number)) + 1
+          : 100;
+
+        const categoryCache = new Map<string, string>();
+        const getLiveCategoryId = async (group: string): Promise<string> => {
+          const key = group.trim().toLowerCase() || '__none__';
+          const cached = categoryCache.get(key);
+          if (cached) return cached;
+          const category = await this.categories.ensureCategory('live', group);
+          categoryCache.set(key, category.id);
+          return category.id;
+        };
+
+        const seenChannelIds: Types.ObjectId[] = [];
+        const seenMovieKeys = new Set<string>();
+        const seenEpisodeKeys = new Set<string>();
+
+        for (const entry of parsed.entries) {
+          if (entry.kind === 'live') {
+            const dedupeKey = channelDedupeKey(entry);
+            const offer = this.buildOffer(sourceOid, entry, now);
+            const existing = await this.channelModel
+              .findOne({ dedupeKey })
+              .select('_id logo epgId tvgId language offers')
+              .lean()
+              .exec();
+
+            if (existing) {
+              const otherEnabledOffer = (existing.offers ?? []).some(
+                (item) => String(item.sourceId) !== String(sourceOid) && enabledIds.has(String(item.sourceId)),
+              );
+              const fill: Record<string, unknown> = {};
+              if (!existing.logo && entry.tvgLogo) fill.logo = entry.tvgLogo;
+              if (!existing.epgId && entry.tvgId) fill.epgId = entry.tvgId;
+              if (!existing.tvgId && entry.tvgId) fill.tvgId = entry.tvgId;
+              if (!existing.language && entry.language) fill.language = entry.language;
+              await this.channelModel
+                .updateOne({ _id: existing._id }, { $pull: { offers: { sourceId: sourceOid } } })
+                .exec();
+              await this.channelModel
+                .updateOne(
+                  { _id: existing._id },
+                  {
+                    $push: { offers: offer },
+                    $set: { available: source.enabled || otherEnabledOffer, ...fill },
+                  },
+                )
+                .exec();
+              seenChannelIds.push(existing._id as Types.ObjectId);
+              stats.channelsUpdated += 1;
+            } else {
+              let number =
+                entry.tvgChno && entry.tvgChno > 0 && !usedNumbers.has(entry.tvgChno)
+                  ? entry.tvgChno
+                  : nextNumber;
+              while (usedNumbers.has(number)) number = nextNumber++;
+              usedNumbers.add(number);
+              const categoryId = await getLiveCategoryId(entry.rawGroup);
+              const created = await this.channelModel.create({
+                dedupeKey,
+                name: entry.name,
+                number,
+                logo: entry.tvgLogo,
+                categoryId: new Types.ObjectId(categoryId),
+                tvgId: entry.tvgId,
+                epgId: entry.tvgId,
+                language: entry.language,
+                groupTitle: entry.rawGroup,
+                isVisible: true,
+                available: source.enabled,
+                offers: [offer],
+                health: { ...EMPTY_CHANNEL_HEALTH },
+              });
+              seenChannelIds.push(created._id as Types.ObjectId);
+              stats.channelsNew += 1;
+            }
+            stats.channels += 1;
+            continue;
+          }
+
+          if (entry.kind === 'movie' && entry.vod) {
+            const key = vodDedupeKey('movie', entry.vod.title, entry.vod.year);
+            const offer = this.buildOffer(sourceOid, entry, now);
+            const existing = await this.mediaModel.findOne({ dedupeKey: key }).select('_id offers').lean().exec();
+            if (existing) {
+              const offers = [
+                ...((existing.offers ?? []) as unknown as OfferLikePlain[]).filter(
+                  (item) => String(item.sourceId) !== String(sourceOid),
+                ),
+                offer,
+              ];
+              await this.mediaModel
+                .updateOne({ _id: existing._id }, { $set: { offers, available: true } })
+                .exec();
+            } else {
+              await this.mediaModel.create({
+                kind: 'movie',
+                title: entry.vod.title,
+                slug: slugify(entry.vod.title),
+                dedupeKey: key,
+                year: entry.vod.year,
+                genres: entry.rawGroup.trim() ? [entry.rawGroup.trim()] : [],
+                languages: entry.language ? [entry.language] : [],
+                offers: [offer],
+                seasons: [],
+                available: true,
+                isVisible: true,
+              });
+              stats.movies += 1;
+            }
+            seenMovieKeys.add(key);
+            continue;
+          }
+
+          if (entry.kind === 'series' && entry.vod) {
+            const key = vodDedupeKey('series', entry.vod.title, entry.vod.year);
+            const seasonNumber = entry.vod.season ?? 1;
+            const offer = this.buildOffer(sourceOid, entry, now);
+            const existing = await this.mediaModel.findOne({ dedupeKey: key }).lean().exec();
+            const seasons: SeasonLike[] = existing?.seasons
+              ? (JSON.parse(JSON.stringify(existing.seasons)) as SeasonLike[])
+              : [];
+            let season = seasons.find((item) => item.seasonNumber === seasonNumber);
+            if (!season) {
+              season = { seasonNumber, episodes: [] };
+              seasons.push(season);
+              seasons.sort((first, second) => first.seasonNumber - second.seasonNumber);
+            }
+            const episodeNumber =
+              entry.vod.episode ??
+              season.episodes.reduce((max, item) => Math.max(max, item.episodeNumber), 0) + 1;
+            let episode = season.episodes.find((item) => item.episodeNumber === episodeNumber);
+            if (!episode) {
+              episode = {
+                episodeNumber,
+                title: entry.name,
+                overview: '',
+                still: null,
+                runtimeMinutes: null,
+                airDate: null,
+                offers: [],
+              };
+              season.episodes.push(episode);
+              season.episodes.sort((first, second) => first.episodeNumber - second.episodeNumber);
+            }
+            episode.offers = [
+              ...(episode.offers ?? []).filter((item) => String(item.sourceId) !== String(sourceOid)),
+              offer,
+            ];
+            if (existing) {
+              await this.mediaModel
+                .updateOne({ _id: existing._id }, { $set: { seasons, available: true } })
+                .exec();
+            } else {
+              await this.mediaModel.create({
+                kind: 'series',
+                title: entry.vod.title,
+                slug: slugify(entry.vod.title),
+                dedupeKey: key,
+                year: entry.vod.year,
+                genres: entry.rawGroup.trim() ? [entry.rawGroup.trim()] : [],
+                languages: entry.language ? [entry.language] : [],
+                offers: [],
+                seasons,
+                available: true,
+                isVisible: true,
+              });
+              stats.series += 1;
+            }
+            seenEpisodeKeys.add(`${key}:s${seasonNumber}:e${episodeNumber}`);
+            stats.episodes += 1;
+          }
+        }
+
+        // Canales que ya no aparecen en esta fuente: se quita su oferta y se conserva el documento.
+        const staleChannels = await this.channelModel
+          .find({ 'offers.sourceId': sourceOid, _id: { $nin: seenChannelIds } })
+          .select('_id offers')
+          .lean()
+          .exec();
+        if (staleChannels.length > 0) {
+          const staleIds = staleChannels.map((channel) => channel._id);
+          await this.channelModel
+            .updateMany({ _id: { $in: staleIds } }, { $pull: { offers: { sourceId: sourceOid } } })
+            .exec();
+          await this.channelModel.bulkWrite(
+            staleChannels.map((channel) => {
+              const remaining = (channel.offers ?? []).filter(
+                (offer) => String(offer.sourceId) !== String(sourceOid),
+              );
+              return {
+                updateOne: {
+                  filter: { _id: channel._id },
+                  update: {
+                    $set: {
+                      available: remaining.some((offer) => enabledIds.has(String(offer.sourceId))),
+                    },
+                  },
+                },
+              };
+            }),
+          );
+          stats.channelsRemoved = staleChannels.length;
+        }
+
+        // Ofertas VOD que ya no aparecen en esta fuente.
+        const staleMovies = await this.mediaModel
+          .find({ kind: 'movie', 'offers.sourceId': sourceOid })
+          .select('_id dedupeKey offers')
+          .lean()
+          .exec();
+        for (const movie of staleMovies) {
+          if (seenMovieKeys.has(movie.dedupeKey)) continue;
+          const offers = ((movie.offers ?? []) as unknown as OfferLikePlain[]).filter(
+            (offer) => String(offer.sourceId) !== String(sourceOid),
+          );
+          await this.mediaModel
+            .updateOne({ _id: movie._id }, { $set: { offers, available: offers.length > 0 } })
+            .exec();
+        }
+
+        const seriesDocs = await this.mediaModel
+          .find({ kind: 'series', 'seasons.episodes.offers.sourceId': sourceOid })
+          .lean()
+          .exec();
+        for (const series of seriesDocs) {
+          const seasons = JSON.parse(JSON.stringify(series.seasons ?? [])) as SeasonLike[];
+          for (const season of seasons) {
+            for (const episode of season.episodes) {
+              const key = `${series.dedupeKey}:s${season.seasonNumber}:e${episode.episodeNumber}`;
+              if (!seenEpisodeKeys.has(key)) {
+                episode.offers = (episode.offers ?? []).filter(
+                  (offer) => String(offer.sourceId) !== String(sourceOid),
+                );
+              }
+            }
+          }
+          const available = seasons.some((season) =>
+            season.episodes.some((episode) => (episode.offers ?? []).length > 0),
+          );
+          await this.mediaModel
+            .updateOne({ _id: series._id }, { $set: { seasons, available } })
+            .exec();
+        }
+
+        const nextSyncAt = computeNextSyncAt(source.syncCron, now);
+        await this.sourceModel
+          .updateOne(
+            { _id: sourceOid },
+            {
+              $set: {
+                lastSyncStatus: 'ok',
+                lastSyncError: null,
+                lastSyncAt: now,
+                nextSyncAt,
+                lastSyncStats: stats,
+              },
+            },
+          )
+          .exec();
+        return stats;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Error desconocido';
+        this.logger.warn(`Sync fallido para ${source.name}: ${message}`);
+        await this.sourceModel
+          .updateOne(
+            { _id: sourceOid },
+            {
+              $set: {
+                lastSyncStatus: 'error',
+                lastSyncError: message.slice(0, 300),
+                lastSyncAt: now,
+                nextSyncAt: (() => {
+                  try {
+                    return computeNextSyncAt(source.syncCron, now);
+                  } catch {
+                    return null;
+                  }
+                })(),
+              },
+            },
+          )
+          .exec();
+        throw new AppException('SOURCE_SYNC_FAILED', 502, 'No se pudo sincronizar la fuente', {
+          reason: message.slice(0, 300),
+        });
+      }
+    } finally {
+      this.locks.delete(sourceId);
+    }
+  }
+}
