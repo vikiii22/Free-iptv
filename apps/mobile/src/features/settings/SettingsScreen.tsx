@@ -12,6 +12,7 @@ import { useI18n } from '@/i18n';
 import { useTheme } from '@/theme/ThemeProvider';
 import { AppearanceSection } from './AppearanceSection';
 import { DevicesSection } from './DevicesSection';
+import { ParentalSection } from './ParentalSection';
 import { PasswordSection } from './PasswordSection';
 import { ProfileSection } from './ProfileSection';
 
@@ -74,6 +75,7 @@ export function SettingsScreen(): React.JSX.Element {
         <ProfileSection />
         <AppearanceSection />
         <PasswordSection />
+        <ParentalSection />
         <DevicesSection />
 
         {isStaff ? (

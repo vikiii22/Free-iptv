@@ -6,7 +6,7 @@ Plataforma propia de **TV en directo + guía de programación (EPG) + contenido 
 - **Backend:** NestJS 12 (adaptador Fastify, ESM) + MongoDB/Mongoose + Redis opcional, API REST versionada en `/api/v1` y documentada con OpenAPI.
 - **Repositorio:** monorepo npm workspaces con `apps/api`, `apps/mobile` y `packages/contracts`.
 
-> **Estado:** Fases 1, 2 y 3 completadas (auth, theming runtime, cliente Expo base, fuentes M3U, proxy HLS, addon interno, salud de streams, seed demo, TV en directo con reproductor y zapping, y EPG XMLTV con guía, búsqueda, ficha de programa y catch-up). Fases 4–6 (VOD, panel admin completo y addons externos) se implementan a continuación; este README se amplía al cerrar cada fase.
+> **Estado:** Fases 1, 2, 3 y 4 completadas (auth, theming runtime, cliente Expo base, fuentes M3U, proxy HLS, addon interno, salud de streams, seed demo, TV en directo con reproductor y zapping, EPG XMLTV con guía/búsqueda/catch-up, y VOD con catálogo, TMDB opcional, Home con hero y filas, reproductor VOD, progreso, Mi lista y control parental con PIN). Fases 5–6 (panel admin completo y addons externos) se implementan a continuación; este README se amplía al cerrar cada fase.
 >
 > Diseño: [`docs/superpowers/specs/2026-12-18-josetev-design.md`](docs/superpowers/specs/2026-12-18-josetev-design.md)
 > Plan Fase 1: [`docs/superpowers/plans/2026-12-18-josetev-phase-1.md`](docs/superpowers/plans/2026-12-18-josetev-phase-1.md)
@@ -83,6 +83,18 @@ Invitación de demo: `JOSETE-DEMO` (100 usos). Cambia estas credenciales fuera d
 
 ## 2. Qué funciona
 
+### Fase 4 — VOD, TMDB, Home, progreso y control parental
+
+- **Catálogo VOD:** `GET /api/v1/vod` con búsqueda (`title`/`originalTitle`), filtros por tipo, género, año e idioma, orden (`recent`, `popular`, `title`, `rating`), paginación y facetas; `GET /api/v1/vod/:id` con ficha completa, temporadas/episodios (`s1e1`), reparto, dirección, tráiler, disponibilidad por episodio y progreso; `PUT /api/v1/vod/:id/favorite` y `GET /api/v1/my-list` (canales favoritos, VOD favorito, “Seguir viendo” e historial).
+- **Reproducción VOD por proxy:** `POST /api/v1/vod/:id/playback` selecciona la oferta reproducible por prioridad/salud de fuente, descifra la URL y las cabeceras solo en servidor y devuelve un ticket de proxy con `mid`/`eid` cifrados (TTL máx. 4 h) y `format: 'hls' | 'file'`. El proxy revalida sesión, usuario y que el `MediaItem` (y el episodio) sigan visibles/disponibles. Reproduce MP4 con `Range`/206 y HLS reescrito.
+- **TMDB opcional:** clave cifrada en Settings (`PUT /api/v1/admin/settings/tmdb`) o fallback `TMDB_API_KEY`, prueba de conexión (`POST /api/v1/admin/settings/tmdb/test`) y enriquecimiento bajo demanda (`POST /api/v1/admin/vod/:id/enrich`, `POST /api/v1/admin/vod/enrich`) que actualiza metadatos (sinopsis, póster, reparto, géneros, edad, tráiler, temporadas/episodios) sin tocar ofertas ni streams. Si no hay clave o TMDB falla, se usan los metadatos del M3U/demo. La clave nunca sale del servidor.
+- **Edad y control parental:** `ageRating` 0–18 unificado (M3U `tvg-rating`/`age-rating`, certificaciones TMDB ES/US; desconocido = 18). `GET/PUT /api/v1/me/parental`, `POST /api/v1/me/parental/pin` y `POST /api/v1/me/parental/unlock` con PIN Argon2id, bloqueo 15 min tras 5 fallos y token AES-GCM de 10 min ligado a usuario+sesión+contenido; `POST /vod/:id/playback` responde 403 `PARENTAL_PIN_REQUIRED` si el contenido supera el límite.
+- **Progreso e historial:** `POST /api/v1/playback/sessions`, `PATCH /api/v1/playback/sessions/:id` (heartbeat cada 20 s en el reproductor, posición acotada a la duración) y `POST /api/v1/playback/sessions/:id/end` (completado a partir del 92 %); `GET /api/v1/playback/continue` y `/history`. “Seguir viendo” separa episodios distintos y reutiliza la última sesión no completada.
+- **Home componible:** `GET /api/v1/home` con hero (carrusel con autoavance pausable) y filas; por defecto incluye Seguir viendo, favoritos, Tendencias Top 10, añadidas recientemente y géneros; admin CRUD en `GET/POST/PATCH/DELETE /api/v1/admin/home/hero` y `/admin/home/rows` (auditado) con tipos `trending|continue|recent|genre|manual`.
+- **Pantallas Expo:** Home con hero y filas; catálogo VOD con búsqueda debounced, filtros, grid responsive y “Cargar más”; ficha con póster/backdrop, tráiler, favorito, selector de temporada y episodios; reproductor VOD (`hls.js`/`<video>` en web con calidad/audio/subtítulos, `expo-video` en nativo) con reanudación y heartbeat; modal de PIN parental; Mi lista (continuar, favoritos VOD, canales favoritos e historial); sección Control parental en Ajustes.
+- **Demo:** seed con 6 películas y 2 series (6 episodios) usando MP4 públicos accesibles (W3C, MDN, test-videos.co.uk) y metadatos demo enriquecidos (sinopsis, pósters/backdrops, géneros, reparto, edad).
+- **Calidad:** tests unitarios de edad/TMDB/M3U/seed y e2e `vod.e2e-spec.ts` (catálogo, ficha, favoritos, my-list, MP4 Range + HLS por proxy, revocación, parental completo con bloqueo, progreso/historial, Home + admin CRUD, admin VOD y enriquecimiento TMDB con fetch mockeado); smoke Playwright de Home → catálogo → ficha → MP4 → seguir viendo → serie con episodios → Mi lista → control parental con PIN → móvil.
+
 ### Fase 3 — EPG, guía y catch-up
 
 - **Fuentes XMLTV:** CRUD en `/api/v1/admin/epg/sources` (URL cifrada AES-256-GCM o fuente `demo`), sincronización manual (`POST /:id/sync`) y programada por `syncCron`; descarga con timeout 20 s, límite 30 MB y descompresión gzip automática; ventana de programas `[ahora−30 días, ahora+21 días]`; bloqueo por fuente y error estable `EPG_SYNC_FAILED` (502). La URL nunca se devuelve al cliente.
@@ -99,7 +111,7 @@ Invitación de demo: `JOSETE-DEMO` (100 usos). Cambia estas credenciales fuera d
 - **Fuentes M3U/M3U8** por URL (guardada cifrada) o subida de fichero (multipart, máx. 10 MB), con prioridad, habilitar/deshabilitar, cron configurable (`syncCron`, por defecto `0 4 * * *`), sincronización programada y botón “sincronizar ahora” (`POST /api/v1/admin/sources/:id/sync`).
 - **Parser M3U robusto** (atributos `tvg-*`, `group-title`, `catchup*`, `#EXTVLCOPT` user-agent/referrer, `#KODIPROP stream_headers`, cabeceras tras `|`, BOM/CRLF, entradas malformadas) con clasificación directo / película / serie y deduplicación por `tvg-id` o nombre normalizado.
 - **Ofertas por fuente:** un canal puede estar en varias fuentes; la oferta activa se elige por prioridad de fuente habilitada y salud. Si un canal desaparece de una fuente se oculta (`available=false`) sin borrar el documento ni perder overrides, favoritos o historial; si vuelve, conserva su `_id`.
-- **Ingesta VOD mínima:** las películas y episodios de la lista se guardan ya en `MediaItem` (la ficha enriquecida y el catálogo llegan en Fase 4).
+- **Ingesta VOD mínima:** las películas y episodios de la lista se guardan ya en `MediaItem` (ficha, catálogo y enriquecimiento TMDB completados en Fase 4).
 - **Proxy HLS seguro:** `POST /api/v1/channels/:id/playback` devuelve una URL de proxy con token AES-GCM (TTL 120 s); el proxy reescribe manifiestos master/media (variantes, segmentos, `#EXT-X-KEY`, `#EXT-X-MAP`, `#EXT-X-MEDIA`), reenvía cabeceras del canal y `Range`, y nunca expone la URL original al cliente. Tokens hijos de manifiestos: 4 h configurables.
 - **Addon interno `org.josetev.library`:** implementa la interfaz común de addons (`manifest`, `catalog`, `meta`, `stream`) y es quien resuelve los streams para playback.
 - **Salud de streams:** comprobador con `Range: bytes=0-1023`, timeout 8 s, 1 reintento por oferta, hasta 3 ofertas por canal, scheduler configurable (`HEALTH_CHECK_CRON`, cada 5 min por defecto) y `POST /api/v1/admin/health/check`.
@@ -116,7 +128,7 @@ Invitación de demo: `JOSETE-DEMO` (100 usos). Cambia estas credenciales fuera d
 - **Cliente Expo:** login partido con fondo animado configurable, registro, recuperación, verificación, shell responsive (sidebar en escritorio/TV, barra inferior en móvil), Home provisional, Ajustes (perfil, tema, idioma, contraseña, dispositivos, logout), PWA (manifest + service worker), i18n es/en y logo/iconos propios.
 - **Calidad:** tests unitarios y e2e de API con Mongo en memoria (auth, admin, fuentes M3U, proxy/playback con upstream local, salud, seed), tests de móvil, typecheck, export web y OpenAPI 3.0 con tipos TypeScript generados.
 
-Todavía **no** están implementados: catálogo VOD completo con TMDB y reproductor VOD, pantallas completas del panel admin (las APIs de contenido, fuentes, canales, EPG, salud, ajustes, apariencia e invitaciones ya existen) y addons externos. Las rutas `/vod`, `/my-list` y `/admin` muestran placeholders cuidados.
+Todavía **no** están implementados: las pantallas completas del panel admin (las APIs de contenido, fuentes, canales, EPG, VOD, Home, salud, usuarios, ajustes, apariencia e invitaciones ya existen) y addons externos. La ruta `/admin` sigue mostrando un placeholder cuidado.
 
 ---
 
@@ -143,7 +155,8 @@ Copia `.env.example` como base. Las principales:
 | `STREAM_ENTRY_TOKEN_TTL_SECONDS` | TTL del ticket de entrada al proxy | `120` |
 | `STREAM_CHILD_TOKEN_TTL_SECONDS` | TTL de tokens hijos de manifiestos HLS | `14400` (4 h) |
 | `HEALTH_CHECK_CRON` | Cron del chequeo de salud de streams | `*/5 * * * *` |
-| `FEATURE_LIVE`, `FEATURE_EPG`, `FEATURE_VOD`, `FEATURE_TMDB`, `FEATURE_ADDONS` | Flags públicos de features (se activan con las fases) | `FEATURE_LIVE=true`, `FEATURE_EPG=true`; resto `false` |
+| `FEATURE_LIVE`, `FEATURE_EPG`, `FEATURE_VOD`, `FEATURE_TMDB`, `FEATURE_ADDONS` | Flags públicos de features (se activan con las fases) | `LIVE`, `EPG`, `VOD`, `TMDB` = `true`; `ADDONS=false` |
+| `TMDB_API_KEY` | Clave TMDB opcional de entorno (fallback de la configurada cifrada desde admin) | vacío |
 | `ALLOW_PRIVATE_UPSTREAMS` | Permite descargar fuentes/proxy hacia IPs privadas (solo tests o IPTV en red local; en producción `false` bloquea SSRF) | `false` (`true` en tests/memoria) |
 | `EXPO_PUBLIC_API_URL` | URL de la API para Expo | `http://localhost:3000/api/v1` (web local), `/api/v1` (Docker) |
 | `COMPOSE_JWT_ACCESS_SECRET`, `COMPOSE_ENCRYPTION_KEY` | Overrides opcionales de los secretos de desarrollo de Compose | solo dev |
@@ -210,8 +223,9 @@ curl -X DELETE http://localhost:3000/api/v1/admin/sources/<ID> -H "Authorization
 - **Usuario:** `GET /api/v1/channels?search=&categoryId=&favoritesOnly=true`, `GET /api/v1/channels/categories`, `PUT /api/v1/channels/:id/favorite`, `POST /api/v1/channels/:id/playback` (ticket de proxy), `GET /api/v1/channels/:id/programs?date=&tzOffset=`.
 - **EPG:** `GET /api/v1/epg?date=&tzOffset=`, `GET /api/v1/epg/search?q=&date=&tzOffset=`, `GET /api/v1/epg/programs/:id`, `POST /api/v1/epg/programs/:id/catchup`; admin en `GET/POST /api/v1/admin/epg/sources`, `PATCH/DELETE /api/v1/admin/epg/sources/:id`, `POST /api/v1/admin/epg/sources/:id/sync` (auditoría `epg_source.create|update|delete|sync`).
 - **Reproducción:** el cliente nunca recibe la URL del canal; recibe `proxyUrl` con token cifrado. El proxy solo acepta esos tokens (no URLs arbitrarias), revalida sesión/usuario/canal en cada petición, reescribe manifiestos HLS y reenvía `Range` y cabeceras del canal.
-- **Demo:** con `SEED_ON_START=true` (Compose o `npm run dev:api:memory`) se crea y sincroniza la fuente `Demo JoseteV` con 6 canales HLS públicos (con catch-up en `Mux Demo HD`) y VOD Blender/Google, y la fuente `Demo JoseteV EPG` con 144 programas para ayer/hoy/mañana. En la app: **TV en directo** para zapping (`↑`/`↓` o número) y **Guía de programación** para fechas, búsqueda, ficha y catch-up.
+- **Demo:** con `SEED_ON_START=true` (Compose o `npm run dev:api:memory`) se crea y sincroniza la fuente `Demo JoseteV` con 6 canales HLS públicos (con catch-up en `Mux Demo HD`), 6 películas MP4 y 2 series de 3 episodios con metadatos demo, y la fuente `Demo JoseteV EPG` con 144 programas para ayer/hoy/mañana. En la app: **Inicio** con hero/filas, **TV en directo** para zapping (`↑`/`↓` o número), **Guía de programación** para fechas/búsqueda/ficha/catch-up, **Películas y series** para catálogo/ficha/reproducción y **Mi lista** para favoritos y progreso.
 - **Catch-up:** el parser extrae `catchup`, `catchup-days`, `catchup-source`, `catchup-correction` y `catchup-timezone`; `POST /api/v1/epg/programs/:id/catchup` expande la plantilla, firma un ticket de proxy temporal y lo reproduce a través del mismo proxy HLS.
+- **VOD, Home y parental:** `GET /api/v1/vod`, `GET /api/v1/vod/:id`, `PUT /api/v1/vod/:id/favorite`, `POST /api/v1/vod/:id/playback`, `GET /api/v1/my-list`, `GET /api/v1/home`, `GET/PUT /api/v1/me/parental`, `POST /api/v1/me/parental/pin|unlock`, `POST/PATCH /api/v1/playback/sessions` + `POST /api/v1/playback/sessions/:id/end`, `GET /api/v1/playback/continue|history`. Admin: `GET /api/v1/admin/vod`, `POST /api/v1/admin/vod/:id/enrich`, `POST /api/v1/admin/vod/enrich`, `GET/POST/PATCH/DELETE /api/v1/admin/home/hero|rows`, `PUT /api/v1/admin/settings/tmdb`, `POST /api/v1/admin/settings/tmdb/test`.
 
 ---
 
@@ -295,6 +309,6 @@ docker-compose.yml
 | 1 | ✅ Completada | Esqueleto, auth/sesiones, theming runtime, Expo base, seed, OpenAPI, Docker, tests |
 | 2 | ✅ Completada | Fuentes M3U/M3U8, parser y sync, canales/ofertas, proxy HLS con tokens, addon interno, salud, seed demo, TV en directo con reproductor y zapping |
 | 3 | ✅ Completada | XMLTV/EPG, guía por días, búsqueda, ficha, catch-up y tira de programación real |
-| 4 | Pendiente | VOD, TMDB, Home completa, reproductor VOD, progreso, Mi lista, control parental |
-| 5 | Pendiente | Panel admin completo, dashboard, usuarios/impersonación, planes, contenido, apariencia, ajustes |
+| 4 | ✅ Completada | VOD, TMDB opcional, Home con hero/filas, reproductor VOD, progreso, Mi lista, control parental |
+| 5 | ⏳ Siguiente | Panel admin completo, dashboard, usuarios/impersonación, planes, contenido, apariencia, ajustes |
 | 6 | Pendiente | Addons externos, agregación de catálogos/streams, PWA final, e2e Playwright, pulido |

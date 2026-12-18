@@ -4,6 +4,342 @@
  */
 
 export interface paths {
+    "/api/v1/vod": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VodController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vod/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VodController_detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vod/{id}/favorite": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["VodController_setFavorite"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vod/{id}/playback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VodController_playback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/my-list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MyListController_myList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/parental": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ParentalController_state"];
+        put: operations["ParentalController_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/parental/pin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ParentalController_setPin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/parental/unlock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ParentalController_unlock"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/playback/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PlaybackSessionsController_start"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/playback/sessions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["PlaybackSessionsController_update"];
+        trace?: never;
+    };
+    "/api/v1/playback/sessions/{id}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PlaybackSessionsController_end"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/playback/continue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PlaybackSessionsController_continueWatching"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/playback/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PlaybackSessionsController_history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/vod": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AdminVodController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/vod/enrich": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AdminVodController_enrichPending"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/vod/{id}/enrich": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AdminVodController_enrichOne"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["HomeController_home"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/home/hero": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AdminHomeController_listHero"];
+        put?: never;
+        post: operations["AdminHomeController_createHero"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/home/hero/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["AdminHomeController_deleteHero"];
+        options?: never;
+        head?: never;
+        patch: operations["AdminHomeController_updateHero"];
+        trace?: never;
+    };
+    "/api/v1/admin/home/rows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AdminHomeController_listRows"];
+        put?: never;
+        post: operations["AdminHomeController_createRow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/home/rows/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["AdminHomeController_deleteRow"];
+        options?: never;
+        head?: never;
+        patch: operations["AdminHomeController_updateRow"];
+        trace?: never;
+    };
     "/api/v1/auth/register": {
         parameters: {
             query?: never;
@@ -212,6 +548,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/proxy/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProxyController_stream"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/settings": {
         parameters: {
             query?: never;
@@ -226,6 +578,38 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["AdminSettingsController_updateSettings"];
+        trace?: never;
+    };
+    "/api/v1/admin/settings/tmdb": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["AdminSettingsController_updateTmdbKey"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/settings/tmdb/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AdminSettingsController_testTmdbKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/admin/appearance": {
@@ -370,22 +754,6 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["AdminChannelsController_update"];
-        trace?: never;
-    };
-    "/api/v1/proxy/stream": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ProxyController_stream"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
         trace?: never;
     };
     "/api/v1/channels/{id}/playback": {
@@ -648,6 +1016,356 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        VodProgressDto: {
+            positionSeconds: number;
+            durationSeconds: number;
+            percentage: number;
+            episodeId?: Record<string, never> | null;
+        };
+        VodCardDto: {
+            id: string;
+            /** @enum {string} */
+            kind: "movie" | "series";
+            title: string;
+            originalTitle: string;
+            year?: Record<string, never> | null;
+            poster?: Record<string, never> | null;
+            backdrop?: Record<string, never> | null;
+            overview: string;
+            runtimeMinutes?: Record<string, never> | null;
+            genres: string[];
+            languages: string[];
+            ageRating?: Record<string, never> | null;
+            effectiveAgeRating: number;
+            available: boolean;
+            isFavorite: boolean;
+            progress?: components["schemas"]["VodProgressDto"] | null;
+            rank?: number;
+        };
+        VodFacetsDto: {
+            genres: string[];
+            years: number[];
+            languages: string[];
+        };
+        VodListDto: {
+            items: components["schemas"]["VodCardDto"][];
+            total: number;
+            page: number;
+            limit: number;
+            hasMore: boolean;
+            facets: components["schemas"]["VodFacetsDto"];
+        };
+        VodEpisodeDto: {
+            /** @example s1e1 */
+            id: string;
+            episodeNumber: number;
+            title: string;
+            overview: string;
+            still?: Record<string, never> | null;
+            runtimeMinutes?: Record<string, never> | null;
+            /** Format: date-time */
+            airDate?: Record<string, never> | null;
+            available: boolean;
+            progress?: components["schemas"]["VodProgressDto"] | null;
+        };
+        VodSeasonDto: {
+            seasonNumber: number;
+            episodes: components["schemas"]["VodEpisodeDto"][];
+        };
+        VodDetailDto: {
+            id: string;
+            /** @enum {string} */
+            kind: "movie" | "series";
+            title: string;
+            originalTitle: string;
+            year?: Record<string, never> | null;
+            poster?: Record<string, never> | null;
+            backdrop?: Record<string, never> | null;
+            overview: string;
+            runtimeMinutes?: Record<string, never> | null;
+            genres: string[];
+            languages: string[];
+            ageRating?: Record<string, never> | null;
+            effectiveAgeRating: number;
+            available: boolean;
+            isFavorite: boolean;
+            progress?: components["schemas"]["VodProgressDto"] | null;
+            rank?: number;
+            countries: string[];
+            cast: string[];
+            director: string[];
+            tmdbId?: Record<string, never> | null;
+            trailerUrl?: Record<string, never> | null;
+            parentalLocked: boolean;
+            seasons: components["schemas"]["VodSeasonDto"][];
+        };
+        SetVodFavoriteDto: {
+            favorite: boolean;
+        };
+        VodFavoriteStateDto: {
+            favorite: boolean;
+        };
+        VodPlaybackRequestDto: {
+            /**
+             * @description Episodio para series
+             * @example s1e1
+             */
+            episodeId?: string;
+            /** @description Token de desbloqueo parental obtenido con el PIN */
+            parentalUnlockToken?: string;
+        };
+        VodSubtitleDto: {
+            lang: string;
+            label: string;
+        };
+        VodPlaybackTicketDto: {
+            proxyUrl: string;
+            /** Format: date-time */
+            expiresAt: string;
+            /** @enum {string} */
+            mode: "vod";
+            mediaId: string;
+            episodeId?: Record<string, never> | null;
+            title: string;
+            /** @enum {string} */
+            format: "hls" | "file";
+            subtitles: components["schemas"]["VodSubtitleDto"][];
+            audioTracks: string[];
+            positionSeconds: number;
+        };
+        MyListChannelDto: {
+            id: string;
+            number: number;
+            name: string;
+            logo?: Record<string, never> | null;
+        };
+        ContinueWatchingDto: {
+            media: components["schemas"]["VodCardDto"];
+            episodeId?: Record<string, never> | null;
+            episodeTitle?: Record<string, never> | null;
+            positionSeconds: number;
+            durationSeconds: number;
+            percentage: number;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        HistoryItemDto: {
+            id: string;
+            media?: components["schemas"]["VodCardDto"] | null;
+            episodeId?: Record<string, never> | null;
+            episodeTitle?: Record<string, never> | null;
+            positionSeconds: number;
+            durationSeconds: number;
+            percentage: number;
+            completed: boolean;
+            state: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        MyListDto: {
+            channels: components["schemas"]["MyListChannelDto"][];
+            media: components["schemas"]["VodCardDto"][];
+            continueWatching: components["schemas"]["ContinueWatchingDto"][];
+            history: components["schemas"]["HistoryItemDto"][];
+        };
+        ParentalStateDto: {
+            enabled: boolean;
+            maxRating: number;
+            hasPin: boolean;
+            /** Format: date-time */
+            lockedUntil?: Record<string, never> | null;
+        };
+        UpdateParentalDto: {
+            enabled?: boolean;
+            maxRating?: number;
+            /** @description PIN nuevo de 4 a 8 dígitos */
+            pin?: string;
+            /** @description PIN actual; obligatorio para cambiar o desactivar */
+            currentPin?: string;
+        };
+        SetParentalPinDto: {
+            currentPin?: string;
+            pin: string;
+        };
+        UnlockParentalDto: {
+            pin: string;
+            mediaId: string;
+        };
+        ParentalUnlockDto: {
+            unlockToken: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        StartPlaybackSessionDto: {
+            mediaId: string;
+            /** @example s1e1 */
+            episodeId?: string;
+            positionSeconds?: number;
+            durationSeconds?: number;
+        };
+        PlaybackSessionDto: {
+            id: string;
+            mediaId: string;
+            episodeId?: Record<string, never> | null;
+            positionSeconds: number;
+            durationSeconds: number;
+            percentage: number;
+            /** @enum {string} */
+            state: "playing" | "paused" | "ended";
+            completed: boolean;
+        };
+        UpdatePlaybackSessionDto: {
+            positionSeconds: number;
+            durationSeconds?: number;
+            /** @enum {string} */
+            state?: "playing" | "paused";
+        };
+        EndPlaybackSessionDto: {
+            positionSeconds?: number;
+        };
+        EndPlaybackSessionResponseDto: {
+            completed: boolean;
+            positionSeconds: number;
+            durationSeconds: number;
+            percentage: number;
+        };
+        ContinueWatchingListDto: {
+            items: components["schemas"]["ContinueWatchingDto"][];
+        };
+        HistoryListDto: {
+            items: components["schemas"]["HistoryItemDto"][];
+        };
+        AdminVodItemDto: {
+            id: string;
+            /** @enum {string} */
+            kind: "movie" | "series";
+            title: string;
+            originalTitle: string;
+            year?: Record<string, never> | null;
+            poster?: Record<string, never> | null;
+            backdrop?: Record<string, never> | null;
+            overview: string;
+            runtimeMinutes?: Record<string, never> | null;
+            genres: string[];
+            languages: string[];
+            ageRating?: Record<string, never> | null;
+            effectiveAgeRating: number;
+            available: boolean;
+            isFavorite: boolean;
+            progress?: components["schemas"]["VodProgressDto"] | null;
+            rank?: number;
+            isVisible: boolean;
+            offersCount: number;
+            tmdbId?: Record<string, never> | null;
+        };
+        AdminVodListDto: {
+            items: components["schemas"]["AdminVodItemDto"][];
+            total: number;
+            page: number;
+            limit: number;
+        };
+        EnrichVodDto: {
+            /** @default 10 */
+            limit: number;
+        };
+        EnrichVodResultDto: {
+            enriched: number;
+            skipped: number;
+            failed: number;
+        };
+        HomeHeroDto: {
+            id: string;
+            title: string;
+            subtitle: string;
+            imageUrl?: Record<string, never> | null;
+            ctaLabel: string;
+            media?: components["schemas"]["VodCardDto"] | null;
+        };
+        HomeRowDto: {
+            id: string;
+            title: string;
+            /** @enum {string} */
+            type: "trending" | "continue" | "recent" | "genre" | "manual";
+            items: components["schemas"]["VodCardDto"][];
+        };
+        HomeResponseDto: {
+            hero: components["schemas"]["HomeHeroDto"][];
+            rows: components["schemas"]["HomeRowDto"][];
+        };
+        HeroSlideAdminDto: {
+            id: string;
+            title: string;
+            subtitle: string;
+            mediaId?: Record<string, never> | null;
+            imageUrl?: Record<string, never> | null;
+            ctaLabel: string;
+            order: number;
+            active: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        HeroSlideListDto: {
+            items: components["schemas"]["HeroSlideAdminDto"][];
+        };
+        CreateHeroSlideDto: {
+            title: string;
+            subtitle?: string;
+            /** @description ID de MediaItem; cadena vacía o null para slide sin contenido */
+            mediaId?: Record<string, never>;
+            imageUrl?: Record<string, never>;
+            ctaLabel?: string;
+            order?: number;
+            active?: boolean;
+        };
+        UpdateHeroSlideDto: {
+            title?: string;
+            subtitle?: string;
+            mediaId?: Record<string, never>;
+            imageUrl?: Record<string, never>;
+            ctaLabel?: string;
+            order?: number;
+            active?: boolean;
+        };
+        HomeRowAdminDto: {
+            id: string;
+            title: string;
+            /** @enum {string} */
+            type: "trending" | "continue" | "recent" | "genre" | "manual";
+            genre: string;
+            mediaIds: string[];
+            order: number;
+            active: boolean;
+            limit: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        HomeRowListDto: {
+            items: components["schemas"]["HomeRowAdminDto"][];
+        };
+        CreateHomeRowDto: {
+            title: string;
+            /** @enum {string} */
+            type: "trending" | "continue" | "recent" | "genre" | "manual";
+            genre?: string;
+            mediaIds?: string[];
+            order?: number;
+            active?: boolean;
+            limit?: number;
+        };
+        UpdateHomeRowDto: {
+            title?: string;
+            /** @enum {string} */
+            type?: "trending" | "continue" | "recent" | "genre" | "manual";
+            genre?: string;
+            mediaIds?: string[];
+            order?: number;
+            active?: boolean;
+            limit?: number;
+        };
         RegisterDto: {
             /** @example ana@example.com */
             email: string;
@@ -848,6 +1566,18 @@ export interface components {
             maxLoginAttempts?: number;
             lockoutMinutes?: number;
             maintenance?: components["schemas"]["UpdateMaintenanceDto"];
+        };
+        UpdateTmdbKeyDto: {
+            /** @description Clave API de TMDB; cadena vacía para eliminarla */
+            apiKey: string;
+        };
+        TestTmdbKeyDto: {
+            /** @description Clave a probar; si se omite se usa la guardada */
+            apiKey?: string;
+        };
+        TmdbTestResultDto: {
+            ok: boolean;
+            message: string;
         };
         BrandDto: {
             name: string;
@@ -1216,6 +1946,9 @@ export interface components {
             /** Format: date-time */
             endAt: string;
             timezoneOffsetMinutes: number;
+            /** @description true si hay más canales que el límite solicitado */
+            truncated: boolean;
+            totalChannels: number;
             channels: components["schemas"]["EpgGridChannelDto"][];
         };
         EpgChannelRefDto: {
@@ -1299,6 +2032,586 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    VodController_list: {
+        parameters: {
+            query?: {
+                search?: string;
+                genre?: string;
+                year?: number;
+                language?: string;
+                kind?: "movie" | "series";
+                sort?: "recent" | "popular" | "title" | "rating";
+                page?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VodListDto"];
+                };
+            };
+        };
+    };
+    VodController_detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VodDetailDto"];
+                };
+            };
+        };
+    };
+    VodController_setFavorite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetVodFavoriteDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VodFavoriteStateDto"];
+                };
+            };
+        };
+    };
+    VodController_playback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VodPlaybackRequestDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VodPlaybackTicketDto"];
+                };
+            };
+        };
+    };
+    MyListController_myList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyListDto"];
+                };
+            };
+        };
+    };
+    ParentalController_state: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParentalStateDto"];
+                };
+            };
+        };
+    };
+    ParentalController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateParentalDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParentalStateDto"];
+                };
+            };
+        };
+    };
+    ParentalController_setPin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetParentalPinDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParentalStateDto"];
+                };
+            };
+        };
+    };
+    ParentalController_unlock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnlockParentalDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParentalUnlockDto"];
+                };
+            };
+        };
+    };
+    PlaybackSessionsController_start: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartPlaybackSessionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaybackSessionDto"];
+                };
+            };
+        };
+    };
+    PlaybackSessionsController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePlaybackSessionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaybackSessionDto"];
+                };
+            };
+        };
+    };
+    PlaybackSessionsController_end: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EndPlaybackSessionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EndPlaybackSessionResponseDto"];
+                };
+            };
+        };
+    };
+    PlaybackSessionsController_continueWatching: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContinueWatchingListDto"];
+                };
+            };
+        };
+    };
+    PlaybackSessionsController_history: {
+        parameters: {
+            query: {
+                limit: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoryListDto"];
+                };
+            };
+        };
+    };
+    AdminVodController_list: {
+        parameters: {
+            query?: {
+                search?: string;
+                available?: string;
+                visible?: string;
+                page?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminVodListDto"];
+                };
+            };
+        };
+    };
+    AdminVodController_enrichPending: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnrichVodDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnrichVodResultDto"];
+                };
+            };
+        };
+    };
+    AdminVodController_enrichOne: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Contenido enriquecido con TMDB */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    HomeController_home: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeResponseDto"];
+                };
+            };
+        };
+    };
+    AdminHomeController_listHero: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeroSlideListDto"];
+                };
+            };
+        };
+    };
+    AdminHomeController_createHero: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateHeroSlideDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeroSlideAdminDto"];
+                };
+            };
+        };
+    };
+    AdminHomeController_deleteHero: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Slide eliminado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AdminHomeController_updateHero: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateHeroSlideDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeroSlideAdminDto"];
+                };
+            };
+        };
+    };
+    AdminHomeController_listRows: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeRowListDto"];
+                };
+            };
+        };
+    };
+    AdminHomeController_createRow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateHomeRowDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeRowAdminDto"];
+                };
+            };
+        };
+    };
+    AdminHomeController_deleteRow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Fila eliminada */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AdminHomeController_updateRow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateHomeRowDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeRowAdminDto"];
+                };
+            };
+        };
+    };
     AuthController_register: {
         parameters: {
             query?: never;
@@ -1607,6 +2920,24 @@ export interface operations {
             };
         };
     };
+    ProxyController_stream: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Manifiesto HLS reescrito o contenido del stream (requiere token cifrado) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     AdminSettingsController_getSettings: {
         parameters: {
             query?: never;
@@ -1645,6 +2976,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminSettingsResponseDto"];
+                };
+            };
+        };
+    };
+    AdminSettingsController_updateTmdbKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateTmdbKeyDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSettingsResponseDto"];
+                };
+            };
+        };
+    };
+    AdminSettingsController_testTmdbKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestTmdbKeyDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TmdbTestResultDto"];
                 };
             };
         };
@@ -1909,24 +3286,6 @@ export interface operations {
             };
         };
     };
-    ProxyController_stream: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Manifiesto HLS reescrito o contenido del stream (requiere token cifrado) */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
     PlaybackController_createTicket: {
         parameters: {
             query?: never;
@@ -2188,6 +3547,8 @@ export interface operations {
             query?: {
                 /** @description Día local YYYY-MM-DD; por defecto hoy */
                 date?: string;
+                /** @description Máximo de canales en la cuadrícula */
+                limit?: number;
                 /** @description Minutos de Date.prototype.getTimezoneOffset() del cliente */
                 tzOffset?: number;
             };
@@ -2212,6 +3573,8 @@ export interface operations {
             query: {
                 /** @description Día local YYYY-MM-DD; por defecto hoy */
                 date?: string;
+                /** @description Máximo de canales en la cuadrícula */
+                limit?: number;
                 /** @description Minutos de Date.prototype.getTimezoneOffset() del cliente */
                 tzOffset?: number;
                 q: string;
@@ -2279,6 +3642,8 @@ export interface operations {
             query?: {
                 /** @description Día local YYYY-MM-DD; por defecto hoy */
                 date?: string;
+                /** @description Máximo de canales en la cuadrícula */
+                limit?: number;
                 /** @description Minutos de Date.prototype.getTimezoneOffset() del cliente */
                 tzOffset?: number;
             };

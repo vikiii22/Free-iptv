@@ -15,26 +15,26 @@ https://bitdash-a.akamaihd.net/content/sintel/hls/playlist.m3u8
 #EXTINF:-1 tvg-id="demo.bipbop43" tvg-chno="106" tvg-language="en" group-title="Cine",Apple BipBop 4:3
 https://devstreaming-cdn.apple.com/videos/streaming/examples/bipbop_4x3/bipbop_4x3_variant.m3u8
 #EXTINF:-1 group-title="Películas",Big Buck Bunny (2008)
-https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4
+https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/720/Big_Buck_Bunny_720_10s_1MB.mp4
 #EXTINF:-1 group-title="Películas",Elephants Dream (2006)
-https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4
+https://media.w3.org/2010/05/video/movie_300.mp4
 #EXTINF:-1 group-title="Películas",Sintel (2010)
-https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4
+https://media.w3.org/2010/05/sintel/trailer.mp4
 #EXTINF:-1 group-title="Películas",Tears of Steel (2012)
-https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4
+https://test-videos.co.uk/vids/jellyfish/mp4/h264/720/Jellyfish_720_10s_1MB.mp4
 #EXTINF:-1 group-title="Películas",For Bigger Blazes (2015)
-https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4
+https://mdn.github.io/shared-assets/videos/flower.mp4
 #EXTINF:-1 group-title="Películas",For Bigger Escapes (2015)
-https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4
+https://mdn.github.io/shared-assets/videos/friday.mp4
 #EXTINF:-1 group-title="Series",Cortos Blender S01E01 - Big Buck Bunny
-https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4
+https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/720/Big_Buck_Bunny_720_10s_1MB.mp4
 #EXTINF:-1 group-title="Series",Cortos Blender S01E02 - Sintel
-https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4
+https://media.w3.org/2010/05/sintel/trailer.mp4
 #EXTINF:-1 group-title="Series",Cortos Blender S01E03 - Tears of Steel
-https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4
+https://test-videos.co.uk/vids/jellyfish/mp4/h264/720/Jellyfish_720_10s_1MB.mp4
 #EXTINF:-1 group-title="Series",Demo Google S01E01 - For Bigger Blazes
-https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4
+https://mdn.github.io/shared-assets/videos/flower.mp4
 #EXTINF:-1 group-title="Series",Demo Google S01E02 - For Bigger Escapes
-https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4
+https://mdn.github.io/shared-assets/videos/friday.mp4
 #EXTINF:-1 group-title="Series",Demo Google S01E03 - For Bigger Fun
-https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerFun.mp4
+https://test-videos.co.uk/vids/sintel/mp4/h264/720/Sintel_720_10s_1MB.mp4

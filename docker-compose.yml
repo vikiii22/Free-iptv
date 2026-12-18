@@ -56,9 +56,11 @@ services:
       SEED_DEMO_PASSWORD: ${SEED_DEMO_PASSWORD:-Demo1234!}
       FEATURE_LIVE: "true"
       FEATURE_EPG: "true"
-      FEATURE_VOD: "false"
-      FEATURE_TMDB: "false"
+      FEATURE_VOD: "true"
+      FEATURE_TMDB: "true"
       FEATURE_ADDONS: "false"
+      ALLOW_PRIVATE_UPSTREAMS: "false"
+      TMDB_API_KEY: ${TMDB_API_KEY:-}
     depends_on:
       mongo:
         condition: service_healthy

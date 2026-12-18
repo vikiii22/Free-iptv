@@ -118,3 +118,166 @@ export interface CatchupTicket {
   mode: 'catchup';
   programId: string;
 }
+
+export interface VodProgress {
+  positionSeconds: number;
+  durationSeconds: number;
+  percentage: number;
+  episodeId: string | null;
+}
+
+export interface VodCard {
+  id: string;
+  kind: 'movie' | 'series';
+  title: string;
+  originalTitle: string;
+  year: number | null;
+  poster: string | null;
+  backdrop: string | null;
+  overview: string;
+  runtimeMinutes: number | null;
+  genres: string[];
+  languages: string[];
+  ageRating: number | null;
+  effectiveAgeRating: number;
+  available: boolean;
+  isFavorite: boolean;
+  progress: VodProgress | null;
+  rank?: number;
+}
+
+export interface VodFacets {
+  genres: string[];
+  years: number[];
+  languages: string[];
+}
+
+export interface VodListResponse {
+  items: VodCard[];
+  total: number;
+  page: number;
+  limit: number;
+  hasMore: boolean;
+  facets: VodFacets;
+}
+
+export interface VodEpisode {
+  id: string;
+  episodeNumber: number;
+  title: string;
+  overview: string;
+  still: string | null;
+  runtimeMinutes: number | null;
+  airDate: string | null;
+  available: boolean;
+  progress: VodProgress | null;
+}
+
+export interface VodSeason {
+  seasonNumber: number;
+  episodes: VodEpisode[];
+}
+
+export interface VodDetail extends VodCard {
+  countries: string[];
+  cast: string[];
+  director: string[];
+  tmdbId: string | null;
+  trailerUrl: string | null;
+  parentalLocked: boolean;
+  seasons: VodSeason[];
+}
+
+export interface VodPlaybackTicket {
+  proxyUrl: string;
+  expiresAt: string;
+  mode: 'vod';
+  mediaId: string;
+  episodeId: string | null;
+  title: string;
+  format: 'hls' | 'file';
+  subtitles: Array<{ lang: string; label: string }>;
+  audioTracks: string[];
+  positionSeconds: number;
+}
+
+export interface ContinueWatchingItem {
+  media: VodCard;
+  episodeId: string | null;
+  episodeTitle: string | null;
+  positionSeconds: number;
+  durationSeconds: number;
+  percentage: number;
+  updatedAt: string;
+}
+
+export interface HistoryItem {
+  id: string;
+  media: VodCard | null;
+  episodeId: string | null;
+  episodeTitle: string | null;
+  positionSeconds: number;
+  durationSeconds: number;
+  percentage: number;
+  completed: boolean;
+  state: string;
+  updatedAt: string;
+}
+
+export interface MyListChannel {
+  id: string;
+  number: number;
+  name: string;
+  logo: string | null;
+}
+
+export interface MyListResponse {
+  channels: MyListChannel[];
+  media: VodCard[];
+  continueWatching: ContinueWatchingItem[];
+  history: HistoryItem[];
+}
+
+export interface HomeHero {
+  id: string;
+  title: string;
+  subtitle: string;
+  imageUrl: string | null;
+  ctaLabel: string;
+  media: VodCard | null;
+}
+
+export interface HomeRow {
+  id: string;
+  title: string;
+  type: 'trending' | 'continue' | 'recent' | 'genre' | 'manual';
+  items: VodCard[];
+}
+
+export interface HomeResponse {
+  hero: HomeHero[];
+  rows: HomeRow[];
+}
+
+export interface PlaybackSession {
+  id: string;
+  mediaId: string;
+  episodeId: string | null;
+  positionSeconds: number;
+  durationSeconds: number;
+  percentage: number;
+  state: 'playing' | 'paused' | 'ended';
+  completed: boolean;
+}
+
+export interface ParentalState {
+  enabled: boolean;
+  maxRating: number;
+  hasPin: boolean;
+  lockedUntil: string | null;
+}
+
+export interface ParentalUnlock {
+  unlockToken: string;
+  expiresAt: string;
+}

@@ -1,6 +1,1006 @@
 {
   "openapi": "3.0.0",
   "paths": {
+    "/api/v1/vod": {
+      "get": {
+        "operationId": "VodController_list",
+        "parameters": [
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "genre",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "year",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "language",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "movie",
+                "series"
+              ]
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "recent",
+              "type": "string",
+              "enum": [
+                "recent",
+                "popular",
+                "title",
+                "rating"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VodListDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "vod"
+        ]
+      }
+    },
+    "/api/v1/vod/{id}": {
+      "get": {
+        "operationId": "VodController_detail",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VodDetailDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "vod"
+        ]
+      }
+    },
+    "/api/v1/vod/{id}/favorite": {
+      "put": {
+        "operationId": "VodController_setFavorite",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetVodFavoriteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VodFavoriteStateDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "vod"
+        ]
+      }
+    },
+    "/api/v1/vod/{id}/playback": {
+      "post": {
+        "operationId": "VodController_playback",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VodPlaybackRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VodPlaybackTicketDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "vod"
+        ]
+      }
+    },
+    "/api/v1/my-list": {
+      "get": {
+        "operationId": "MyListController_myList",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyListDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "vod"
+        ]
+      }
+    },
+    "/api/v1/me/parental": {
+      "get": {
+        "operationId": "ParentalController_state",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParentalStateDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "parental"
+        ]
+      },
+      "put": {
+        "operationId": "ParentalController_update",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateParentalDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParentalStateDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "parental"
+        ]
+      }
+    },
+    "/api/v1/me/parental/pin": {
+      "post": {
+        "operationId": "ParentalController_setPin",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetParentalPinDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParentalStateDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "parental"
+        ]
+      }
+    },
+    "/api/v1/me/parental/unlock": {
+      "post": {
+        "operationId": "ParentalController_unlock",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnlockParentalDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParentalUnlockDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "parental"
+        ]
+      }
+    },
+    "/api/v1/playback/sessions": {
+      "post": {
+        "operationId": "PlaybackSessionsController_start",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartPlaybackSessionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaybackSessionDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "playback"
+        ]
+      }
+    },
+    "/api/v1/playback/sessions/{id}": {
+      "patch": {
+        "operationId": "PlaybackSessionsController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePlaybackSessionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaybackSessionDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "playback"
+        ]
+      }
+    },
+    "/api/v1/playback/sessions/{id}/end": {
+      "post": {
+        "operationId": "PlaybackSessionsController_end",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EndPlaybackSessionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EndPlaybackSessionResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "playback"
+        ]
+      }
+    },
+    "/api/v1/playback/continue": {
+      "get": {
+        "operationId": "PlaybackSessionsController_continueWatching",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContinueWatchingListDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "playback"
+        ]
+      }
+    },
+    "/api/v1/playback/history": {
+      "get": {
+        "operationId": "PlaybackSessionsController_history",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryListDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "playback"
+        ]
+      }
+    },
+    "/api/v1/admin/vod": {
+      "get": {
+        "operationId": "AdminVodController_list",
+        "parameters": [
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "available",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "visible",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": 20,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminVodListDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/vod/enrich": {
+      "post": {
+        "operationId": "AdminVodController_enrichPending",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnrichVodDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnrichVodResultDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/vod/{id}/enrich": {
+      "post": {
+        "operationId": "AdminVodController_enrichOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Contenido enriquecido con TMDB"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/home": {
+      "get": {
+        "operationId": "HomeController_home",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "home"
+        ]
+      }
+    },
+    "/api/v1/admin/home/hero": {
+      "get": {
+        "operationId": "AdminHomeController_listHero",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeroSlideListDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "admin"
+        ]
+      },
+      "post": {
+        "operationId": "AdminHomeController_createHero",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateHeroSlideDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeroSlideAdminDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/home/hero/{id}": {
+      "patch": {
+        "operationId": "AdminHomeController_updateHero",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateHeroSlideDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeroSlideAdminDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "admin"
+        ]
+      },
+      "delete": {
+        "operationId": "AdminHomeController_deleteHero",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Slide eliminado"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/home/rows": {
+      "get": {
+        "operationId": "AdminHomeController_listRows",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeRowListDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "admin"
+        ]
+      },
+      "post": {
+        "operationId": "AdminHomeController_createRow",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateHomeRowDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeRowAdminDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/home/rows/{id}": {
+      "patch": {
+        "operationId": "AdminHomeController_updateRow",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateHomeRowDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeRowAdminDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "admin"
+        ]
+      },
+      "delete": {
+        "operationId": "AdminHomeController_deleteRow",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Fila eliminada"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/auth/register": {
       "post": {
         "operationId": "AuthController_register",
@@ -432,6 +1432,20 @@
         ]
       }
     },
+    "/api/v1/proxy/stream": {
+      "get": {
+        "operationId": "ProxyController_stream",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Manifiesto HLS reescrito o contenido del stream (requiere token cifrado)"
+          }
+        },
+        "tags": [
+          "proxy"
+        ]
+      }
+    },
     "/api/v1/admin/settings": {
       "get": {
         "operationId": "AdminSettingsController_getSettings",
@@ -477,6 +1491,78 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AdminSettingsResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/settings/tmdb": {
+      "put": {
+        "operationId": "AdminSettingsController_updateTmdbKey",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTmdbKeyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminSettingsResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/settings/tmdb/test": {
+      "post": {
+        "operationId": "AdminSettingsController_testTmdbKey",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestTmdbKeyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TmdbTestResultDto"
                 }
               }
             }
@@ -917,20 +2003,6 @@
         ]
       }
     },
-    "/api/v1/proxy/stream": {
-      "get": {
-        "operationId": "ProxyController_stream",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "Manifiesto HLS reescrito o contenido del stream (requiere token cifrado)"
-          }
-        },
-        "tags": [
-          "proxy"
-        ]
-      }
-    },
     "/api/v1/channels/{id}/playback": {
       "post": {
         "operationId": "PlaybackController_createTicket",
@@ -1339,6 +2411,18 @@
             }
           },
           {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Máximo de canales en la cuadrícula",
+            "schema": {
+              "minimum": 1,
+              "maximum": 200,
+              "default": 60,
+              "type": "number"
+            }
+          },
+          {
             "name": "tzOffset",
             "required": false,
             "in": "query",
@@ -1385,6 +2469,18 @@
             "schema": {
               "example": "2026-12-18",
               "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Máximo de canales en la cuadrícula",
+            "schema": {
+              "minimum": 1,
+              "maximum": 200,
+              "default": 60,
+              "type": "number"
             }
           },
           {
@@ -1525,6 +2621,18 @@
             }
           },
           {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Máximo de canales en la cuadrícula",
+            "schema": {
+              "minimum": 1,
+              "maximum": 200,
+              "default": 60,
+              "type": "number"
+            }
+          },
+          {
             "name": "tzOffset",
             "required": false,
             "in": "query",
@@ -1644,6 +2752,1409 @@
       }
     },
     "schemas": {
+      "VodProgressDto": {
+        "type": "object",
+        "properties": {
+          "positionSeconds": {
+            "type": "number"
+          },
+          "durationSeconds": {
+            "type": "number"
+          },
+          "percentage": {
+            "type": "number"
+          },
+          "episodeId": {
+            "type": "object",
+            "nullable": true
+          }
+        },
+        "required": [
+          "positionSeconds",
+          "durationSeconds",
+          "percentage"
+        ]
+      },
+      "VodCardDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "movie",
+              "series"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "originalTitle": {
+            "type": "string"
+          },
+          "year": {
+            "type": "object",
+            "nullable": true
+          },
+          "poster": {
+            "type": "object",
+            "nullable": true
+          },
+          "backdrop": {
+            "type": "object",
+            "nullable": true
+          },
+          "overview": {
+            "type": "string"
+          },
+          "runtimeMinutes": {
+            "type": "object",
+            "nullable": true
+          },
+          "genres": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "languages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ageRating": {
+            "type": "object",
+            "nullable": true
+          },
+          "effectiveAgeRating": {
+            "type": "number"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "isFavorite": {
+            "type": "boolean"
+          },
+          "progress": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/VodProgressDto"
+              }
+            ]
+          },
+          "rank": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "originalTitle",
+          "overview",
+          "genres",
+          "languages",
+          "effectiveAgeRating",
+          "available",
+          "isFavorite"
+        ]
+      },
+      "VodFacetsDto": {
+        "type": "object",
+        "properties": {
+          "genres": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "years": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "languages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "genres",
+          "years",
+          "languages"
+        ]
+      },
+      "VodListDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VodCardDto"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "hasMore": {
+            "type": "boolean"
+          },
+          "facets": {
+            "$ref": "#/components/schemas/VodFacetsDto"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "limit",
+          "hasMore",
+          "facets"
+        ]
+      },
+      "VodEpisodeDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "s1e1"
+          },
+          "episodeNumber": {
+            "type": "number"
+          },
+          "title": {
+            "type": "string"
+          },
+          "overview": {
+            "type": "string"
+          },
+          "still": {
+            "type": "object",
+            "nullable": true
+          },
+          "runtimeMinutes": {
+            "type": "object",
+            "nullable": true
+          },
+          "airDate": {
+            "type": "object",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "progress": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/VodProgressDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "episodeNumber",
+          "title",
+          "overview",
+          "available"
+        ]
+      },
+      "VodSeasonDto": {
+        "type": "object",
+        "properties": {
+          "seasonNumber": {
+            "type": "number"
+          },
+          "episodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VodEpisodeDto"
+            }
+          }
+        },
+        "required": [
+          "seasonNumber",
+          "episodes"
+        ]
+      },
+      "VodDetailDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "movie",
+              "series"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "originalTitle": {
+            "type": "string"
+          },
+          "year": {
+            "type": "object",
+            "nullable": true
+          },
+          "poster": {
+            "type": "object",
+            "nullable": true
+          },
+          "backdrop": {
+            "type": "object",
+            "nullable": true
+          },
+          "overview": {
+            "type": "string"
+          },
+          "runtimeMinutes": {
+            "type": "object",
+            "nullable": true
+          },
+          "genres": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "languages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ageRating": {
+            "type": "object",
+            "nullable": true
+          },
+          "effectiveAgeRating": {
+            "type": "number"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "isFavorite": {
+            "type": "boolean"
+          },
+          "progress": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/VodProgressDto"
+              }
+            ]
+          },
+          "rank": {
+            "type": "number"
+          },
+          "countries": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cast": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "director": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "tmdbId": {
+            "type": "object",
+            "nullable": true
+          },
+          "trailerUrl": {
+            "type": "object",
+            "nullable": true
+          },
+          "parentalLocked": {
+            "type": "boolean"
+          },
+          "seasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VodSeasonDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "originalTitle",
+          "overview",
+          "genres",
+          "languages",
+          "effectiveAgeRating",
+          "available",
+          "isFavorite",
+          "countries",
+          "cast",
+          "director",
+          "parentalLocked",
+          "seasons"
+        ]
+      },
+      "SetVodFavoriteDto": {
+        "type": "object",
+        "properties": {
+          "favorite": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "favorite"
+        ]
+      },
+      "VodFavoriteStateDto": {
+        "type": "object",
+        "properties": {
+          "favorite": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "favorite"
+        ]
+      },
+      "VodPlaybackRequestDto": {
+        "type": "object",
+        "properties": {
+          "episodeId": {
+            "type": "string",
+            "example": "s1e1",
+            "description": "Episodio para series"
+          },
+          "parentalUnlockToken": {
+            "type": "string",
+            "description": "Token de desbloqueo parental obtenido con el PIN"
+          }
+        }
+      },
+      "VodSubtitleDto": {
+        "type": "object",
+        "properties": {
+          "lang": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "lang",
+          "label"
+        ]
+      },
+      "VodPlaybackTicketDto": {
+        "type": "object",
+        "properties": {
+          "proxyUrl": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "vod"
+            ]
+          },
+          "mediaId": {
+            "type": "string"
+          },
+          "episodeId": {
+            "type": "object",
+            "nullable": true
+          },
+          "title": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "hls",
+              "file"
+            ]
+          },
+          "subtitles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VodSubtitleDto"
+            }
+          },
+          "audioTracks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "positionSeconds": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "proxyUrl",
+          "expiresAt",
+          "mode",
+          "mediaId",
+          "title",
+          "format",
+          "subtitles",
+          "audioTracks",
+          "positionSeconds"
+        ]
+      },
+      "MyListChannelDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "number": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "logo": {
+            "type": "object",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "name"
+        ]
+      },
+      "ContinueWatchingDto": {
+        "type": "object",
+        "properties": {
+          "media": {
+            "$ref": "#/components/schemas/VodCardDto"
+          },
+          "episodeId": {
+            "type": "object",
+            "nullable": true
+          },
+          "episodeTitle": {
+            "type": "object",
+            "nullable": true
+          },
+          "positionSeconds": {
+            "type": "number"
+          },
+          "durationSeconds": {
+            "type": "number"
+          },
+          "percentage": {
+            "type": "number"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "media",
+          "positionSeconds",
+          "durationSeconds",
+          "percentage",
+          "updatedAt"
+        ]
+      },
+      "HistoryItemDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "media": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/VodCardDto"
+              }
+            ]
+          },
+          "episodeId": {
+            "type": "object",
+            "nullable": true
+          },
+          "episodeTitle": {
+            "type": "object",
+            "nullable": true
+          },
+          "positionSeconds": {
+            "type": "number"
+          },
+          "durationSeconds": {
+            "type": "number"
+          },
+          "percentage": {
+            "type": "number"
+          },
+          "completed": {
+            "type": "boolean"
+          },
+          "state": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "positionSeconds",
+          "durationSeconds",
+          "percentage",
+          "completed",
+          "state",
+          "updatedAt"
+        ]
+      },
+      "MyListDto": {
+        "type": "object",
+        "properties": {
+          "channels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MyListChannelDto"
+            }
+          },
+          "media": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VodCardDto"
+            }
+          },
+          "continueWatching": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContinueWatchingDto"
+            }
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistoryItemDto"
+            }
+          }
+        },
+        "required": [
+          "channels",
+          "media",
+          "continueWatching",
+          "history"
+        ]
+      },
+      "ParentalStateDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "maxRating": {
+            "type": "number"
+          },
+          "hasPin": {
+            "type": "boolean"
+          },
+          "lockedUntil": {
+            "type": "object",
+            "nullable": true,
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "enabled",
+          "maxRating",
+          "hasPin"
+        ]
+      },
+      "UpdateParentalDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "maxRating": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 18
+          },
+          "pin": {
+            "type": "string",
+            "description": "PIN nuevo de 4 a 8 dígitos"
+          },
+          "currentPin": {
+            "type": "string",
+            "description": "PIN actual; obligatorio para cambiar o desactivar"
+          }
+        }
+      },
+      "SetParentalPinDto": {
+        "type": "object",
+        "properties": {
+          "currentPin": {
+            "type": "string"
+          },
+          "pin": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "pin"
+        ]
+      },
+      "UnlockParentalDto": {
+        "type": "object",
+        "properties": {
+          "pin": {
+            "type": "string"
+          },
+          "mediaId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "pin",
+          "mediaId"
+        ]
+      },
+      "ParentalUnlockDto": {
+        "type": "object",
+        "properties": {
+          "unlockToken": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "unlockToken",
+          "expiresAt"
+        ]
+      },
+      "StartPlaybackSessionDto": {
+        "type": "object",
+        "properties": {
+          "mediaId": {
+            "type": "string"
+          },
+          "episodeId": {
+            "type": "string",
+            "example": "s1e1"
+          },
+          "positionSeconds": {
+            "type": "number",
+            "minimum": 0
+          },
+          "durationSeconds": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "mediaId"
+        ]
+      },
+      "PlaybackSessionDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "mediaId": {
+            "type": "string"
+          },
+          "episodeId": {
+            "type": "object",
+            "nullable": true
+          },
+          "positionSeconds": {
+            "type": "number"
+          },
+          "durationSeconds": {
+            "type": "number"
+          },
+          "percentage": {
+            "type": "number"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "playing",
+              "paused",
+              "ended"
+            ]
+          },
+          "completed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "mediaId",
+          "positionSeconds",
+          "durationSeconds",
+          "percentage",
+          "state",
+          "completed"
+        ]
+      },
+      "UpdatePlaybackSessionDto": {
+        "type": "object",
+        "properties": {
+          "positionSeconds": {
+            "type": "number",
+            "minimum": 0
+          },
+          "durationSeconds": {
+            "type": "number",
+            "minimum": 0
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "playing",
+              "paused"
+            ]
+          }
+        },
+        "required": [
+          "positionSeconds"
+        ]
+      },
+      "EndPlaybackSessionDto": {
+        "type": "object",
+        "properties": {
+          "positionSeconds": {
+            "type": "number",
+            "minimum": 0
+          }
+        }
+      },
+      "EndPlaybackSessionResponseDto": {
+        "type": "object",
+        "properties": {
+          "completed": {
+            "type": "boolean"
+          },
+          "positionSeconds": {
+            "type": "number"
+          },
+          "durationSeconds": {
+            "type": "number"
+          },
+          "percentage": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "completed",
+          "positionSeconds",
+          "durationSeconds",
+          "percentage"
+        ]
+      },
+      "ContinueWatchingListDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContinueWatchingDto"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "HistoryListDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistoryItemDto"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "AdminVodItemDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "movie",
+              "series"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "originalTitle": {
+            "type": "string"
+          },
+          "year": {
+            "type": "object",
+            "nullable": true
+          },
+          "poster": {
+            "type": "object",
+            "nullable": true
+          },
+          "backdrop": {
+            "type": "object",
+            "nullable": true
+          },
+          "overview": {
+            "type": "string"
+          },
+          "runtimeMinutes": {
+            "type": "object",
+            "nullable": true
+          },
+          "genres": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "languages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ageRating": {
+            "type": "object",
+            "nullable": true
+          },
+          "effectiveAgeRating": {
+            "type": "number"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "isFavorite": {
+            "type": "boolean"
+          },
+          "progress": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/VodProgressDto"
+              }
+            ]
+          },
+          "rank": {
+            "type": "number"
+          },
+          "isVisible": {
+            "type": "boolean"
+          },
+          "offersCount": {
+            "type": "number"
+          },
+          "tmdbId": {
+            "type": "object",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "originalTitle",
+          "overview",
+          "genres",
+          "languages",
+          "effectiveAgeRating",
+          "available",
+          "isFavorite",
+          "isVisible",
+          "offersCount"
+        ]
+      },
+      "AdminVodListDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminVodItemDto"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "limit": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "limit"
+        ]
+      },
+      "EnrichVodDto": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "number",
+            "default": 10,
+            "minimum": 1,
+            "maximum": 50
+          }
+        }
+      },
+      "EnrichVodResultDto": {
+        "type": "object",
+        "properties": {
+          "enriched": {
+            "type": "number"
+          },
+          "skipped": {
+            "type": "number"
+          },
+          "failed": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "enriched",
+          "skipped",
+          "failed"
+        ]
+      },
+      "HomeHeroDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "subtitle": {
+            "type": "string"
+          },
+          "imageUrl": {
+            "type": "object",
+            "nullable": true
+          },
+          "ctaLabel": {
+            "type": "string"
+          },
+          "media": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/VodCardDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "subtitle",
+          "ctaLabel"
+        ]
+      },
+      "HomeRowDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "trending",
+              "continue",
+              "recent",
+              "genre",
+              "manual"
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VodCardDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "type",
+          "items"
+        ]
+      },
+      "HomeResponseDto": {
+        "type": "object",
+        "properties": {
+          "hero": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeHeroDto"
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeRowDto"
+            }
+          }
+        },
+        "required": [
+          "hero",
+          "rows"
+        ]
+      },
+      "HeroSlideAdminDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "subtitle": {
+            "type": "string"
+          },
+          "mediaId": {
+            "type": "object",
+            "nullable": true
+          },
+          "imageUrl": {
+            "type": "object",
+            "nullable": true
+          },
+          "ctaLabel": {
+            "type": "string"
+          },
+          "order": {
+            "type": "number"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "subtitle",
+          "ctaLabel",
+          "order",
+          "active",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "HeroSlideListDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HeroSlideAdminDto"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "CreateHeroSlideDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "subtitle": {
+            "type": "string",
+            "maxLength": 400
+          },
+          "mediaId": {
+            "type": "object",
+            "description": "ID de MediaItem; cadena vacía o null para slide sin contenido"
+          },
+          "imageUrl": {
+            "type": "object",
+            "maxLength": 2048
+          },
+          "ctaLabel": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "order": {
+            "type": "number"
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "title"
+        ]
+      },
+      "UpdateHeroSlideDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "subtitle": {
+            "type": "string",
+            "maxLength": 400
+          },
+          "mediaId": {
+            "type": "object"
+          },
+          "imageUrl": {
+            "type": "object",
+            "maxLength": 2048
+          },
+          "ctaLabel": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "order": {
+            "type": "number"
+          },
+          "active": {
+            "type": "boolean"
+          }
+        }
+      },
+      "HomeRowAdminDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "trending",
+              "continue",
+              "recent",
+              "genre",
+              "manual"
+            ]
+          },
+          "genre": {
+            "type": "string"
+          },
+          "mediaIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "order": {
+            "type": "number"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "type",
+          "genre",
+          "mediaIds",
+          "order",
+          "active",
+          "limit",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "HomeRowListDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeRowAdminDto"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "CreateHomeRowDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "trending",
+              "continue",
+              "recent",
+              "genre",
+              "manual"
+            ]
+          },
+          "genre": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "mediaIds": {
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "order": {
+            "type": "number"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "limit": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 30
+          }
+        },
+        "required": [
+          "title",
+          "type"
+        ]
+      },
+      "UpdateHomeRowDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "trending",
+              "continue",
+              "recent",
+              "genre",
+              "manual"
+            ]
+          },
+          "genre": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "mediaIds": {
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "order": {
+            "type": "number"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "limit": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 30
+          }
+        }
+      },
       "RegisterDto": {
         "type": "object",
         "properties": {
@@ -2313,6 +4824,43 @@
             "$ref": "#/components/schemas/UpdateMaintenanceDto"
           }
         }
+      },
+      "UpdateTmdbKeyDto": {
+        "type": "object",
+        "properties": {
+          "apiKey": {
+            "type": "string",
+            "description": "Clave API de TMDB; cadena vacía para eliminarla",
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "apiKey"
+        ]
+      },
+      "TestTmdbKeyDto": {
+        "type": "object",
+        "properties": {
+          "apiKey": {
+            "type": "string",
+            "description": "Clave a probar; si se omite se usa la guardada"
+          }
+        }
+      },
+      "TmdbTestResultDto": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok",
+          "message"
+        ]
       },
       "BrandDto": {
         "type": "object",
@@ -3575,6 +6123,13 @@
           "timezoneOffsetMinutes": {
             "type": "number"
           },
+          "truncated": {
+            "type": "boolean",
+            "description": "true si hay más canales que el límite solicitado"
+          },
+          "totalChannels": {
+            "type": "number"
+          },
           "channels": {
             "type": "array",
             "items": {
@@ -3587,6 +6142,8 @@
           "startAt",
           "endAt",
           "timezoneOffsetMinutes",
+          "truncated",
+          "totalChannels",
           "channels"
         ]
       },
