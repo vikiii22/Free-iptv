@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import { apiUrl } from '../config';
+import { isAuthEndpoint } from './authPaths';
 import {
   getCsrfToken,
   getRefreshToken,
@@ -51,19 +52,6 @@ export function setAccessToken(token: string | null): void {
 
 export function getAccessToken(): string | null {
   return accessToken;
-}
-
-function isAuthenticationCall(path: string): boolean {
-  return (
-    path.startsWith('/auth/login') ||
-    path.startsWith('/auth/refresh') ||
-    path.startsWith('/auth/logout') ||
-    path.startsWith('/auth/register') ||
-    path.startsWith('/auth/forgot-password') ||
-    path.startsWith('/auth/reset-password') ||
-    path.startsWith('/auth/verify-email') ||
-    path.startsWith('/auth/resend-verification')
-  );
 }
 
 async function refreshSessionInternal(): Promise<LoginResponseDto | null> {
@@ -163,7 +151,7 @@ export async function apiFetch<T>(path: string, options: ApiFetchOptions = {}): 
       ? errorPayload.message
       : `Error ${response.status}`;
 
-  if (response.status === 401 && auth && !options.skipRefresh && !isAuthenticationCall(path)) {
+  if (response.status === 401 && auth && !options.skipRefresh && !isAuthEndpoint(path)) {
     const refreshed = await refreshSession();
     if (refreshed) {
       listener.onSessionRefreshed?.(refreshed);

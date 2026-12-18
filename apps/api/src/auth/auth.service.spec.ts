@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { AppException } from '../common/app-exception.js';
+import { AuthService } from './auth.service.js';
 import { PasswordService } from './password.service.js';
 import { TokenService } from './token.service.js';
 
@@ -33,5 +35,32 @@ describe('PasswordService y TokenService', () => {
     expect(tokens.parseRefreshToken('sin-punto')).toBeNull();
     expect(tokens.parseRefreshToken('no-es-objectid.secreto')).toBeNull();
     expect(tokens.parseRefreshToken(`${sessionId}.`)).toBeNull();
+  });
+
+  it('resendVerification comprueba que el correo se puede entregar antes de consultar usuarios', async () => {
+    const mail = {
+      assertDeliverable: vi
+        .fn()
+        .mockRejectedValue(new AppException('MAIL_NOT_CONFIGURED', 503, 'Sin SMTP')),
+      send: vi.fn(),
+    };
+    const service = new AuthService(
+      null as never,
+      null as never,
+      null as never,
+      {} as never,
+      null as never,
+      new TokenService(),
+      null as never,
+      null as never,
+      null as never,
+      mail as never,
+      null as never,
+    );
+    await expect(service.resendVerification('cualquiera@example.com')).rejects.toMatchObject({
+      code: 'MAIL_NOT_CONFIGURED',
+    });
+    expect(mail.assertDeliverable).toHaveBeenCalledTimes(1);
+    expect(mail.send).not.toHaveBeenCalled();
   });
 });

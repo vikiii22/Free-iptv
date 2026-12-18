@@ -2,6 +2,7 @@ import { getModelToken } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
 import request from 'supertest';
 import { EmailOutbox } from '../src/mail/email-outbox.schema.js';
+import { SettingsService } from '../src/settings/settings.service.js';
 import {
   API,
   closeTestApp,
@@ -120,6 +121,23 @@ describe('Registration modes & password recovery (e2e)', () => {
       .send({ identifier: 'approval@test.local', password: 'Password1' })
       .expect(403);
     expect(login.body.code).toBe('ACCOUNT_PENDING_APPROVAL');
+
+    const admin = await loginAgent(ctx.app, 'admin@test.local');
+    const auth = { Authorization: `Bearer ${admin.body.accessToken as string}` };
+    const approved = await admin.agent
+      .post(`${API}/admin/users/${reg.body.user.id as string}/approve`)
+      .set(auth)
+      .expect(200);
+    expect(approved.body).toMatchObject({ status: 'active', emailVerified: true });
+    const again = await admin.agent
+      .post(`${API}/admin/users/${reg.body.user.id as string}/approve`)
+      .set(auth)
+      .expect(409);
+    expect(again.body.code).toBe('USER_NOT_PENDING');
+    await client
+      .post(`${API}/auth/login`)
+      .send({ identifier: 'approval@test.local', password: 'Password1' })
+      .expect(200);
   });
 
   it('olvidé mi contraseña: respuesta genérica, enlace dev de un solo uso y revocación de sesiones', async () => {
@@ -186,5 +204,40 @@ describe('Registration modes & password recovery (e2e)', () => {
       .post(`${API}/auth/login`)
       .send({ identifier: 'recover@test.local', password: 'NewPassword2' })
       .expect(200);
+  });
+
+  it('reenviar verificación no revela cuentas y conserva el enlace previo si el correo falla', async () => {
+    await setRegistrationMode('open');
+    const client = request(ctx.app.getHttpServer());
+
+    const unknown = await client
+      .post(`${API}/auth/resend-verification`)
+      .send({ identifier: 'no-existe@test.local' })
+      .expect(200);
+    expect(unknown.body).toEqual({ ok: true });
+
+    const reg = await client
+      .post(`${API}/auth/register`)
+      .send({ email: 'resend@test.local', username: 'resend', password: 'Password1' })
+      .expect(201);
+    const originalToken = new URL(reg.body.devVerificationUrl as string).searchParams.get('token');
+    expect(originalToken).toBeTruthy();
+
+    const settings = ctx.app.get(SettingsService);
+    await settings.updateGlobal({
+      smtp: { host: '127.0.0.1', port: 1, secure: false, from: 'JoseteV <test@local>' },
+    });
+    const failedSend = await client
+      .post(`${API}/auth/resend-verification`)
+      .send({ identifier: 'resend@test.local' })
+      .expect(502);
+    expect(failedSend.body.code).toBe('MAIL_SEND_FAILED');
+
+    await settings.updateGlobal({ smtp: { host: '', port: 587 } });
+    const stillValid = await client
+      .post(`${API}/auth/verify-email`)
+      .send({ token: originalToken })
+      .expect(200);
+    expect(stillValid.body).toEqual({ verified: true, status: 'active' });
   });
 });

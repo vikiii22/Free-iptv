@@ -223,6 +223,52 @@ describe('Auth core (e2e)', () => {
     expect(me.body.code).toBe('SESSION_REVOKED');
   });
 
+  it('dos refresh concurrentes con el mismo token: solo uno emite un par nuevo', async () => {
+    const agent = request.agent(app.getHttpServer());
+    await registerVerifiedUser(agent, 'race@example.com', 'raceuser');
+    const client = native();
+    const login = await client
+      .post(`${API}/auth/login`)
+      .set('X-Client-Platform', 'native')
+      .send({ identifier: 'race@example.com', password: 'Password1', rememberMe: true })
+      .expect(200);
+    const original = login.body.refreshToken as string;
+
+    const [first, second] = await Promise.all([
+      client
+        .post(`${API}/auth/refresh`)
+        .set('X-Client-Platform', 'native')
+        .send({ refreshToken: original }),
+      client
+        .post(`${API}/auth/refresh`)
+        .set('X-Client-Platform', 'native')
+        .send({ refreshToken: original }),
+    ]);
+    expect([first.status, second.status].sort()).toEqual([200, 401]);
+    const winner = first.status === 200 ? first : second;
+    expect(winner.body.refreshToken).toBeTruthy();
+
+    const winnerRefresh = await client
+      .post(`${API}/auth/refresh`)
+      .set('X-Client-Platform', 'native')
+      .send({ refreshToken: winner.body.refreshToken })
+      .expect(200);
+
+    const reuse = await client
+      .post(`${API}/auth/refresh`)
+      .set('X-Client-Platform', 'native')
+      .send({ refreshToken: original })
+      .expect(401);
+    expect(reuse.body.code).toBe('REFRESH_REUSE');
+
+    const afterReuse = await client
+      .post(`${API}/auth/refresh`)
+      .set('X-Client-Platform', 'native')
+      .send({ refreshToken: winnerRefresh.body.refreshToken })
+      .expect(401);
+    expect(afterReuse.body.code).toBe('INVALID_REFRESH');
+  });
+
   it('límite de dispositivos, liberación de slot caducado y logout', async () => {
     const agent = request.agent(app.getHttpServer());
     await registerVerifiedUser(agent, 'limit@example.com', 'limituser');

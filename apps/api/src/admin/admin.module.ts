@@ -3,9 +3,15 @@ import { AuthModule } from '../auth/auth.module.js';
 import { AdminAppearanceController } from './admin-appearance.controller.js';
 import { AdminInvitesController } from './admin-invites.controller.js';
 import { AdminSettingsController } from './admin-settings.controller.js';
+import { AdminUsersController } from './admin-users.controller.js';
 
 @Module({
   imports: [AuthModule],
-  controllers: [AdminSettingsController, AdminAppearanceController, AdminInvitesController],
+  controllers: [
+    AdminSettingsController,
+    AdminAppearanceController,
+    AdminInvitesController,
+    AdminUsersController,
+  ],
 })
 export class AdminModule {}

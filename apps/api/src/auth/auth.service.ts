@@ -213,6 +213,8 @@ export class AuthService {
   }
 
   async resendVerification(identifier: string): Promise<{ ok: boolean; devVerificationUrl?: string }> {
+    // Se comprueba antes de buscar al usuario para no revelar cuentas por la diferencia de error.
+    await this.mailService.assertDeliverable();
     const normalized = this.normalizeIdentifier(identifier);
     const user = await this.userModel
       .findOne({ $or: [{ email: normalized }, { username: normalized }] })
@@ -221,16 +223,25 @@ export class AuthService {
       return { ok: true };
     }
     const token = this.tokens.randomToken(32);
-    user.emailVerificationTokenHash = this.tokens.sha256(token);
-    user.emailVerificationExpiresAt = new Date(Date.now() + EMAIL_VERIFICATION_TTL_MS);
-    await user.save();
     const url = `${this.env.webPublicUrl}/verify-email?token=${encodeURIComponent(token)}`;
+    // Primero se envía el correo: si falla, el enlace anterior sigue siendo válido.
     await this.mailService.send({
       to: user.email,
       template: 'verify-email',
       locale: user.locale,
       data: { appName: await this.appName(), name: user.username, url },
     });
+    await this.userModel
+      .updateOne(
+        { _id: user._id, status: 'pending_verification' },
+        {
+          $set: {
+            emailVerificationTokenHash: this.tokens.sha256(token),
+            emailVerificationExpiresAt: new Date(Date.now() + EMAIL_VERIFICATION_TTL_MS),
+          },
+        },
+      )
+      .exec();
     const devVerificationUrl = this.devUrl('/verify-email', token);
     return { ok: true, ...(devVerificationUrl ? { devVerificationUrl } : {}) };
   }
