@@ -3654,6 +3654,41 @@
         ]
       }
     },
+    "/api/v1/admin/sources/{id}/file": {
+      "put": {
+        "operationId": "AdminSourcesController_replaceFile",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/admin/sources/{id}/sync": {
       "post": {
         "operationId": "AdminSourcesController_syncNow",
@@ -3686,6 +3721,233 @@
         ],
         "tags": [
           "admin"
+        ]
+      }
+    },
+    "/api/v1/me/sources": {
+      "get": {
+        "operationId": "MeSourcesController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceListDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "sources"
+        ]
+      },
+      "post": {
+        "operationId": "MeSourcesController_createUrl",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateUrlSourceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "sources"
+        ]
+      }
+    },
+    "/api/v1/me/sources/upload": {
+      "post": {
+        "operationId": "MeSourcesController_upload",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "sources"
+        ]
+      }
+    },
+    "/api/v1/me/sources/{id}": {
+      "patch": {
+        "operationId": "MeSourcesController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMySourceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "sources"
+        ]
+      },
+      "delete": {
+        "operationId": "MeSourcesController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista personal eliminada"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "sources"
+        ]
+      }
+    },
+    "/api/v1/me/sources/{id}/file": {
+      "put": {
+        "operationId": "MeSourcesController_replaceFile",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "sources"
+        ]
+      }
+    },
+    "/api/v1/me/sources/{id}/sync": {
+      "post": {
+        "operationId": "MeSourcesController_sync",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncNowResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "sources"
         ]
       }
     },
@@ -8810,6 +9072,22 @@
           "name": {
             "type": "string"
           },
+          "ownerId": {
+            "type": "object",
+            "nullable": true,
+            "description": "Propietario; null en fuentes globales"
+          },
+          "ownerEmail": {
+            "type": "object",
+            "nullable": true
+          },
+          "ownerUsername": {
+            "type": "object",
+            "nullable": true
+          },
+          "isPersonal": {
+            "type": "boolean"
+          },
           "type": {
             "type": "string",
             "enum": [
@@ -8966,6 +9244,24 @@
           "source",
           "stats"
         ]
+      },
+      "UpdateMySourceDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "description": "Nueva URL http(s); solo fuentes de tipo url"
+          },
+          "syncCron": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        }
       },
       "EpgSyncStatsDto": {
         "type": "object",

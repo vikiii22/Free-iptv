@@ -179,6 +179,11 @@ export class SourcesSyncService {
         const seenEpisodeKeys = new Set<string>();
 
         for (const entry of parsed.entries) {
+          if (source.ownerId && entry.kind !== 'live') {
+            // Las listas personales solo importan canales en directo.
+            stats.skipped += 1;
+            continue;
+          }
           if (entry.kind === 'live') {
             const dedupeKey = channelDedupeKey(entry);
             const offer = this.buildOffer(sourceOid, entry, now);

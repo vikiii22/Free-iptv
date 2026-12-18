@@ -78,6 +78,22 @@ export function SettingsScreen(): React.JSX.Element {
         <ParentalSection />
         <DevicesSection />
 
+        <Card style={styles.card} testID="settings-my-sources">
+          <View style={styles.header}>
+            <Text variant="h3">{t('settings.mySources')}</Text>
+            <Text variant="body" color="textMuted">
+              {t('settings.mySourcesHint')}
+            </Text>
+          </View>
+          <Button
+            testID="settings-open-my-sources"
+            label={t('settings.mySourcesOpen')}
+            icon="list-outline"
+            variant="secondary"
+            onPress={() => router.push('/my-sources' as never)}
+          />
+        </Card>
+
         <Card style={styles.card} testID="settings-addons">
           <View style={styles.header}>
             <Text variant="h3">{t('settings.addons')}</Text>

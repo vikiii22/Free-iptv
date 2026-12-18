@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, unlink, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, OnModuleInit } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Types, type Model } from 'mongoose';
+import { User } from '../auth/schemas/user.schema.js';
 import { Channel } from '../channels/schemas/channel.schema.js';
 import { EncryptionService } from '../common/encryption.service.js';
 import { AppException } from '../common/app-exception.js';
@@ -44,20 +45,38 @@ function seasonsAvailable(
 }
 
 @Injectable()
-export class SourcesService {
+export class SourcesService implements OnModuleInit {
   constructor(
     @InjectModel(Source.name) private readonly sourceModel: Model<Source>,
     @InjectModel(Channel.name) private readonly channelModel: Model<Channel>,
     @InjectModel(MediaItem.name) private readonly mediaModel: Model<MediaItem>,
+    @InjectModel(User.name) private readonly userModel: Model<User>,
     private readonly encryption: EncryptionService,
     @Inject(ENV) private readonly env: EnvConfig,
     private readonly sourceLock: SourceOperationLock,
   ) {}
 
+  async onModuleInit(): Promise<void> {
+    try {
+      await this.sourceModel.collection.dropIndex('name_1');
+    } catch {
+      // El índice antiguo no existe en instalaciones nuevas.
+    }
+    try {
+      await this.sourceModel.syncIndexes();
+    } catch {
+      // Si falla la sincronización de índices no se impide el arranque.
+    }
+  }
+
   private toDto(doc: SourceLike): SourceDto {
     return {
       id: String(doc._id),
       name: doc.name,
+      ownerId: doc.ownerId ? String(doc.ownerId) : null,
+      ownerEmail: null,
+      ownerUsername: null,
+      isPersonal: Boolean(doc.ownerId),
       type: doc.type,
       enabled: doc.enabled,
       priority: doc.priority,
@@ -80,8 +99,8 @@ export class SourcesService {
     return value;
   }
 
-  private async assertNameFree(name: string, exceptId?: string): Promise<void> {
-    const filter: Record<string, unknown> = { name };
+  private async assertNameFree(name: string, exceptId?: string, ownerId?: Types.ObjectId | null): Promise<void> {
+    const filter: Record<string, unknown> = { name, ownerId: ownerId ?? null };
     if (exceptId && isValidObjectId(exceptId)) filter._id = { $ne: new Types.ObjectId(exceptId) };
     const existing = await this.sourceModel.findOne(filter).select('_id').lean().exec();
     if (existing) throw new AppException('SOURCE_NAME_TAKEN', 409, 'Ya existe una fuente con ese nombre');
@@ -92,9 +111,41 @@ export class SourcesService {
     return new Types.ObjectId(id);
   }
 
+  private async withOwners(docs: SourceLike[]): Promise<SourceDto[]> {
+    const ownerIds = [...new Set(docs.map((doc) => (doc.ownerId ? String(doc.ownerId) : '')).filter((id) => isValidObjectId(id)))];
+    const owners = ownerIds.length
+      ? await this.userModel.find({ _id: { $in: ownerIds.map((id) => new Types.ObjectId(id)) } }).select('_id email username').lean().exec()
+      : [];
+    const byId = new Map(owners.map((owner) => [String(owner._id), owner]));
+    return docs.map((doc) => {
+      const dto = this.toDto(doc);
+      const owner = doc.ownerId ? byId.get(String(doc.ownerId)) : null;
+      if (owner) {
+        dto.ownerEmail = owner.email;
+        dto.ownerUsername = owner.username;
+      }
+      return dto;
+    });
+  }
+
   async list(): Promise<SourceDto[]> {
-    const docs = await this.sourceModel.find({}).sort({ priority: 1, createdAt: 1 }).lean().exec();
-    return docs.map((doc) => this.toDto(doc as unknown as SourceLike));
+    const docs = (await this.sourceModel.find({}).sort({ priority: 1, createdAt: 1 }).lean().exec()) as unknown as SourceLike[];
+    return this.withOwners(docs);
+  }
+
+  async listForOwner(userId: string): Promise<SourceDto[]> {
+    if (!isValidObjectId(userId)) return [];
+    const docs = (await this.sourceModel
+      .find({ ownerId: new Types.ObjectId(userId) })
+      .sort({ priority: 1, createdAt: 1 })
+      .lean()
+      .exec()) as unknown as SourceLike[];
+    return docs.map((doc) => this.toDto(doc));
+  }
+
+  async countForOwner(userId: string): Promise<number> {
+    if (!isValidObjectId(userId)) return 0;
+    return this.sourceModel.countDocuments({ ownerId: new Types.ObjectId(userId) }).exec();
   }
 
   async getDocument(id: string): Promise<SourceLike> {
@@ -108,19 +159,26 @@ export class SourcesService {
     return this.toDto(await this.getDocument(id));
   }
 
-  async createUrl(dto: CreateUrlSourceDto, actorId: string | null): Promise<SourceDto> {
+  async createUrl(
+    dto: CreateUrlSourceDto,
+    actorId: string | null,
+    ownerId: string | null = null,
+    forcePriority?: number,
+  ): Promise<SourceDto> {
     const name = dto.name.trim();
-    await this.assertNameFree(name);
+    const ownerOid = ownerId && isValidObjectId(ownerId) ? new Types.ObjectId(ownerId) : null;
+    await this.assertNameFree(name, undefined, ownerOid);
     const url = await this.assertHttpUrl(dto.url);
     const syncCron = dto.syncCron?.trim() || DEFAULT_SYNC_CRON;
     const nextSyncAt = computeNextSyncAt(syncCron);
     const doc = await this.sourceModel.create({
       name,
+      ownerId: ownerOid,
       type: 'url',
       urlEncrypted: this.encryption.encrypt(url),
       filePath: null,
       enabled: dto.enabled ?? true,
-      priority: dto.priority ?? 100,
+      priority: forcePriority ?? dto.priority ?? 100,
       syncCron,
       nextSyncAt,
       lastSyncStatus: 'never',
@@ -141,8 +199,11 @@ export class SourcesService {
       filename?: string;
     },
     actorId: string | null,
+    ownerId: string | null = null,
+    forcePriority?: number,
   ): Promise<SourceDto> {
     const name = input.name.trim();
+    const ownerOid = ownerId && isValidObjectId(ownerId) ? new Types.ObjectId(ownerId) : null;
     if (!name) throw new AppException('VALIDATION_ERROR', 400, 'El nombre de la fuente es obligatorio');
     if (name.length > 80) throw new AppException('VALIDATION_ERROR', 400, 'El nombre es demasiado largo');
     if (input.content.length > MAX_UPLOAD_BYTES) {
@@ -152,7 +213,7 @@ export class SourcesService {
     if (!text.trimStart().startsWith('#EXTM3U')) {
       throw new AppException('INVALID_M3U', 400, 'El fichero no parece una lista M3U válida (falta #EXTM3U)');
     }
-    await this.assertNameFree(name);
+    await this.assertNameFree(name, undefined, ownerOid);
     const syncCron = input.syncCron?.trim() || DEFAULT_SYNC_CRON;
     const nextSyncAt = computeNextSyncAt(syncCron);
 
@@ -163,11 +224,12 @@ export class SourcesService {
     try {
       const doc = await this.sourceModel.create({
         name,
+        ownerId: ownerOid,
         type: 'upload',
         urlEncrypted: null,
         filePath,
         enabled: input.enabled ?? true,
-        priority: input.priority ?? 100,
+        priority: forcePriority ?? input.priority ?? 100,
         syncCron,
         nextSyncAt,
         lastSyncStatus: 'never',
@@ -268,7 +330,7 @@ export class SourcesService {
 
       if (dto.name !== undefined) {
         const name = dto.name.trim();
-        await this.assertNameFree(name, id);
+        await this.assertNameFree(name, id, source.ownerId ?? null);
         source.name = name;
       }
       if (dto.url !== undefined) {
@@ -295,6 +357,37 @@ export class SourcesService {
           .exec();
         await this.recomputeChannelsAvailability(affected.map((channel) => channel._id));
         await this.recomputeVodAvailability();
+      }
+      return this.toDto(source.toObject() as unknown as SourceLike);
+    });
+  }
+
+  async replaceFile(id: string, content: Buffer): Promise<SourceDto> {
+    if (content.length > MAX_UPLOAD_BYTES) {
+      throw new AppException('FILE_TOO_LARGE', 413, 'El fichero M3U supera los 10 MB permitidos');
+    }
+    const text = content.toString('utf8').replace(/^\uFEFF/, '');
+    if (!text.trimStart().startsWith('#EXTM3U')) {
+      throw new AppException('INVALID_M3U', 400, 'El fichero no parece una lista M3U válida (falta #EXTM3U)');
+    }
+    const oid = await this.toObjectId(id, 'SOURCE_NOT_FOUND');
+    return this.sourceLock.runExclusive(id, async () => {
+      const source = await this.sourceModel.findById(oid).exec();
+      if (!source) throw new AppException('SOURCE_NOT_FOUND', 404, 'Fuente no encontrada');
+      const dir = resolve(this.env.uploadDir, 'sources');
+      await mkdir(dir, { recursive: true });
+      const filePath = join(dir, `${randomUUID()}.m3u`);
+      await writeFile(filePath, content);
+      const previousPath = source.filePath;
+      source.type = 'upload';
+      source.urlEncrypted = null;
+      source.filePath = filePath;
+      await source.save();
+      if (previousPath && previousPath !== filePath) {
+        const uploadRoot = resolve(this.env.uploadDir);
+        if (resolve(previousPath).startsWith(uploadRoot)) {
+          await unlink(previousPath).catch(() => undefined);
+        }
       }
       return this.toDto(source.toObject() as unknown as SourceLike);
     });

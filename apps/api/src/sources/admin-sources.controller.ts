@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Put,
   HttpCode,
   Param,
   Patch,
@@ -155,6 +156,36 @@ export class AdminSourcesController {
       entityType: 'source',
       entityId: id,
       changes,
+    });
+    return updated;
+  }
+
+  @Put(':id/file')
+  @ApiOkResponse({ type: SourceDto })
+  async replaceFile(
+    @Param('id') id: string,
+    @Req() req: MultipartRequest,
+    @CurrentUser() user: AuthUser,
+  ): Promise<SourceDto> {
+    const file = typeof req.file === 'function' ? await req.file() : undefined;
+    if (!file) throw new AppException('FILE_REQUIRED', 400, 'Adjunta un fichero M3U en el campo "file"');
+    let content: Buffer;
+    try {
+      content = await file.toBuffer();
+    } catch (error) {
+      const code = (error as { code?: string }).code;
+      if (code === 'FST_REQ_FILE_TOO_LARGE' || code === 'FST_FILES_LIMIT') {
+        throw new AppException('FILE_TOO_LARGE', 413, 'El fichero M3U supera los 10 MB permitidos');
+      }
+      throw error;
+    }
+    if (file.file?.truncated) throw new AppException('FILE_TOO_LARGE', 413, 'El fichero M3U supera los 10 MB permitidos');
+    const updated = await this.sourcesService.replaceFile(id, content);
+    await this.auditService.log({
+      ...auditContext(req, user),
+      action: 'source.replace_file',
+      entityType: 'source',
+      entityId: id,
     });
     return updated;
   }

@@ -89,6 +89,10 @@ export interface AdminCategory {
 export interface AdminSource {
   id: string;
   name: string;
+  ownerId?: string | null;
+  ownerEmail?: string | null;
+  ownerUsername?: string | null;
+  isPersonal?: boolean;
   type: 'url' | 'upload';
   enabled: boolean;
   priority: number;
@@ -319,6 +323,10 @@ export function syncAdminSource(id: string): Promise<{ source: AdminSource; stat
 
 export function uploadAdminSource(form: FormData): Promise<AdminSource> {
   return apiFetch('/admin/sources/upload', { method: 'POST', body: form });
+}
+
+export function replaceAdminSourceFile(id: string, form: FormData): Promise<AdminSource> {
+  return apiFetch(`/admin/sources/${encodeURIComponent(id)}/file`, { method: 'PUT', body: form });
 }
 
 export function fetchAdminChannels(params: { search?: string; available?: string; visible?: string } = {}): Promise<{ items: AdminChannel[] }> {

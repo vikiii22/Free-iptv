@@ -33,8 +33,12 @@ export function emptySyncStats(): SourceSyncStats {
 
 @Schema({ collection: 'sources', timestamps: true, versionKey: false })
 export class Source {
-  @Prop({ type: String, required: true, trim: true, unique: true })
+  @Prop({ type: String, required: true, trim: true })
   name: string;
+
+  /** Propietario de la lista; null = fuente global visible para todos. */
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'User', default: null, index: true })
+  ownerId: Types.ObjectId | null;
 
   @Prop({ type: String, enum: ['url', 'upload'], required: true })
   type: SourceType;
@@ -81,3 +85,4 @@ export class Source {
 
 export type SourceDocument = HydratedDocument<Source>;
 export const SourceSchema = SchemaFactory.createForClass(Source);
+SourceSchema.index({ ownerId: 1, name: 1 }, { unique: true });

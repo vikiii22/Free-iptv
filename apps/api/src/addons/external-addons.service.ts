@@ -256,17 +256,22 @@ export class ExternalAddonsService implements OnApplicationBootstrap {
     }
   }
 
-  async catalog(type: string, id: string, extra: { search?: string; skip?: number }, addonId?: string): Promise<AddonCatalogItemDto[]> {
+  async catalog(type: string, id: string, extra: { search?: string; skip?: number }, addonId?: string, userId?: string): Promise<AddonCatalogItemDto[]> {
     const addons = addonId ? [this.registry.get(addonId)].filter((item): item is Addon => Boolean(item)) : this.registry.list();
     const items: AddonCatalogItemDto[] = [];
     for (const addon of addons) {
       if (!addon.catalog) continue;
       if (!addon.manifest.catalogs.some((catalog) => catalog.type === type && catalog.id === id)) continue;
       try {
-        const result = await addon.catalog(type, id, {
-          ...(extra.search?.trim() ? { search: extra.search.trim() } : {}),
-          ...(extra.skip !== undefined ? { skip: String(extra.skip) } : {}),
-        });
+        const result = await addon.catalog(
+          type,
+          id,
+          {
+            ...(extra.search?.trim() ? { search: extra.search.trim() } : {}),
+            ...(extra.skip !== undefined ? { skip: String(extra.skip) } : {}),
+          },
+          { userId },
+        );
         for (const meta of result.metas ?? []) {
           if (items.length >= 100) break;
           items.push({
@@ -288,19 +293,19 @@ export class ExternalAddonsService implements OnApplicationBootstrap {
     return items;
   }
 
-  async meta(type: string, id: string, addonId?: string): Promise<{ addonId: string; meta: Record<string, unknown> }> {
+  async meta(type: string, id: string, addonId?: string, userId?: string): Promise<{ addonId: string; meta: Record<string, unknown> }> {
     let addon: Addon | undefined;
     if (addonId) {
       addon = this.registry.get(addonId);
       if (!addon?.meta) throw new AppException('ADDON_META_NOT_FOUND', 404, 'No se encontró la ficha solicitada');
-      const response = await addon.meta(type, id);
+      const response = await addon.meta(type, id, { userId });
       return { addonId: addon.manifest.id, meta: response.meta as unknown as Record<string, unknown> };
     }
-    return this.registry.meta(type, id) as Promise<{ addonId: string; meta: Record<string, unknown> }>;
+    return this.registry.meta(type, id, { userId }) as Promise<{ addonId: string; meta: Record<string, unknown> }>;
   }
 
-  async streams(type: string, id: string): Promise<AddonStreamDescriptorDto[]> {
-    const resolved = await this.registry.stream(type, id);
+  async streams(type: string, id: string, userId?: string): Promise<AddonStreamDescriptorDto[]> {
+    const resolved = await this.registry.stream(type, id, { userId });
     return resolved.map((item, index) => ({
       index,
       addonId: item.addonId,
@@ -313,7 +318,7 @@ export class ExternalAddonsService implements OnApplicationBootstrap {
   }
 
   async playback(user: AuthUser, dto: AddonPlaybackDto): Promise<AddonPlaybackTicketDto> {
-    const resolved = (await this.registry.stream(dto.type, dto.id)).filter((item) =>
+    const resolved = (await this.registry.stream(dto.type, dto.id, { userId: user.id })).filter((item) =>
       dto.addonId ? item.addonId === dto.addonId : true,
     );
     const candidate = resolved[dto.index];

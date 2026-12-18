@@ -129,7 +129,25 @@ export class EpgService {
     const plan = await this.plansService.resolveForUser(userId);
     const planFilter = this.plansService.channelFilter(plan);
     const allowCatchupPlan = this.plansService.allowCatchup(plan);
-    const channelQuery = { available: true, isVisible: true, ...planFilter };
+    const allowedIds = await this.channelsService.getAllowedSourceIds(userId);
+    if (allowedIds.size === 0) {
+      return {
+        date: day.date,
+        startAt: day.startAt.toISOString(),
+        endAt: day.endAt.toISOString(),
+        timezoneOffsetMinutes: tzOffset,
+        truncated: false,
+        totalChannels: 0,
+        channels: [],
+      };
+    }
+    const allowedOids = [...allowedIds].map((id) => new Types.ObjectId(id));
+    const channelQuery = {
+      available: true,
+      isVisible: true,
+      'offers.sourceId': { $in: allowedOids },
+      ...planFilter,
+    };
     const [channels, totalChannels, sourceMap] = await Promise.all([
       this.channelModel
         .find(channelQuery)
@@ -138,7 +156,7 @@ export class EpgService {
         .lean()
         .exec() as unknown as Promise<ChannelLean[]>,
       this.channelModel.countDocuments(channelQuery).exec(),
-      this.channelsService.getSourceInfoMap(),
+      this.channelsService.getSourceInfoMap(allowedIds),
     ]);
     const epgIds = [...new Set(channels.map((channel) => channel.epgId).filter((id): id is string => Boolean(id)))];
     const minStart = new Date(day.startAt.getTime() - 48 * 3_600_000);
@@ -187,13 +205,21 @@ export class EpgService {
     if (!isValidObjectId(channelId)) return [];
     const day = this.resolveDay(date, tzOffset);
     const plan = await this.plansService.resolveForUser(userId);
+    const allowedIds = await this.channelsService.getAllowedSourceIds(userId);
+    if (allowedIds.size === 0) return [];
     const channel = await this.channelModel
-      .findOne({ _id: new Types.ObjectId(channelId), isVisible: true, available: true, ...this.plansService.channelFilter(plan) })
+      .findOne({
+        _id: new Types.ObjectId(channelId),
+        isVisible: true,
+        available: true,
+        'offers.sourceId': { $in: [...allowedIds].map((id) => new Types.ObjectId(id)) },
+        ...this.plansService.channelFilter(plan),
+      })
       .select('_id epgId offers')
       .lean()
       .exec();
     if (!channel?.epgId) return [];
-    const sourceMap = await this.channelsService.getSourceInfoMap();
+    const sourceMap = await this.channelsService.getSourceInfoMap(allowedIds);
     const catchup = this.plansService.allowCatchup(plan)
       ? pickPlayableOffer(channel.offers ?? [], sourceMap)?.catchup
       : undefined;
@@ -231,13 +257,21 @@ export class EpgService {
     const epgIds = [...new Set(programs.map((program) => program.channelTvgId))];
     const plan = await this.plansService.resolveForUser(userId);
     const allowCatchupPlan = this.plansService.allowCatchup(plan);
+    const allowedIds = await this.channelsService.getAllowedSourceIds(userId);
+    if (allowedIds.size === 0) return [];
     const [channels, sourceMap] = await Promise.all([
       this.channelModel
-        .find({ available: true, isVisible: true, epgId: { $in: epgIds }, ...this.plansService.channelFilter(plan) })
+        .find({
+          available: true,
+          isVisible: true,
+          epgId: { $in: epgIds },
+          'offers.sourceId': { $in: [...allowedIds].map((id) => new Types.ObjectId(id)) },
+          ...this.plansService.channelFilter(plan),
+        })
         .sort({ number: 1 })
         .lean()
         .exec() as unknown as Promise<ChannelLean[]>,
-      this.channelsService.getSourceInfoMap(),
+      this.channelsService.getSourceInfoMap(allowedIds),
     ]);
     const channelByEpgId = new Map<string, ChannelLean>();
     for (const channel of channels) {
@@ -269,12 +303,20 @@ export class EpgService {
     const program = (await this.programModel.findById(programId).lean().exec()) as unknown as ProgramLean | null;
     if (!program) throw new AppException('PROGRAM_NOT_FOUND', 404, 'Programa no encontrado');
     const plan = await this.plansService.resolveForUser(userId);
+    const allowedIds = await this.channelsService.getAllowedSourceIds(userId);
+    if (allowedIds.size === 0) throw new AppException('PROGRAM_NOT_FOUND', 404, 'Programa no encontrado');
     const channel = (await this.channelModel
-      .findOne({ epgId: program.channelTvgId, available: true, isVisible: true, ...this.plansService.channelFilter(plan) })
+      .findOne({
+        epgId: program.channelTvgId,
+        available: true,
+        isVisible: true,
+        'offers.sourceId': { $in: [...allowedIds].map((id) => new Types.ObjectId(id)) },
+        ...this.plansService.channelFilter(plan),
+      })
       .lean()
       .exec()) as unknown as ChannelLean | null;
     if (!channel) throw new AppException('PROGRAM_NOT_FOUND', 404, 'Programa no encontrado');
-    const sourceMap = await this.channelsService.getSourceInfoMap();
+    const sourceMap = await this.channelsService.getSourceInfoMap(allowedIds);
     const active = pickPlayableOffer(channel.offers ?? [], sourceMap);
     return { program, channel, catchup: active?.catchup, allowCatchupPlan: this.plansService.allowCatchup(plan) };
   }
@@ -299,7 +341,7 @@ export class EpgService {
     if (!allowCatchupPlan) {
       throw new AppException('CATCHUP_NOT_AVAILABLE', 409, 'Tu plan no incluye catch-up');
     }
-    const playable = await this.channelsService.getPlayableStream(String(channel._id));
+    const playable = await this.channelsService.getPlayableStream(String(channel._id), user.id);
     if (!playable) {
       throw new AppException('CATCHUP_NOT_AVAILABLE', 409, 'El catch-up no está disponible para este programa');
     }

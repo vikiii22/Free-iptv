@@ -83,9 +83,22 @@ export class ChannelsService {
     private readonly plansService: PlansService,
   ) {}
 
-  async getSourceInfoMap(): Promise<Map<string, SourceInfo>> {
+  async getAllowedSourceIds(userId?: string): Promise<Set<string>> {
+    const owner = userId && isValidObjectId(userId) ? new Types.ObjectId(userId) : null;
+    const filter: Record<string, unknown> = {
+      enabled: true,
+      $or: [{ ownerId: null }, ...(owner ? [{ ownerId: owner }] : [])],
+    };
+    const sources = await this.sourceModel.find(filter).select('_id').lean().exec();
+    return new Set(sources.map((source) => String(source._id)));
+  }
+
+  async getSourceInfoMap(allowedIds?: Set<string>): Promise<Map<string, SourceInfo>> {
+    if (allowedIds && allowedIds.size === 0) return new Map();
+    const filter: Record<string, unknown> = {};
+    if (allowedIds) filter._id = { $in: [...allowedIds].filter(isValidObjectId).map((id) => new Types.ObjectId(id)) };
     const sources = await this.sourceModel
-      .find({})
+      .find(filter)
       .select('_id name enabled priority createdAt')
       .lean()
       .exec();
@@ -117,11 +130,21 @@ export class ChannelsService {
   async getChannelCategories(userId?: string): Promise<LiveChannelCategoryDto[]> {
     const plan = userId ? await this.plansService.resolveForUser(userId) : null;
     const planFilter = this.plansService.channelFilter(plan);
+    const allowedIds = await this.getAllowedSourceIds(userId);
+    if (allowedIds.size === 0) return [];
     const [categories, counts] = await Promise.all([
       this.categoryModel.find({ type: 'live', visible: true }).sort({ sort: 1, name: 1 }).lean().exec(),
       this.channelModel
         .aggregate<{ _id: Types.ObjectId; count: number }>([
-          { $match: { available: true, isVisible: true, categoryId: { $ne: null }, ...planFilter } },
+          {
+            $match: {
+              available: true,
+              isVisible: true,
+              categoryId: { $ne: null },
+              'offers.sourceId': { $in: [...allowedIds].map((id) => new Types.ObjectId(id)) },
+              ...planFilter,
+            },
+          },
           { $group: { _id: '$categoryId', count: { $sum: 1 } } },
         ])
         .exec(),
@@ -142,7 +165,14 @@ export class ChannelsService {
     if (query.favoritesOnly && favoriteIds.size === 0) return [];
 
     const plan = await this.plansService.resolveForUser(userId);
-    const filter: Record<string, unknown> = { available: true, isVisible: true, ...this.plansService.channelFilter(plan) };
+    const allowedIds = await this.getAllowedSourceIds(userId);
+    if (allowedIds.size === 0) return [];
+    const filter: Record<string, unknown> = {
+      available: true,
+      isVisible: true,
+      'offers.sourceId': { $in: [...allowedIds].map((id) => new Types.ObjectId(id)) },
+      ...this.plansService.channelFilter(plan),
+    };
     if (query.categoryId) filter.categoryId = new Types.ObjectId(query.categoryId);
     if (query.search?.trim()) {
       filter.name = { $regex: escapeRegex(query.search.trim()), $options: 'i' };
@@ -155,7 +185,7 @@ export class ChannelsService {
 
     const [channels, sourceMap] = await Promise.all([
       this.channelModel.find(filter).sort({ number: 1 }).limit(2000).lean().exec(),
-      this.getSourceInfoMap(),
+      this.getSourceInfoMap(allowedIds),
     ]);
     const categoryNames = await this.getCategoryNameMap(channels.map((channel) => channel.categoryId && String(channel.categoryId)));
     const epgIds = [...new Set(channels.map((channel) => channel.epgId).filter((id): id is string => Boolean(id)))];
@@ -217,8 +247,14 @@ export class ChannelsService {
     if (!isValidObjectId(channelId)) {
       throw new AppException('CHANNEL_NOT_FOUND', 404, 'Canal no encontrado');
     }
+    const allowedIds = await this.getAllowedSourceIds(userId);
+    if (allowedIds.size === 0) throw new AppException('CHANNEL_NOT_FOUND', 404, 'Canal no encontrado');
     const channel = await this.channelModel
-      .findOne({ _id: new Types.ObjectId(channelId), isVisible: true })
+      .findOne({
+        _id: new Types.ObjectId(channelId),
+        isVisible: true,
+        'offers.sourceId': { $in: [...allowedIds].map((id) => new Types.ObjectId(id)) },
+      })
       .select('_id categoryId')
       .lean()
       .exec();
@@ -237,11 +273,13 @@ export class ChannelsService {
   }
 
   /** Resolución de stream para el addon interno. Nunca debe exponerse directamente por HTTP. */
-  async getPlayableStream(channelId: string): Promise<PlayableChannelStream | null> {
+  async getPlayableStream(channelId: string, userId?: string): Promise<PlayableChannelStream | null> {
     if (!isValidObjectId(channelId)) return null;
+    const allowedIds = await this.getAllowedSourceIds(userId);
+    if (allowedIds.size === 0) return null;
     const channel = await this.channelModel.findById(channelId).lean().exec();
     if (!channel || !channel.isVisible || !channel.available) return null;
-    const sourceMap = await this.getSourceInfoMap();
+    const sourceMap = await this.getSourceInfoMap(allowedIds);
     const active = pickPlayableOffer(channel.offers ?? [], sourceMap);
     if (!active) return null;
 

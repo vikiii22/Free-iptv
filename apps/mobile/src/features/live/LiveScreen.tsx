@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -54,6 +55,7 @@ export function LiveScreen(): React.JSX.Element {
   const { colors, radii } = useTheme();
   const { t } = useI18n();
   const queryClient = useQueryClient();
+  const router = useRouter();
 
   const [searchInput, setSearchInput] = useState('');
   const search = useDebouncedValue(searchInput, 250);
@@ -501,10 +503,22 @@ export function LiveScreen(): React.JSX.Element {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.pageHeader}>
-          <Text variant="h1">{t('live.title')}</Text>
-          <Text variant="body" color="textMuted">
-            {t('live.subtitle')}
-          </Text>
+          <View style={styles.pageHeaderRow}>
+            <View style={{ flex: 1, gap: 4 }}>
+              <Text variant="h1">{t('live.title')}</Text>
+              <Text variant="body" color="textMuted">
+                {t('live.subtitle')}
+              </Text>
+            </View>
+            <Button
+              testID="live-my-sources"
+              label={t('live.mySources')}
+              icon="list-outline"
+              size="sm"
+              variant="secondary"
+              onPress={() => router.push('/my-sources' as never)}
+            />
+          </View>
         </View>
 
         {playerBlock}
@@ -522,6 +536,7 @@ const styles = StyleSheet.create({
   main: { flex: 1, minWidth: 0 },
   mainContent: { width: '100%', maxWidth: 1280, alignSelf: 'center' },
   pageHeader: { gap: 4 },
+  pageHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
   playerFrame: { width: '100%', overflow: 'hidden', borderWidth: 1, position: 'relative' },
   overlay: {
     position: 'absolute',

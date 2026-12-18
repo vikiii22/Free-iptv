@@ -27,13 +27,17 @@ export class AddonsController {
 
   @Get('catalog')
   @ApiOkResponse({ type: Object })
-  async catalog(@Query() query: AddonCatalogQueryDto): Promise<{ items: AddonCatalogItemDto[] }> {
+  async catalog(
+    @CurrentUser() user: AuthUser,
+    @Query() query: AddonCatalogQueryDto,
+  ): Promise<{ items: AddonCatalogItemDto[] }> {
     return {
       items: await this.addonsService.catalog(
         query.type,
         query.id,
         { search: query.search, skip: query.skip },
         query.addonId,
+        user.id,
       ),
     };
   }
@@ -41,17 +45,22 @@ export class AddonsController {
   @Get('meta/:type/:id')
   @ApiOkResponse({ type: Object })
   meta(
+    @CurrentUser() user: AuthUser,
     @Param('type') type: string,
     @Param('id') id: string,
     @Query() query: AddonMetaQueryDto,
   ): Promise<{ addonId: string; meta: Record<string, unknown> }> {
-    return this.addonsService.meta(type, id, query.addonId);
+    return this.addonsService.meta(type, id, query.addonId, user.id);
   }
 
   @Get('streams/:type/:id')
   @ApiOkResponse({ type: AddonStreamsResponseDto })
-  async streams(@Param('type') type: string, @Param('id') id: string): Promise<AddonStreamsResponseDto> {
-    return { items: await this.addonsService.streams(type, id) };
+  async streams(
+    @CurrentUser() user: AuthUser,
+    @Param('type') type: string,
+    @Param('id') id: string,
+  ): Promise<AddonStreamsResponseDto> {
+    return { items: await this.addonsService.streams(type, id, user.id) };
   }
 
   @Post('playback')

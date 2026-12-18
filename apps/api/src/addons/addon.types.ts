@@ -78,13 +78,18 @@ export interface AddonStream {
   };
 }
 
+export interface AddonContext {
+  userId?: string;
+}
+
 export interface Addon {
   readonly manifest: AddonManifest;
   catalog?(
     type: string,
     id: string,
     extra?: Record<string, string>,
+    context?: AddonContext,
   ): Promise<{ metas: AddonMetaPreview[] }>;
-  meta?(type: string, id: string): Promise<{ meta: AddonMeta }>;
-  stream?(type: string, id: string): Promise<{ streams: AddonStream[] }>;
+  meta?(type: string, id: string, context?: AddonContext): Promise<{ meta: AddonMeta }>;
+  stream?(type: string, id: string, context?: AddonContext): Promise<{ streams: AddonStream[] }>;
 }

@@ -83,6 +83,14 @@ Invitación de demo: `JOSETE-DEMO` (100 usos). Cambia estas credenciales fuera d
 
 ## 2. Qué funciona
 
+### Listas M3U/M3U8 personales
+
+- Cada usuario puede añadir sus propias listas M3U/M3U8 desde **Ajustes → Mis listas M3U** o desde el botón **Mis listas** en TV en directo: por URL (se sincroniza automáticamente) o subiendo un archivo `.m3u/.m3u8` en web; puede editar nombre/URL, reemplazar archivo, activar/desactivar, sincronizar, borrar y pulsar **Ver canales en directo**.
+- Los canales de una lista personal aparecen en Directo/Guía **solo para su dueño**; el listado, categorías, EPG, catch-up, playback y addons filtran ofertas por fuentes globales habilitadas + fuentes personales del usuario. Las listas personales importan solo canales en directo (el VOD se ignora y se cuenta en `skipped`).
+- Límites: 10 listas personales por usuario, 10 MB por archivo, nombres únicos por propietario, URLs cifradas AES-256-GCM y nunca devueltas; validación SSRF y auditoría (`user_source.create|upload|update|replace_file|delete|sync`).
+- Administración ve todas las fuentes en **Contenido → Fuentes M3U** con etiqueta de propietario (Global o usuario/email) y puede editar nombre/URL/cron/prioridad/enabled, reemplazar el archivo subido, sincronizar, deshabilitar o eliminar cualquier lista, incluida la de un usuario.
+- Endpoints: `/api/v1/me/sources` (GET/POST URL/POST upload/PATCH/DELETE), `/api/v1/me/sources/:id/sync`, `/api/v1/me/sources/:id/file` (PUT); admin `/api/v1/admin/sources`, `/api/v1/admin/sources/:id/file` (PUT).
+
 ### Fase 6 — Addons HTTP externos
 
 - **Contrato Stremio v1 (subconjunto):** un addon se instala con la URL de su `manifest.json` y expone `catalog/{type}/{id}.json` (con `search`/`skip`), `meta/{type}/{id}.json` y `stream/{type}/{id}.json`. El servidor valida el manifest (id/version/name/resources/types/catalogs), limita respuestas a 2 MB y 8 s de timeout, y aplica `safeFetch`/validación SSRF en cada petición.
@@ -249,6 +257,7 @@ curl -X DELETE http://localhost:3000/api/v1/admin/sources/<ID> -H "Authorization
 - **Reproducción:** el cliente nunca recibe la URL del canal; recibe `proxyUrl` con token cifrado. El proxy solo acepta esos tokens (no URLs arbitrarias), revalida sesión/usuario/canal en cada petición, reescribe manifiestos HLS y reenvía `Range` y cabeceras del canal.
 - **Demo:** con `SEED_ON_START=true` (Compose o `npm run dev:api:memory`) se crea y sincroniza la fuente `Demo JoseteV` con 6 canales HLS públicos (con catch-up en `Mux Demo HD`), 6 películas MP4 y 2 series de 3 episodios con metadatos demo, y la fuente `Demo JoseteV EPG` con 144 programas para ayer/hoy/mañana. En la app: **Inicio** con hero/filas, **TV en directo** para zapping (`↑`/`↓` o número), **Guía de programación** para fechas/búsqueda/ficha/catch-up, **Películas y series** para catálogo/ficha/reproducción y **Mi lista** para favoritos y progreso.
 - **Catch-up:** el parser extrae `catchup`, `catchup-days`, `catchup-source`, `catchup-correction` y `catchup-timezone`; `POST /api/v1/epg/programs/:id/catchup` expande la plantilla, firma un ticket de proxy temporal y lo reproduce a través del mismo proxy HLS.
+- **Listas personales:** `GET/POST /api/v1/me/sources`, `POST /api/v1/me/sources/upload`, `PATCH/DELETE /api/v1/me/sources/:id`, `PUT /api/v1/me/sources/:id/file`, `POST /api/v1/me/sources/:id/sync`; admin `PUT /api/v1/admin/sources/:id/file`.
 - **Addons:** `GET /api/v1/addons`, `GET /api/v1/addons/catalog`, `GET /api/v1/addons/meta/:type/:id`, `GET /api/v1/addons/streams/:type/:id`, `POST /api/v1/addons/playback`; admin `GET/POST /api/v1/admin/addons`, `PATCH/DELETE /api/v1/admin/addons/:id`, `POST /api/v1/admin/addons/:id/refresh`.
 - **VOD, Home y parental:** `GET /api/v1/vod`, `GET /api/v1/vod/:id`, `PUT /api/v1/vod/:id/favorite`, `POST /api/v1/vod/:id/playback`, `GET /api/v1/my-list`, `GET /api/v1/home`, `GET/PUT /api/v1/me/parental`, `POST /api/v1/me/parental/pin|unlock`, `POST/PATCH /api/v1/playback/sessions` + `POST /api/v1/playback/sessions/:id/end`, `GET /api/v1/playback/continue|history`. Admin: `GET /api/v1/admin/vod`, `POST /api/v1/admin/vod/:id/enrich`, `POST /api/v1/admin/vod/enrich`, `GET/POST/PATCH/DELETE /api/v1/admin/home/hero|rows`, `PUT /api/v1/admin/settings/tmdb`, `POST /api/v1/admin/settings/tmdb/test`.
 

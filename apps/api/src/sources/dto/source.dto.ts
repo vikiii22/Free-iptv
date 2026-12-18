@@ -104,9 +104,43 @@ export class SourceSyncStatsDto {
   @ApiProperty() errors: number;
 }
 
+export class UpdateMySourceDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(80)
+  name?: string;
+
+  @ApiPropertyOptional({ description: 'Nueva URL http(s); solo fuentes de tipo url' })
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MinLength(8)
+  @MaxLength(2048)
+  url?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(80)
+  syncCron?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  enabled?: boolean;
+}
+
 export class SourceDto {
   @ApiProperty() id: string;
   @ApiProperty() name: string;
+  @ApiPropertyOptional({ nullable: true, description: 'Propietario; null en fuentes globales' }) ownerId?: string | null;
+  @ApiPropertyOptional({ nullable: true }) ownerEmail?: string | null;
+  @ApiPropertyOptional({ nullable: true }) ownerUsername?: string | null;
+  @ApiPropertyOptional() isPersonal?: boolean;
   @ApiProperty({ enum: ['url', 'upload'] }) type: 'url' | 'upload';
   @ApiProperty() enabled: boolean;
   @ApiProperty() priority: number;

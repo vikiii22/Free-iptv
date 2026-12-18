@@ -8,6 +8,7 @@ import {
   deleteAdminSource,
   fetchAdminEpgSources,
   fetchAdminSources,
+  replaceAdminSourceFile,
   syncAdminEpgSource,
   syncAdminSource,
   updateAdminEpgSource,
@@ -51,6 +52,12 @@ export function AdminSourcesPanel(): React.JSX.Element {
   const [name, setName] = useState('');
   const [url, setUrl] = useState('');
   const [syncCron, setSyncCron] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editUrl, setEditUrl] = useState('');
+  const [editCron, setEditCron] = useState('');
+  const [editPriority, setEditPriority] = useState('');
+  const [editEnabled, setEditEnabled] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -66,6 +73,10 @@ export function AdminSourcesPanel(): React.JSX.Element {
       await queryClient.invalidateQueries({ queryKey: ['admin', 'sources'] });
       await queryClient.invalidateQueries({ queryKey: ['admin', 'channels'] });
       await queryClient.invalidateQueries({ queryKey: ['admin', 'dashboard'] });
+      await queryClient.invalidateQueries({ queryKey: ['live'] });
+      await queryClient.invalidateQueries({ queryKey: ['channels'] });
+      await queryClient.invalidateQueries({ queryKey: ['epg'] });
+      await queryClient.invalidateQueries({ queryKey: ['addons'] });
     } catch (caught) {
       setError(translateApiError(caught, t));
     } finally {
@@ -75,12 +86,17 @@ export function AdminSourcesPanel(): React.JSX.Element {
 
   const create = (): void => {
     void run('create', async () => {
-      await createAdminSource({ name: name.trim(), url: url.trim(), ...(syncCron.trim() ? { syncCron: syncCron.trim() } : {}) });
+      const created = await createAdminSource({ name: name.trim(), url: url.trim(), ...(syncCron.trim() ? { syncCron: syncCron.trim() } : {}) });
       setName('');
       setUrl('');
       setSyncCron('');
       setCreating(false);
-      return t('admin.sources.created');
+      try {
+        const synced = await syncAdminSource(created.id);
+        return t('admin.sources.synced', { channels: synced.source.stats.channels ?? 0 });
+      } catch {
+        return t('admin.sources.createdSyncPending');
+      }
     });
   };
 
@@ -92,11 +108,62 @@ export function AdminSourcesPanel(): React.JSX.Element {
       form.append('name', name.trim() || file.name);
       if (syncCron.trim()) form.append('syncCron', syncCron.trim());
       form.append('file', file.blob, file.name);
-      await uploadAdminSource(form);
+      const created = await uploadAdminSource(form);
       setName('');
       setSyncCron('');
       setCreating(false);
-      return t('admin.sources.uploaded');
+      try {
+        const synced = await syncAdminSource(created.id);
+        return t('admin.sources.synced', { channels: synced.source.stats.channels ?? 0 });
+      } catch {
+        return t('admin.sources.uploaded');
+      }
+    });
+  };
+
+  const openEdit = (source: { id: string; name: string; type: string; syncCron: string; priority: number; enabled: boolean }): void => {
+    setEditingId(source.id);
+    setEditName(source.name);
+    setEditUrl('');
+    setEditCron(source.syncCron);
+    setEditPriority(String(source.priority));
+    setEditEnabled(source.enabled);
+    setError(null);
+    setMessage(null);
+  };
+
+  const saveEdit = (source: { id: string; type: string }): void => {
+    void run(`edit-${source.id}`, async () => {
+      await updateAdminSource(source.id, {
+        name: editName.trim(),
+        syncCron: editCron.trim(),
+        priority: Number(editPriority) || 100,
+        enabled: editEnabled,
+        ...(source.type === 'url' && editUrl.trim() ? { url: editUrl.trim() } : {}),
+      });
+      setEditingId(null);
+      try {
+        const synced = await syncAdminSource(source.id);
+        return t('admin.sources.synced', { channels: synced.source.stats.channels ?? 0 });
+      } catch {
+        return t('admin.sources.updatedSyncPending');
+      }
+    });
+  };
+
+  const replaceFile = (source: { id: string }): void => {
+    void run(`file-${source.id}`, async () => {
+      const file = await pickWebFile('.m3u,.m3u8,text/plain,application/vnd.apple.mpegurl');
+      if (!file) return;
+      const form = new FormData();
+      form.append('file', file.blob, file.name);
+      await replaceAdminSourceFile(source.id, form);
+      try {
+        const synced = await syncAdminSource(source.id);
+        return t('admin.sources.synced', { channels: synced.source.stats.channels ?? 0 });
+      } catch {
+        return t('admin.sources.updatedSyncPending');
+      }
     });
   };
 
@@ -134,11 +201,52 @@ export function AdminSourcesPanel(): React.JSX.Element {
           <Text variant="caption" color="textMuted">
             {t('admin.sources.stats', { channels: source.stats.channels, movies: source.stats.movies, series: source.stats.series, episodes: source.stats.episodes })}
           </Text>
+          <Text variant="caption" color="textMuted" testID={`admin-source-owner-${source.name}`}>
+            {t('admin.sources.owner')}: {source.ownerEmail ? `${source.ownerUsername ?? ''} (${source.ownerEmail})` : t('admin.sources.global')}
+          </Text>
           <Text variant="caption" color={source.lastSyncStatus === 'error' ? colors.danger : colors.textMuted}>
             {source.lastSyncStatus} · {formatDateTime(source.lastSyncAt)}
             {source.lastSyncError ? ` · ${source.lastSyncError}` : ''}
           </Text>
+          {editingId === source.id ? (
+            <View style={{ gap: 8 }} testID="admin-source-edit-form">
+              <TextField testID="admin-source-edit-name" label={t('admin.sources.name')} value={editName} onChangeText={setEditName} />
+              {source.type === 'url' ? (
+                <TextField
+                  testID="admin-source-edit-url"
+                  label={t('admin.sources.url')}
+                  value={editUrl}
+                  onChangeText={setEditUrl}
+                  autoCapitalize="none"
+                  placeholder={t('admin.sources.urlKeepHint')}
+                />
+              ) : null}
+              <TextField testID="admin-source-edit-cron" label={t('admin.sources.cron')} value={editCron} onChangeText={setEditCron} />
+              <TextField testID="admin-source-edit-priority" label={t('admin.sources.priority')} value={editPriority} onChangeText={setEditPriority} keyboardType="number-pad" />
+              <View style={styles.actions}>
+                <Button
+                  size="sm"
+                  variant={editEnabled ? 'primary' : 'secondary'}
+                  label={editEnabled ? t('admin.active') : t('admin.inactive')}
+                  onPress={() => setEditEnabled((value) => !value)}
+                />
+                <Button testID="admin-source-edit-save" label={t('common.save')} size="sm" loading={busy === `edit-${source.id}`} disabled={busy !== null || !editName.trim()} onPress={() => saveEdit(source)} />
+                {Platform.OS === 'web' && source.type === 'upload' ? (
+                  <Button testID="admin-source-replace-file" label={t('mySources.replaceFile')} size="sm" variant="secondary" loading={busy === `file-${source.id}`} onPress={() => replaceFile(source)} />
+                ) : null}
+                <Button label={t('common.cancel')} size="sm" variant="secondary" onPress={() => setEditingId(null)} />
+              </View>
+            </View>
+          ) : (
           <View style={styles.actions}>
+            <Button
+              testID={`admin-source-edit-${source.name}`}
+              label={t('admin.edit')}
+              size="sm"
+              variant="secondary"
+              disabled={busy !== null}
+              onPress={() => openEdit(source)}
+            />
             <Button
               testID={`admin-source-sync-${source.name}`}
               label={t('admin.sources.syncNow')}
@@ -168,6 +276,7 @@ export function AdminSourcesPanel(): React.JSX.Element {
               onPress={() => void run(`delete-${source.id}`, async () => { await deleteAdminSource(source.id); })}
             />
           </View>
+          )}
         </Panel>
       ))}
     </ScrollView>
