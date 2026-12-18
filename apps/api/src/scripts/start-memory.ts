@@ -22,6 +22,8 @@ async function main(): Promise<void> {
   process.env.SEED_ON_START = 'true';
   process.env.CORS_ORIGINS = 'http://localhost:8081,http://localhost:8080';
   process.env.WEB_PUBLIC_URL = 'http://localhost:8081';
+  process.env.PUBLIC_API_URL = `http://localhost:${process.env.PORT}/api/v1`;
+  process.env.HEALTH_CHECK_CRON = '*/5 * * * *';
   process.env.THEME_FILE = fileURLToPath(new URL('../../../../theme.json', import.meta.url));
   process.env.FEATURE_LIVE = 'true';
   process.env.FEATURE_EPG = 'true';

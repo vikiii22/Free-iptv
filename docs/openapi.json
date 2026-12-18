@@ -664,6 +664,543 @@
         ]
       }
     },
+    "/api/v1/admin/users/{id}/approve": {
+      "post": {
+        "operationId": "AdminUsersController_approve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Usuario aprobado y activado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicUserDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/channels": {
+      "get": {
+        "operationId": "ChannelsController_list",
+        "parameters": [
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "categoryId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "favoritesOnly",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveChannelListDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "channels"
+        ]
+      }
+    },
+    "/api/v1/channels/categories": {
+      "get": {
+        "operationId": "ChannelsController_categories",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelCategoryListDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "channels"
+        ]
+      }
+    },
+    "/api/v1/channels/{id}/favorite": {
+      "put": {
+        "operationId": "ChannelsController_setFavorite",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetFavoriteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FavoriteStateDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "channels"
+        ]
+      }
+    },
+    "/api/v1/channels/{id}/programs": {
+      "get": {
+        "operationId": "ChannelsController_programs",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "date",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Programación del día (se completa en Fase 3)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelProgramsDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "channels"
+        ]
+      }
+    },
+    "/api/v1/admin/channels": {
+      "get": {
+        "operationId": "AdminChannelsController_list",
+        "parameters": [
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "available",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "sourceId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminChannelListDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/channels/{id}": {
+      "patch": {
+        "operationId": "AdminChannelsController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAdminChannelDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminChannelDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/proxy/stream": {
+      "get": {
+        "operationId": "ProxyController_stream",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Manifiesto HLS reescrito o contenido del stream (requiere token cifrado)"
+          }
+        },
+        "tags": [
+          "proxy"
+        ]
+      }
+    },
+    "/api/v1/channels/{id}/playback": {
+      "post": {
+        "operationId": "PlaybackController_createTicket",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaybackTicketDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "playback"
+        ]
+      }
+    },
+    "/api/v1/admin/sources": {
+      "get": {
+        "operationId": "AdminSourcesController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceListDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "admin"
+        ]
+      },
+      "post": {
+        "operationId": "AdminSourcesController_createUrl",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateUrlSourceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/sources/upload": {
+      "post": {
+        "operationId": "AdminSourcesController_upload",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/sources/{id}": {
+      "patch": {
+        "operationId": "AdminSourcesController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSourceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "admin"
+        ]
+      },
+      "delete": {
+        "operationId": "AdminSourcesController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Fuente eliminada; sus ofertas dejan de estar disponibles"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/sources/{id}/sync": {
+      "post": {
+        "operationId": "AdminSourcesController_syncNow",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncNowResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/health": {
       "get": {
         "operationId": "HealthController_health",
@@ -678,6 +1215,35 @@
         },
         "tags": [
           "health"
+        ]
+      }
+    },
+    "/api/v1/admin/health/check": {
+      "post": {
+        "operationId": "AdminHealthController_check",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckHealthDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Resultado de la comprobación de salud de streams"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "admin"
         ]
       }
     },
@@ -1804,6 +2370,661 @@
           "note": {
             "type": "string",
             "maxLength": 120
+          }
+        }
+      },
+      "EpgProgramSummaryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "object",
+            "nullable": true
+          },
+          "category": {
+            "type": "object",
+            "nullable": true
+          },
+          "icon": {
+            "type": "object",
+            "nullable": true
+          },
+          "startAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "rating": {
+            "type": "object",
+            "nullable": true,
+            "description": "Etiqueta de rating (TP, +7, +12...)"
+          },
+          "isLive": {
+            "type": "boolean"
+          },
+          "catchupAvailable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "startAt",
+          "endAt",
+          "isLive",
+          "catchupAvailable"
+        ]
+      },
+      "LiveChannelDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "number": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "logo": {
+            "type": "object",
+            "nullable": true
+          },
+          "categoryId": {
+            "type": "object",
+            "nullable": true
+          },
+          "categoryName": {
+            "type": "object",
+            "nullable": true
+          },
+          "tvgId": {
+            "type": "object",
+            "nullable": true
+          },
+          "language": {
+            "type": "object",
+            "nullable": true
+          },
+          "hasCatchup": {
+            "type": "boolean"
+          },
+          "isFavorite": {
+            "type": "boolean"
+          },
+          "healthStatus": {
+            "type": "string",
+            "enum": [
+              "unknown",
+              "online",
+              "offline"
+            ]
+          },
+          "currentProgram": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EpgProgramSummaryDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "name",
+          "hasCatchup",
+          "isFavorite",
+          "healthStatus"
+        ]
+      },
+      "LiveChannelListDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LiveChannelDto"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "LiveChannelCategoryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "count": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "count"
+        ]
+      },
+      "ChannelCategoryListDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LiveChannelCategoryDto"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "SetFavoriteDto": {
+        "type": "object",
+        "properties": {
+          "favorite": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "favorite"
+        ]
+      },
+      "FavoriteStateDto": {
+        "type": "object",
+        "properties": {
+          "favorite": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "favorite"
+        ]
+      },
+      "ChannelProgramsDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EpgProgramSummaryDto"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "ChannelHealthDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "unknown",
+              "online",
+              "offline"
+            ]
+          },
+          "lastCheckedAt": {
+            "type": "object",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "lastError": {
+            "type": "object",
+            "nullable": true
+          },
+          "latencyMs": {
+            "type": "object",
+            "nullable": true
+          },
+          "consecutiveFailures": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "status",
+          "consecutiveFailures"
+        ]
+      },
+      "AdminChannelOfferDto": {
+        "type": "object",
+        "properties": {
+          "sourceId": {
+            "type": "string"
+          },
+          "sourceName": {
+            "type": "object",
+            "nullable": true
+          },
+          "priority": {
+            "type": "object",
+            "description": "Prioridad efectiva de la fuente (menor = antes)"
+          },
+          "healthy": {
+            "type": "object",
+            "nullable": true
+          },
+          "catchupSupported": {
+            "type": "boolean"
+          },
+          "lastSeenAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "sourceId",
+          "priority",
+          "catchupSupported",
+          "lastSeenAt"
+        ]
+      },
+      "AdminChannelDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "dedupeKey": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "number": {
+            "type": "number"
+          },
+          "logo": {
+            "type": "object",
+            "nullable": true
+          },
+          "categoryId": {
+            "type": "object",
+            "nullable": true
+          },
+          "categoryName": {
+            "type": "object",
+            "nullable": true
+          },
+          "tvgId": {
+            "type": "object",
+            "nullable": true
+          },
+          "epgId": {
+            "type": "object",
+            "nullable": true
+          },
+          "language": {
+            "type": "object",
+            "nullable": true
+          },
+          "groupTitle": {
+            "type": "string"
+          },
+          "isVisible": {
+            "type": "boolean"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "health": {
+            "$ref": "#/components/schemas/ChannelHealthDto"
+          },
+          "offers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminChannelOfferDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "dedupeKey",
+          "name",
+          "number",
+          "groupTitle",
+          "isVisible",
+          "available",
+          "health",
+          "offers"
+        ]
+      },
+      "AdminChannelListDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminChannelDto"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "UpdateAdminChannelDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "logo": {
+            "type": "string",
+            "description": "URL de logo; cadena vacía para quitarlo"
+          },
+          "categoryId": {
+            "type": "object",
+            "nullable": true,
+            "description": "ID de categoría live; null para desasignar"
+          },
+          "number": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 99999
+          },
+          "isVisible": {
+            "type": "boolean"
+          },
+          "epgId": {
+            "type": "string",
+            "description": "ID de canal en XMLTV; cadena vacía para volver a tvg-id"
+          }
+        }
+      },
+      "PlaybackChannelInfoDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "number": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "number"
+        ]
+      },
+      "PlaybackTicketDto": {
+        "type": "object",
+        "properties": {
+          "proxyUrl": {
+            "type": "string",
+            "description": "URL del proxy HLS con token cifrado de corta duración; nunca es la URL original"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "live"
+            ]
+          },
+          "channel": {
+            "$ref": "#/components/schemas/PlaybackChannelInfoDto"
+          }
+        },
+        "required": [
+          "proxyUrl",
+          "expiresAt",
+          "mode",
+          "channel"
+        ]
+      },
+      "SourceSyncStatsDto": {
+        "type": "object",
+        "properties": {
+          "channels": {
+            "type": "number"
+          },
+          "channelsNew": {
+            "type": "number"
+          },
+          "channelsUpdated": {
+            "type": "number"
+          },
+          "channelsRemoved": {
+            "type": "number"
+          },
+          "movies": {
+            "type": "number"
+          },
+          "series": {
+            "type": "number"
+          },
+          "episodes": {
+            "type": "number"
+          },
+          "skipped": {
+            "type": "number"
+          },
+          "errors": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "channels",
+          "channelsNew",
+          "channelsUpdated",
+          "channelsRemoved",
+          "movies",
+          "series",
+          "episodes",
+          "skipped",
+          "errors"
+        ]
+      },
+      "SourceDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "url",
+              "upload"
+            ]
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "priority": {
+            "type": "number"
+          },
+          "syncCron": {
+            "type": "string"
+          },
+          "hasUrl": {
+            "type": "boolean",
+            "description": "Hay URL configurada (nunca se devuelve la URL)"
+          },
+          "hasFile": {
+            "type": "boolean",
+            "description": "Hay fichero subido o asset local (nunca se devuelve la ruta)"
+          },
+          "lastSyncStatus": {
+            "type": "string",
+            "enum": [
+              "never",
+              "ok",
+              "error"
+            ]
+          },
+          "lastSyncError": {
+            "type": "object",
+            "nullable": true
+          },
+          "lastSyncAt": {
+            "type": "object",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "nextSyncAt": {
+            "type": "object",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "stats": {
+            "$ref": "#/components/schemas/SourceSyncStatsDto"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "type",
+          "enabled",
+          "priority",
+          "syncCron",
+          "hasUrl",
+          "hasFile",
+          "lastSyncStatus",
+          "stats",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "SourceListDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourceDto"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "CreateUrlSourceDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Mi lista IPTV"
+          },
+          "url": {
+            "type": "string",
+            "description": "URL http(s) del fichero M3U/M3U8; se guarda cifrada y no se devuelve"
+          },
+          "syncCron": {
+            "type": "string",
+            "default": "0 4 * * *",
+            "description": "Expresión cron de sincronización"
+          },
+          "priority": {
+            "type": "number",
+            "default": 100,
+            "minimum": 0,
+            "maximum": 10000
+          },
+          "enabled": {
+            "type": "boolean",
+            "default": true
+          }
+        },
+        "required": [
+          "name",
+          "url"
+        ]
+      },
+      "UpdateSourceDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "description": "Nueva URL http(s); solo fuentes de tipo url"
+          },
+          "syncCron": {
+            "type": "string"
+          },
+          "priority": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10000
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SyncNowResponseDto": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/SourceDto"
+          },
+          "stats": {
+            "$ref": "#/components/schemas/SourceSyncStatsDto"
+          }
+        },
+        "required": [
+          "source",
+          "stats"
+        ]
+      },
+      "CheckHealthDto": {
+        "type": "object",
+        "properties": {
+          "channelId": {
+            "type": "string",
+            "description": "Si se indica, solo se comprueba ese canal"
+          },
+          "limit": {
+            "type": "number",
+            "default": 20,
+            "minimum": 1,
+            "maximum": 200,
+            "description": "Canales a comprobar si no se indica channelId"
           }
         }
       },

@@ -276,6 +276,214 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/users/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AdminUsersController_approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ChannelsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/channels/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ChannelsController_categories"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/channels/{id}/favorite": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["ChannelsController_setFavorite"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/channels/{id}/programs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ChannelsController_programs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AdminChannelsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/channels/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["AdminChannelsController_update"];
+        trace?: never;
+    };
+    "/api/v1/proxy/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProxyController_stream"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/channels/{id}/playback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PlaybackController_createTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AdminSourcesController_list"];
+        put?: never;
+        post: operations["AdminSourcesController_createUrl"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/sources/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AdminSourcesController_upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/sources/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["AdminSourcesController_remove"];
+        options?: never;
+        head?: never;
+        patch: operations["AdminSourcesController_update"];
+        trace?: never;
+    };
+    "/api/v1/admin/sources/{id}/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AdminSourcesController_syncNow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -286,6 +494,22 @@ export interface paths {
         get: operations["HealthController_health"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/health/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AdminHealthController_check"];
         delete?: never;
         options?: never;
         head?: never;
@@ -634,6 +858,196 @@ export interface components {
             /** Format: date-time */
             expiresAt?: string;
             note?: string;
+        };
+        EpgProgramSummaryDto: {
+            id: string;
+            title: string;
+            description?: Record<string, never> | null;
+            category?: Record<string, never> | null;
+            icon?: Record<string, never> | null;
+            /** Format: date-time */
+            startAt: string;
+            /** Format: date-time */
+            endAt: string;
+            /** @description Etiqueta de rating (TP, +7, +12...) */
+            rating?: Record<string, never> | null;
+            isLive: boolean;
+            catchupAvailable: boolean;
+        };
+        LiveChannelDto: {
+            id: string;
+            number: number;
+            name: string;
+            logo?: Record<string, never> | null;
+            categoryId?: Record<string, never> | null;
+            categoryName?: Record<string, never> | null;
+            tvgId?: Record<string, never> | null;
+            language?: Record<string, never> | null;
+            hasCatchup: boolean;
+            isFavorite: boolean;
+            /** @enum {string} */
+            healthStatus: "unknown" | "online" | "offline";
+            currentProgram?: components["schemas"]["EpgProgramSummaryDto"] | null;
+        };
+        LiveChannelListDto: {
+            items: components["schemas"]["LiveChannelDto"][];
+        };
+        LiveChannelCategoryDto: {
+            id: string;
+            name: string;
+            slug: string;
+            count: number;
+        };
+        ChannelCategoryListDto: {
+            items: components["schemas"]["LiveChannelCategoryDto"][];
+        };
+        SetFavoriteDto: {
+            favorite: boolean;
+        };
+        FavoriteStateDto: {
+            favorite: boolean;
+        };
+        ChannelProgramsDto: {
+            items: components["schemas"]["EpgProgramSummaryDto"][];
+        };
+        ChannelHealthDto: {
+            /** @enum {string} */
+            status: "unknown" | "online" | "offline";
+            /** Format: date-time */
+            lastCheckedAt?: Record<string, never> | null;
+            lastError?: Record<string, never> | null;
+            latencyMs?: Record<string, never> | null;
+            consecutiveFailures: number;
+        };
+        AdminChannelOfferDto: {
+            sourceId: string;
+            sourceName?: Record<string, never> | null;
+            /** @description Prioridad efectiva de la fuente (menor = antes) */
+            priority: Record<string, never>;
+            healthy?: Record<string, never> | null;
+            catchupSupported: boolean;
+            /** Format: date-time */
+            lastSeenAt: string;
+        };
+        AdminChannelDto: {
+            id: string;
+            dedupeKey: string;
+            name: string;
+            number: number;
+            logo?: Record<string, never> | null;
+            categoryId?: Record<string, never> | null;
+            categoryName?: Record<string, never> | null;
+            tvgId?: Record<string, never> | null;
+            epgId?: Record<string, never> | null;
+            language?: Record<string, never> | null;
+            groupTitle: string;
+            isVisible: boolean;
+            available: boolean;
+            health: components["schemas"]["ChannelHealthDto"];
+            offers: components["schemas"]["AdminChannelOfferDto"][];
+        };
+        AdminChannelListDto: {
+            items: components["schemas"]["AdminChannelDto"][];
+        };
+        UpdateAdminChannelDto: {
+            name?: string;
+            /** @description URL de logo; cadena vacía para quitarlo */
+            logo?: string;
+            /** @description ID de categoría live; null para desasignar */
+            categoryId?: Record<string, never> | null;
+            number?: number;
+            isVisible?: boolean;
+            /** @description ID de canal en XMLTV; cadena vacía para volver a tvg-id */
+            epgId?: string;
+        };
+        PlaybackChannelInfoDto: {
+            id: string;
+            name: string;
+            number: number;
+        };
+        PlaybackTicketDto: {
+            /** @description URL del proxy HLS con token cifrado de corta duración; nunca es la URL original */
+            proxyUrl: string;
+            /** Format: date-time */
+            expiresAt: string;
+            /** @enum {string} */
+            mode: "live";
+            channel: components["schemas"]["PlaybackChannelInfoDto"];
+        };
+        SourceSyncStatsDto: {
+            channels: number;
+            channelsNew: number;
+            channelsUpdated: number;
+            channelsRemoved: number;
+            movies: number;
+            series: number;
+            episodes: number;
+            skipped: number;
+            errors: number;
+        };
+        SourceDto: {
+            id: string;
+            name: string;
+            /** @enum {string} */
+            type: "url" | "upload";
+            enabled: boolean;
+            priority: number;
+            syncCron: string;
+            /** @description Hay URL configurada (nunca se devuelve la URL) */
+            hasUrl: boolean;
+            /** @description Hay fichero subido o asset local (nunca se devuelve la ruta) */
+            hasFile: boolean;
+            /** @enum {string} */
+            lastSyncStatus: "never" | "ok" | "error";
+            lastSyncError?: Record<string, never> | null;
+            /** Format: date-time */
+            lastSyncAt?: Record<string, never> | null;
+            /** Format: date-time */
+            nextSyncAt?: Record<string, never> | null;
+            stats: components["schemas"]["SourceSyncStatsDto"];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        SourceListDto: {
+            items: components["schemas"]["SourceDto"][];
+        };
+        CreateUrlSourceDto: {
+            /** @example Mi lista IPTV */
+            name: string;
+            /** @description URL http(s) del fichero M3U/M3U8; se guarda cifrada y no se devuelve */
+            url: string;
+            /**
+             * @description Expresión cron de sincronización
+             * @default 0 4 * * *
+             */
+            syncCron: string;
+            /** @default 100 */
+            priority: number;
+            /** @default true */
+            enabled: boolean;
+        };
+        UpdateSourceDto: {
+            name?: string;
+            /** @description Nueva URL http(s); solo fuentes de tipo url */
+            url?: string;
+            syncCron?: string;
+            priority?: number;
+            enabled?: boolean;
+        };
+        SyncNowResponseDto: {
+            source: components["schemas"]["SourceDto"];
+            stats: components["schemas"]["SourceSyncStatsDto"];
+        };
+        CheckHealthDto: {
+            /** @description Si se indica, solo se comprueba ese canal */
+            channelId?: string;
+            /**
+             * @description Canales a comprobar si no se indica channelId
+             * @default 20
+             */
+            limit: number;
         };
         AppInfoDto: {
             name: string;
@@ -1150,6 +1564,333 @@ export interface operations {
             };
         };
     };
+    AdminUsersController_approve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Usuario aprobado y activado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicUserDto"];
+                };
+            };
+        };
+    };
+    ChannelsController_list: {
+        parameters: {
+            query?: {
+                search?: string;
+                categoryId?: string;
+                favoritesOnly?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveChannelListDto"];
+                };
+            };
+        };
+    };
+    ChannelsController_categories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelCategoryListDto"];
+                };
+            };
+        };
+    };
+    ChannelsController_setFavorite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetFavoriteDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FavoriteStateDto"];
+                };
+            };
+        };
+    };
+    ChannelsController_programs: {
+        parameters: {
+            query: {
+                date: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Programación del día (se completa en Fase 3) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelProgramsDto"];
+                };
+            };
+        };
+    };
+    AdminChannelsController_list: {
+        parameters: {
+            query?: {
+                search?: string;
+                available?: boolean;
+                sourceId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminChannelListDto"];
+                };
+            };
+        };
+    };
+    AdminChannelsController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAdminChannelDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminChannelDto"];
+                };
+            };
+        };
+    };
+    ProxyController_stream: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Manifiesto HLS reescrito o contenido del stream (requiere token cifrado) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PlaybackController_createTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaybackTicketDto"];
+                };
+            };
+        };
+    };
+    AdminSourcesController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceListDto"];
+                };
+            };
+        };
+    };
+    AdminSourcesController_createUrl: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateUrlSourceDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceDto"];
+                };
+            };
+        };
+    };
+    AdminSourcesController_upload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceDto"];
+                };
+            };
+        };
+    };
+    AdminSourcesController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Fuente eliminada; sus ofertas dejan de estar disponibles */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AdminSourcesController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSourceDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceDto"];
+                };
+            };
+        };
+    };
+    AdminSourcesController_syncNow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncNowResponseDto"];
+                };
+            };
+        };
+    };
     HealthController_health: {
         parameters: {
             query?: never;
@@ -1168,6 +1909,28 @@ export interface operations {
             };
             /** @description Base de datos no disponible */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AdminHealthController_check: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckHealthDto"];
+            };
+        };
+        responses: {
+            /** @description Resultado de la comprobación de salud de streams */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

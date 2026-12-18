@@ -41,6 +41,11 @@ services:
       ENCRYPTION_KEY: ${COMPOSE_ENCRYPTION_KEY:-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef}
       CORS_ORIGINS: http://localhost:8080
       WEB_PUBLIC_URL: http://localhost:8080
+      # URL pública del API para los clientes (tokens de proxy HLS, enlaces de correo)
+      PUBLIC_API_URL: http://localhost:8080/api/v1
+      STREAM_ENTRY_TOKEN_TTL_SECONDS: "120"
+      STREAM_CHILD_TOKEN_TTL_SECONDS: "14400"
+      HEALTH_CHECK_CRON: "*/5 * * * *"
       THEME_FILE: /app/theme.json
       UPLOAD_DIR: /app/uploads
       DEV_EXPOSE_AUTH_TOKENS: "true"
@@ -49,7 +54,7 @@ services:
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-Admin1234!}
       SEED_DEMO_EMAIL: ${SEED_DEMO_EMAIL:-demo@josetev.local}
       SEED_DEMO_PASSWORD: ${SEED_DEMO_PASSWORD:-Demo1234!}
-      FEATURE_LIVE: "false"
+      FEATURE_LIVE: "true"
       FEATURE_EPG: "false"
       FEATURE_VOD: "false"
       FEATURE_TMDB: "false"
