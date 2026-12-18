@@ -1,0 +1,78 @@
+{
+  "version": 1,
+  "brand": {
+    "name": "JoseteV",
+    "logo": "/brand/josetev-logo.svg",
+    "logoMark": "/brand/josetev-logo.svg",
+    "favicon": "/brand/favicon.png"
+  },
+  "login": {
+    "tagline": {
+      "es": "Tu televisión, a tu manera.",
+      "en": "Your TV, your way."
+    },
+    "title": {
+      "es": "Todo tu entretenimiento, en un solo lugar.",
+      "en": "All your entertainment, in one place."
+    },
+    "background": {
+      "type": "gradient",
+      "colors": ["#070B18", "#1B1250", "#0A3B45"],
+      "imageUrl": null,
+      "videoUrl": null,
+      "posterUrl": null
+    }
+  },
+  "fonts": {
+    "heading": "Sora",
+    "body": "Inter",
+    "scale": 1
+  },
+  "radii": {
+    "sm": 8,
+    "md": 12,
+    "lg": 18,
+    "xl": 26,
+    "pill": 999
+  },
+  "defaultScheme": "dark",
+  "supportedSchemes": ["dark", "light"],
+  "colorSchemes": {
+    "dark": {
+      "bg": "#070B18",
+      "surface": "#0F162C",
+      "surface2": "#18213F",
+      "border": "#2B3559",
+      "text": "#F4F6FF",
+      "textMuted": "#A9B3D4",
+      "primary": "#6C4DFF",
+      "onPrimary": "#FFFFFF",
+      "primaryText": "#A99CFF",
+      "accent": "#2EE6C5",
+      "onAccent": "#04231F",
+      "danger": "#FF5C7A",
+      "success": "#3DDC97",
+      "warning": "#FFC857",
+      "focus": "#8BE9FF",
+      "gold": "#F6C453"
+    },
+    "light": {
+      "bg": "#F5F6FB",
+      "surface": "#FFFFFF",
+      "surface2": "#EEF1F9",
+      "border": "#D5DBEB",
+      "text": "#10172D",
+      "textMuted": "#556080",
+      "primary": "#5A3FF0",
+      "onPrimary": "#FFFFFF",
+      "primaryText": "#5A3FF0",
+      "accent": "#0B7A6C",
+      "onAccent": "#FFFFFF",
+      "danger": "#C62B4A",
+      "success": "#0E7A55",
+      "warning": "#9A6400",
+      "focus": "#2F5BFF",
+      "gold": "#F6C453"
+    }
+  }
+}

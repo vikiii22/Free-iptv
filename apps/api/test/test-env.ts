@@ -1,0 +1,12 @@
+import { fileURLToPath } from 'node:url';
+
+export function setTestEnv(mongoUri: string): void {
+  process.env.NODE_ENV = 'test';
+  process.env.MONGODB_URI = mongoUri;
+  process.env.JWT_ACCESS_SECRET = 'test-access-secret-0123456789-abcdefghijklmnopqrstuvwxyz';
+  process.env.ENCRYPTION_KEY = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+  process.env.THEME_FILE = fileURLToPath(new URL('../../../theme.json', import.meta.url));
+  process.env.DEV_EXPOSE_AUTH_TOKENS = 'true';
+  process.env.CORS_ORIGINS = 'http://localhost:8081';
+  process.env.SEED_ON_START = 'false';
+}

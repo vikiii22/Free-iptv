@@ -1,0 +1,33 @@
+{
+  "name": "josetev",
+  "version": "0.1.0",
+  "private": true,
+  "description": "JoseteV — TV en directo, EPG y VOD multiplataforma",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "npm run build -w @josetev/contracts && npm run build -w @josetev/api",
+    "test": "npm run build -w @josetev/contracts && npm run test -w @josetev/api",
+    "test:e2e": "npm run build -w @josetev/contracts && npm run test:e2e -w @josetev/api",
+    "typecheck": "npm run build -w @josetev/contracts && npm run typecheck -w @josetev/api && npm run typecheck -w @josetev/mobile",
+    "dev:api": "npm run start:dev -w @josetev/api",
+    "dev:mobile": "npm run start -w @josetev/mobile",
+    "seed": "npm run seed -w @josetev/api",
+    "openapi": "npm run build -w @josetev/api && node apps/api/dist/scripts/export-openapi.js && npm run codegen -w @josetev/contracts && npm run build -w @josetev/contracts",
+    "assets:generate": "node scripts/generate-brand-assets.mjs"
+  },
+  "devDependencies": {
+    "sharp": "^0.35.6"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "allowScripts": {
+    "argon2@0.45.3": true,
+    "@swc/core@1.16.31": true,
+    "mongodb-memory-server@12.0.0": true,
+    "@parcel/watcher@2.6.0": true
+  }
+}
