@@ -821,49 +821,6 @@
         ]
       }
     },
-    "/api/v1/channels/{id}/programs": {
-      "get": {
-        "operationId": "ChannelsController_programs",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "date",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Programación del día (se completa en Fase 3)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ChannelProgramsDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "channels"
-        ]
-      }
-    },
     "/api/v1/admin/channels": {
       "get": {
         "operationId": "AdminChannelsController_list",
@@ -1198,6 +1155,407 @@
         ],
         "tags": [
           "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/epg/sources": {
+      "get": {
+        "operationId": "AdminEpgController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EpgSourceListDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "admin"
+        ]
+      },
+      "post": {
+        "operationId": "AdminEpgController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateEpgSourceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EpgSourceDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/epg/sources/{id}": {
+      "patch": {
+        "operationId": "AdminEpgController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateEpgSourceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EpgSourceDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "admin"
+        ]
+      },
+      "delete": {
+        "operationId": "AdminEpgController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Fuente EPG y sus programas eliminados"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/epg/sources/{id}/sync": {
+      "post": {
+        "operationId": "AdminEpgController_syncNow",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EpgSyncNowResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/epg": {
+      "get": {
+        "operationId": "EpgController_grid",
+        "parameters": [
+          {
+            "name": "date",
+            "required": false,
+            "in": "query",
+            "description": "Día local YYYY-MM-DD; por defecto hoy",
+            "schema": {
+              "example": "2026-12-18",
+              "type": "string"
+            }
+          },
+          {
+            "name": "tzOffset",
+            "required": false,
+            "in": "query",
+            "description": "Minutos de Date.prototype.getTimezoneOffset() del cliente",
+            "schema": {
+              "minimum": -840,
+              "maximum": 840,
+              "default": 0,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EpgGridDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "epg"
+        ]
+      }
+    },
+    "/api/v1/epg/search": {
+      "get": {
+        "operationId": "EpgController_search",
+        "parameters": [
+          {
+            "name": "date",
+            "required": false,
+            "in": "query",
+            "description": "Día local YYYY-MM-DD; por defecto hoy",
+            "schema": {
+              "example": "2026-12-18",
+              "type": "string"
+            }
+          },
+          {
+            "name": "tzOffset",
+            "required": false,
+            "in": "query",
+            "description": "Minutos de Date.prototype.getTimezoneOffset() del cliente",
+            "schema": {
+              "minimum": -840,
+              "maximum": 840,
+              "default": 0,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "minLength": 2,
+              "maxLength": 80,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EpgSearchResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "epg"
+        ]
+      }
+    },
+    "/api/v1/epg/programs/{id}": {
+      "get": {
+        "operationId": "EpgController_program",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EpgProgramDetailDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "epg"
+        ]
+      }
+    },
+    "/api/v1/epg/programs/{id}/catchup": {
+      "post": {
+        "operationId": "EpgController_catchup",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatchupTicketDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "epg"
+        ]
+      }
+    },
+    "/api/v1/channels/{id}/programs": {
+      "get": {
+        "operationId": "ChannelProgramsController_programs",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "date",
+            "required": false,
+            "in": "query",
+            "description": "Día local YYYY-MM-DD; por defecto hoy",
+            "schema": {
+              "example": "2026-12-18",
+              "type": "string"
+            }
+          },
+          {
+            "name": "tzOffset",
+            "required": false,
+            "in": "query",
+            "description": "Minutos de Date.prototype.getTimezoneOffset() del cliente",
+            "schema": {
+              "minimum": -840,
+              "maximum": 840,
+              "default": 0,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelProgramsDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "channels"
         ]
       }
     },
@@ -2561,20 +2919,6 @@
           "favorite"
         ]
       },
-      "ChannelProgramsDto": {
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/EpgProgramSummaryDto"
-            }
-          }
-        },
-        "required": [
-          "items"
-        ]
-      },
       "ChannelHealthDto": {
         "type": "object",
         "properties": {
@@ -3010,6 +3354,353 @@
         "required": [
           "source",
           "stats"
+        ]
+      },
+      "EpgSyncStatsDto": {
+        "type": "object",
+        "properties": {
+          "channels": {
+            "type": "number"
+          },
+          "programmes": {
+            "type": "number"
+          },
+          "linked": {
+            "type": "number"
+          },
+          "errors": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "channels",
+          "programmes",
+          "linked",
+          "errors"
+        ]
+      },
+      "EpgSourceDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "url",
+              "demo"
+            ]
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "syncCron": {
+            "type": "string"
+          },
+          "hasUrl": {
+            "type": "boolean",
+            "description": "Hay URL configurada (nunca se devuelve)"
+          },
+          "lastSyncStatus": {
+            "type": "string",
+            "enum": [
+              "never",
+              "ok",
+              "error"
+            ]
+          },
+          "lastSyncError": {
+            "type": "object",
+            "nullable": true
+          },
+          "lastSyncAt": {
+            "type": "object",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "nextSyncAt": {
+            "type": "object",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "stats": {
+            "$ref": "#/components/schemas/EpgSyncStatsDto"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "type",
+          "enabled",
+          "syncCron",
+          "hasUrl",
+          "lastSyncStatus",
+          "stats",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "EpgSourceListDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EpgSourceDto"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "CreateEpgSourceDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "EPG España"
+          },
+          "url": {
+            "type": "string",
+            "description": "URL http(s) del XMLTV (xml o xml.gz); se guarda cifrada"
+          },
+          "syncCron": {
+            "type": "string",
+            "default": "0 5 * * *"
+          },
+          "enabled": {
+            "type": "boolean",
+            "default": true
+          }
+        },
+        "required": [
+          "name",
+          "url"
+        ]
+      },
+      "UpdateEpgSourceDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "syncCron": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "EpgSyncNowResponseDto": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/EpgSourceDto"
+          },
+          "stats": {
+            "$ref": "#/components/schemas/EpgSyncStatsDto"
+          }
+        },
+        "required": [
+          "source",
+          "stats"
+        ]
+      },
+      "EpgGridChannelDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "number": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "logo": {
+            "type": "object",
+            "nullable": true
+          },
+          "hasCatchup": {
+            "type": "boolean"
+          },
+          "programs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EpgProgramSummaryDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "name",
+          "hasCatchup",
+          "programs"
+        ]
+      },
+      "EpgGridDto": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "example": "2026-12-18"
+          },
+          "startAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "timezoneOffsetMinutes": {
+            "type": "number"
+          },
+          "channels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EpgGridChannelDto"
+            }
+          }
+        },
+        "required": [
+          "date",
+          "startAt",
+          "endAt",
+          "timezoneOffsetMinutes",
+          "channels"
+        ]
+      },
+      "EpgChannelRefDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "number": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "logo": {
+            "type": "object",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "name"
+        ]
+      },
+      "EpgSearchItemDto": {
+        "type": "object",
+        "properties": {
+          "program": {
+            "$ref": "#/components/schemas/EpgProgramSummaryDto"
+          },
+          "channel": {
+            "$ref": "#/components/schemas/EpgChannelRefDto"
+          }
+        },
+        "required": [
+          "program",
+          "channel"
+        ]
+      },
+      "EpgSearchResponseDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EpgSearchItemDto"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "EpgProgramDetailDto": {
+        "type": "object",
+        "properties": {
+          "program": {
+            "$ref": "#/components/schemas/EpgProgramSummaryDto"
+          },
+          "channel": {
+            "$ref": "#/components/schemas/EpgChannelRefDto"
+          },
+          "catchupAvailable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "program",
+          "channel",
+          "catchupAvailable"
+        ]
+      },
+      "CatchupTicketDto": {
+        "type": "object",
+        "properties": {
+          "proxyUrl": {
+            "type": "string",
+            "description": "URL del proxy con token cifrado; nunca la URL original del archivo"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "catchup"
+            ]
+          },
+          "programId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "proxyUrl",
+          "expiresAt",
+          "mode",
+          "programId"
+        ]
+      },
+      "ChannelProgramsDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EpgProgramSummaryDto"
+            }
+          }
+        },
+        "required": [
+          "items"
         ]
       },
       "CheckHealthDto": {

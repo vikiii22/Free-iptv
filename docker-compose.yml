@@ -55,7 +55,7 @@ services:
       SEED_DEMO_EMAIL: ${SEED_DEMO_EMAIL:-demo@josetev.local}
       SEED_DEMO_PASSWORD: ${SEED_DEMO_PASSWORD:-Demo1234!}
       FEATURE_LIVE: "true"
-      FEATURE_EPG: "false"
+      FEATURE_EPG: "true"
       FEATURE_VOD: "false"
       FEATURE_TMDB: "false"
       FEATURE_ADDONS: "false"

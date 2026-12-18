@@ -197,7 +197,8 @@ export function LiveScreen(): React.JSX.Element {
 
   const programsQuery = useQuery({
     queryKey: ['live', 'programs', selectedId],
-    queryFn: () => fetchChannelPrograms(selectedId as string),
+    queryFn: () =>
+      fetchChannelPrograms(selectedId as string, { tzOffset: new Date().getTimezoneOffset() }),
     enabled: Boolean(selectedId),
     staleTime: 60_000,
     retry: 1,

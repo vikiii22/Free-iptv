@@ -340,22 +340,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/channels/{id}/programs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ChannelsController_programs"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/admin/channels": {
         parameters: {
             query?: never;
@@ -478,6 +462,134 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["AdminSourcesController_syncNow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/epg/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AdminEpgController_list"];
+        put?: never;
+        post: operations["AdminEpgController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/epg/sources/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["AdminEpgController_remove"];
+        options?: never;
+        head?: never;
+        patch: operations["AdminEpgController_update"];
+        trace?: never;
+    };
+    "/api/v1/admin/epg/sources/{id}/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AdminEpgController_syncNow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/epg": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["EpgController_grid"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/epg/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["EpgController_search"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/epg/programs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["EpgController_program"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/epg/programs/{id}/catchup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["EpgController_catchup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/channels/{id}/programs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ChannelProgramsController_programs"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -907,9 +1019,6 @@ export interface components {
         FavoriteStateDto: {
             favorite: boolean;
         };
-        ChannelProgramsDto: {
-            items: components["schemas"]["EpgProgramSummaryDto"][];
-        };
         ChannelHealthDto: {
             /** @enum {string} */
             status: "unknown" | "online" | "offline";
@@ -1039,6 +1148,105 @@ export interface components {
         SyncNowResponseDto: {
             source: components["schemas"]["SourceDto"];
             stats: components["schemas"]["SourceSyncStatsDto"];
+        };
+        EpgSyncStatsDto: {
+            channels: number;
+            programmes: number;
+            linked: number;
+            errors: number;
+        };
+        EpgSourceDto: {
+            id: string;
+            name: string;
+            /** @enum {string} */
+            type: "url" | "demo";
+            enabled: boolean;
+            syncCron: string;
+            /** @description Hay URL configurada (nunca se devuelve) */
+            hasUrl: boolean;
+            /** @enum {string} */
+            lastSyncStatus: "never" | "ok" | "error";
+            lastSyncError?: Record<string, never> | null;
+            /** Format: date-time */
+            lastSyncAt?: Record<string, never> | null;
+            /** Format: date-time */
+            nextSyncAt?: Record<string, never> | null;
+            stats: components["schemas"]["EpgSyncStatsDto"];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        EpgSourceListDto: {
+            items: components["schemas"]["EpgSourceDto"][];
+        };
+        CreateEpgSourceDto: {
+            /** @example EPG España */
+            name: string;
+            /** @description URL http(s) del XMLTV (xml o xml.gz); se guarda cifrada */
+            url: string;
+            /** @default 0 5 * * * */
+            syncCron: string;
+            /** @default true */
+            enabled: boolean;
+        };
+        UpdateEpgSourceDto: {
+            name?: string;
+            url?: string;
+            syncCron?: string;
+            enabled?: boolean;
+        };
+        EpgSyncNowResponseDto: {
+            source: components["schemas"]["EpgSourceDto"];
+            stats: components["schemas"]["EpgSyncStatsDto"];
+        };
+        EpgGridChannelDto: {
+            id: string;
+            number: number;
+            name: string;
+            logo?: Record<string, never> | null;
+            hasCatchup: boolean;
+            programs: components["schemas"]["EpgProgramSummaryDto"][];
+        };
+        EpgGridDto: {
+            /** @example 2026-12-18 */
+            date: string;
+            /** Format: date-time */
+            startAt: string;
+            /** Format: date-time */
+            endAt: string;
+            timezoneOffsetMinutes: number;
+            channels: components["schemas"]["EpgGridChannelDto"][];
+        };
+        EpgChannelRefDto: {
+            id: string;
+            number: number;
+            name: string;
+            logo?: Record<string, never> | null;
+        };
+        EpgSearchItemDto: {
+            program: components["schemas"]["EpgProgramSummaryDto"];
+            channel: components["schemas"]["EpgChannelRefDto"];
+        };
+        EpgSearchResponseDto: {
+            items: components["schemas"]["EpgSearchItemDto"][];
+        };
+        EpgProgramDetailDto: {
+            program: components["schemas"]["EpgProgramSummaryDto"];
+            channel: components["schemas"]["EpgChannelRefDto"];
+            catchupAvailable: boolean;
+        };
+        CatchupTicketDto: {
+            /** @description URL del proxy con token cifrado; nunca la URL original del archivo */
+            proxyUrl: string;
+            /** Format: date-time */
+            expiresAt: string;
+            /** @enum {string} */
+            mode: "catchup";
+            programId: string;
+        };
+        ChannelProgramsDto: {
+            items: components["schemas"]["EpgProgramSummaryDto"][];
         };
         CheckHealthDto: {
             /** @description Si se indica, solo se comprueba ese canal */
@@ -1653,30 +1861,6 @@ export interface operations {
             };
         };
     };
-    ChannelsController_programs: {
-        parameters: {
-            query: {
-                date: string;
-            };
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Programación del día (se completa en Fase 3) */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ChannelProgramsDto"];
-                };
-            };
-        };
-    };
     AdminChannelsController_list: {
         parameters: {
             query?: {
@@ -1887,6 +2071,231 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SyncNowResponseDto"];
+                };
+            };
+        };
+    };
+    AdminEpgController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EpgSourceListDto"];
+                };
+            };
+        };
+    };
+    AdminEpgController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateEpgSourceDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EpgSourceDto"];
+                };
+            };
+        };
+    };
+    AdminEpgController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Fuente EPG y sus programas eliminados */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AdminEpgController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateEpgSourceDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EpgSourceDto"];
+                };
+            };
+        };
+    };
+    AdminEpgController_syncNow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EpgSyncNowResponseDto"];
+                };
+            };
+        };
+    };
+    EpgController_grid: {
+        parameters: {
+            query?: {
+                /** @description Día local YYYY-MM-DD; por defecto hoy */
+                date?: string;
+                /** @description Minutos de Date.prototype.getTimezoneOffset() del cliente */
+                tzOffset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EpgGridDto"];
+                };
+            };
+        };
+    };
+    EpgController_search: {
+        parameters: {
+            query: {
+                /** @description Día local YYYY-MM-DD; por defecto hoy */
+                date?: string;
+                /** @description Minutos de Date.prototype.getTimezoneOffset() del cliente */
+                tzOffset?: number;
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EpgSearchResponseDto"];
+                };
+            };
+        };
+    };
+    EpgController_program: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EpgProgramDetailDto"];
+                };
+            };
+        };
+    };
+    EpgController_catchup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatchupTicketDto"];
+                };
+            };
+        };
+    };
+    ChannelProgramsController_programs: {
+        parameters: {
+            query?: {
+                /** @description Día local YYYY-MM-DD; por defecto hoy */
+                date?: string;
+                /** @description Minutos de Date.prototype.getTimezoneOffset() del cliente */
+                tzOffset?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelProgramsDto"];
                 };
             };
         };

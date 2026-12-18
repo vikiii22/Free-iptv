@@ -39,9 +39,16 @@ export async function fetchPlaybackTicket(channelId: string): Promise<PlaybackTi
   });
 }
 
-export async function fetchChannelPrograms(channelId: string): Promise<EpgProgramSummary[]> {
+export async function fetchChannelPrograms(
+  channelId: string,
+  query: { date?: string; tzOffset?: number } = {},
+): Promise<EpgProgramSummary[]> {
+  const params = new URLSearchParams();
+  if (query.date) params.set('date', query.date);
+  if (query.tzOffset !== undefined) params.set('tzOffset', String(query.tzOffset));
+  const suffix = params.toString() ? `?${params.toString()}` : '';
   const response = await apiFetch<{ items: EpgProgramSummary[] }>(
-    `/channels/${encodeURIComponent(channelId)}/programs`,
+    `/channels/${encodeURIComponent(channelId)}/programs${suffix}`,
   );
   return response.items;
 }

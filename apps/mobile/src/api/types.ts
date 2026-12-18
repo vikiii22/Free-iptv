@@ -74,3 +74,45 @@ export interface PlaybackTicket {
   mode: 'live';
   channel: { id: string; name: string; number: number };
 }
+
+export interface EpgChannelRef {
+  id: string;
+  number: number;
+  name: string;
+  logo: string | null;
+}
+
+export interface EpgGridChannel {
+  id: string;
+  number: number;
+  name: string;
+  logo: string | null;
+  hasCatchup: boolean;
+  programs: EpgProgramSummary[];
+}
+
+export interface EpgGrid {
+  date: string;
+  startAt: string;
+  endAt: string;
+  timezoneOffsetMinutes: number;
+  channels: EpgGridChannel[];
+}
+
+export interface EpgSearchItem {
+  program: EpgProgramSummary;
+  channel: EpgChannelRef;
+}
+
+export interface EpgProgramDetail {
+  program: EpgProgramSummary;
+  channel: EpgChannelRef;
+  catchupAvailable: boolean;
+}
+
+export interface CatchupTicket {
+  proxyUrl: string;
+  expiresAt: string;
+  mode: 'catchup';
+  programId: string;
+}

@@ -78,6 +78,7 @@ export function ProgramStrip({ programs, loading = false }: ProgramStripProps): 
             return (
               <View
                 key={program.id}
+                testID="program-strip-item"
                 style={[
                   {
                     width: 236,
