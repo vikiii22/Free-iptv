@@ -34,4 +34,22 @@ export class ProxyController {
     }
     reply.send(result.stream);
   }
+
+  @Public()
+  @SkipThrottle()
+  @Get('transcode')
+  @ApiOkResponse({ description: 'Stream MPEG-TS H.264/AAC transcodificado para fallback del reproductor web' })
+  async transcode(@Query('t') token: string | undefined, @Res() reply: FastifyReply): Promise<void> {
+    const result = await this.proxyService.startTranscode(typeof token === 'string' ? token : '');
+    reply.status(200);
+    reply.header('content-type', 'video/mp2t');
+    reply.header('cache-control', 'no-store');
+    const kill = (): void => result.kill();
+    reply.raw.once('close', kill);
+    result.stream.once('error', () => {
+      if (!reply.raw.headersSent) reply.status(502);
+      reply.raw.destroy();
+    });
+    reply.send(result.stream);
+  }
 }

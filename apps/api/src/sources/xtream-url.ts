@@ -36,3 +36,18 @@ export function deriveXtreamEpgUrl(raw: string): string | null {
   url.searchParams.set('password', password);
   return url.toString();
 }
+
+/**
+ * Convierte una URL HLS Xtream (`/live/<user>/<pass>/<id>.m3u8`) en el stream TS continuo
+ * equivalente (`/<user>/<pass>/<id>`), útil para transcodificar en servidor.
+ */
+export function deriveRawXtreamStreamUrl(raw: string): string | null {
+  try {
+    const url = new URL(raw);
+    const match = /^\/live\/([^/]+)\/([^/]+)\/([^/]+)\.m3u8$/i.exec(url.pathname);
+    if (!match) return null;
+    return `${url.origin}/${match[1]}/${match[2]}/${match[3]}`;
+  } catch {
+    return null;
+  }
+}

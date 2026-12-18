@@ -1,5 +1,6 @@
 export interface LivePlayerProps {
   src: string;
+  fallbackSrc?: string;
   title?: string;
   live?: boolean;
   onPlaying?: () => void;

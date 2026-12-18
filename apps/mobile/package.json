@@ -36,6 +36,7 @@
     "expo-video": "~58.0.14",
     "hls.js": "^1.7.5",
     "i18next": "^27.2.15",
+    "mpegts.js": "^1.8.2",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-i18next": "^18.0.3",

@@ -1,4 +1,6 @@
+import { spawnSync } from 'node:child_process';
 import { createServer, type Server } from 'node:http';
+import ffmpegStatic from 'ffmpeg-static';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { API, closeTestApp, createActiveUser, createTestApp, loginAgent, type TestContext } from './app-helper.js';
@@ -30,6 +32,7 @@ describe('Listas Xtream personales: m3u_plus/m3u8 + EPG XMLTV (e2e)', () => {
   let channelId = '';
   let programId = '';
   let segmentRequests = 0;
+  let mpeg2Ts: Buffer | null = null;
 
   beforeAll(async () => {
     upstream = createServer((req, res) => {
@@ -57,6 +60,11 @@ describe('Listas Xtream personales: m3u_plus/m3u8 + EPG XMLTV (e2e)', () => {
         );
         return;
       }
+      if (raw.pathname === '/user/pass/uno' && mpeg2Ts) {
+        res.writeHead(200, { 'content-type': 'video/mp2t' });
+        res.end(mpeg2Ts);
+        return;
+      }
       if (raw.pathname === '/xmltv.php') {
         res.writeHead(200, { 'content-type': 'application/xml' });
         res.end(buildXmltv(new Date()));
@@ -79,6 +87,24 @@ describe('Listas Xtream personales: m3u_plus/m3u8 + EPG XMLTV (e2e)', () => {
     });
     await new Promise<void>((resolve) => upstream.listen(0, '127.0.0.1', resolve));
     base = `http://127.0.0.1:${(upstream.address() as { port: number }).port}`;
+
+    const ffmpegBinary = typeof ffmpegStatic === 'string' ? ffmpegStatic : 'ffmpeg';
+    const generated = spawnSync(
+      ffmpegBinary,
+      [
+        '-hide_banner', '-loglevel', 'error',
+        '-f', 'lavfi', '-i', 'testsrc=size=160x120:rate=10',
+        '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=44100',
+        '-t', '0.8',
+        '-c:v', 'mpeg2video', '-c:a', 'mp2',
+        '-f', 'mpegts', 'pipe:1',
+      ],
+      { maxBuffer: 8 * 1024 * 1024 },
+    );
+    if (generated.status !== 0 || !generated.stdout?.length) {
+      throw new Error(`No se pudo generar el TS MPEG-2 de prueba: ${String(generated.stderr ?? '')}`);
+    }
+    mpeg2Ts = Buffer.from(generated.stdout);
 
     ctx = await createTestApp('josetev_xtream_sources_test');
     await createActiveUser(ctx, { email: 'alice@test.local', username: 'alice', maxDevices: 30 });
@@ -144,6 +170,21 @@ describe('Listas Xtream personales: m3u_plus/m3u8 + EPG XMLTV (e2e)', () => {
     const secondSegment = await request(ctx.app.getHttpServer()).get(`${childUrl.pathname}${childUrl.search}`).expect(200);
     expect(secondSegment.body.toString('utf8')).toBe('XTREAMSEG');
     expect(segmentRequests).toBe(1);
+
+    const transcodeUrl = new URL(ticket.body.transcodeProxyUrl as string);
+    const transcoded = await request(ctx.app.getHttpServer())
+      .get(`${transcodeUrl.pathname}${transcodeUrl.search}`)
+      .buffer(true)
+      .parse((res, callback) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (chunk: Buffer) => chunks.push(chunk));
+        res.on('end', () => callback(null, Buffer.concat(chunks)));
+      })
+      .expect(200);
+    const transcodedBuffer = transcoded.body as Buffer;
+    expect(transcodedBuffer.length).toBeGreaterThan(1000);
+    expect(transcodedBuffer[0]).toBe(0x47);
+    expect(transcodedBuffer.includes(Buffer.from([0x1b, 0xe1, 0x00]))).toBe(true);
 
     const searchTokens = await request(ctx.app.getHttpServer())
       .get(`${API}/channels?search=canal%20xtream`)

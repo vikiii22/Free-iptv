@@ -1,6 +1,8 @@
+import { spawn } from 'node:child_process';
 import { Readable } from 'node:stream';
 import { Inject, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
+import ffmpegPath from 'ffmpeg-static';
 import { isValidObjectId, type Model } from 'mongoose';
 import { Session } from '../auth/schemas/session.schema.js';
 import { User } from '../auth/schemas/user.schema.js';
@@ -8,6 +10,7 @@ import { effectiveAgeRating } from '../common/age-rating.js';
 import { Channel } from '../channels/schemas/channel.schema.js';
 import { AppException } from '../common/app-exception.js';
 import { safeFetch } from '../common/url-safety.js';
+import { deriveRawXtreamStreamUrl } from '../sources/xtream-url.js';
 import { ENV } from '../config/config.module.js';
 import type { EnvConfig } from '../config/env.js';
 import { MediaItem } from '../vod/schemas/media-item.schema.js';
@@ -178,6 +181,116 @@ export class ProxyService {
       ttlSeconds: Math.max(60, Math.min(this.env.streamChildTokenTtlSeconds, 4 * 60 * 60)),
     });
     return `${this.env.publicApiUrl}/proxy/stream?t=${encodeURIComponent(token)}`;
+  }
+
+  /**
+   * Transcodifica en directo a H.264/AAC (MPEG-TS) para navegadores que no decodifican
+   * el stream original (p. ej. vídeo MPEG-2 en canales SD). Solo se invoca como fallback.
+   */
+  async startTranscode(token: string): Promise<{ stream: Readable; kill: () => void }> {
+    const payload = this.tokens.verifyToken(token);
+    await this.assertTokenContext(payload);
+    const inputUrl = deriveRawXtreamStreamUrl(payload.u) ?? payload.u;
+    const headers: Record<string, string> = { ...(payload.h ?? {}) };
+    const hasUserAgent = Object.keys(headers).some((key) => key.toLowerCase() === 'user-agent');
+    if (!hasUserAgent) headers['user-agent'] = 'JoseteV/0.1 (+HLS proxy)';
+    let userAgent = 'JoseteV/0.1 (+HLS proxy)';
+    const extraHeaders: string[] = [];
+    for (const [key, value] of Object.entries(headers)) {
+      if (key.toLowerCase() === 'user-agent') userAgent = value;
+      else extraHeaders.push(`${key}: ${String(value).replace(/[\r\n]+/g, ' ')}`);
+    }
+    const binary = process.env.FFMPEG_PATH?.trim() || (typeof ffmpegPath === 'string' ? ffmpegPath : 'ffmpeg');
+    const args = [
+      '-hide_banner',
+      '-loglevel',
+      'error',
+      '-nostdin',
+      '-user_agent',
+      userAgent,
+      ...(extraHeaders.length > 0 ? ['-headers', `${extraHeaders.join('\r\n')}\r\n`] : []),
+      '-rw_timeout',
+      '20000000',
+      '-analyzeduration',
+      '3000000',
+      '-probesize',
+      '3000000',
+      '-i',
+      inputUrl,
+      '-map',
+      '0:v:0?',
+      '-map',
+      '0:a:0?',
+      '-vf',
+      'scale=trunc(iw/2)*2:trunc(ih/2)*2',
+      '-c:v',
+      'libx264',
+      '-preset',
+      'ultrafast',
+      '-tune',
+      'zerolatency',
+      '-pix_fmt',
+      'yuv420p',
+      '-g',
+      '50',
+      '-keyint_min',
+      '50',
+      '-sc_threshold',
+      '0',
+      '-c:a',
+      'aac',
+      '-b:a',
+      '128k',
+      '-ac',
+      '2',
+      '-ar',
+      '48000',
+      '-f',
+      'mpegts',
+      '-muxdelay',
+      '0',
+      '-muxpreload',
+      '0',
+      'pipe:1',
+    ];
+    const child = spawn(binary, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    child.stderr.on('data', () => undefined);
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('ffmpeg no arrancó a tiempo')), 10_000);
+        child.once('spawn', () => {
+          clearTimeout(timer);
+          resolve();
+        });
+        child.once('error', (error) => {
+          clearTimeout(timer);
+          reject(error);
+        });
+      });
+    } catch {
+      if (child.exitCode === null && !child.killed) child.kill('SIGKILL');
+      throw new AppException('TRANSCODE_FAILED', 502, 'No se pudo iniciar la transcodificación del canal');
+    }
+    const stdout = child.stdout;
+    if (!stdout) {
+      if (child.exitCode === null && !child.killed) child.kill('SIGKILL');
+      throw new AppException('TRANSCODE_FAILED', 502, 'No se pudo iniciar la transcodificación del canal');
+    }
+    const kill = (): void => {
+      if (child.exitCode === null && !child.killed) {
+        try {
+          child.kill('SIGKILL');
+        } catch {
+          // Proceso ya terminado.
+        }
+      }
+      if (!stdout.destroyed) stdout.destroy();
+    };
+    child.once('exit', () => {
+      if (!stdout.destroyed) stdout.push(null);
+    });
+    stdout.once('close', kill);
+    return { stream: stdout, kill };
   }
 
   async handle(token: string, rangeHeader?: string): Promise<ProxyResult> {

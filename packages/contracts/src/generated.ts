@@ -660,6 +660,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/proxy/transcode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ProxyController_transcode"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/settings": {
         parameters: {
             query?: never;
@@ -2764,6 +2780,8 @@ export interface components {
         PlaybackTicketDto: {
             /** @description URL del proxy HLS con token cifrado de corta duración; nunca es la URL original */
             proxyUrl: string;
+            /** @description URL del proxy de transcodificación MPEG-TS H.264/AAC para fallback del reproductor web */
+            transcodeProxyUrl: string;
             /** Format: date-time */
             expiresAt: string;
             /** @enum {string} */
@@ -4103,6 +4121,24 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Manifiesto HLS reescrito o contenido del stream (requiere token cifrado) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ProxyController_transcode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Stream MPEG-TS H.264/AAC transcodificado para fallback del reproductor web */
             200: {
                 headers: {
                     [name: string]: unknown;

@@ -13,7 +13,7 @@ interface QualityLevel {
 
 const KEYFRAMES = `@keyframes jv-spin { to { transform: rotate(360deg); } }`;
 
-export function LivePlayer({ src, title, live = true, onPlaying, onError }: LivePlayerProps): React.JSX.Element {
+export function LivePlayer({ src, fallbackSrc, title, live = true, onPlaying, onError }: LivePlayerProps): React.JSX.Element {
   const { colors, radii } = useTheme();
   const { t } = useI18n();
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -33,6 +33,11 @@ export function LivePlayer({ src, title, live = true, onPlaying, onError }: Live
   const [showQuality, setShowQuality] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [needsInteraction, setNeedsInteraction] = useState(false);
+  const [transcoding, setTranscoding] = useState(false);
+
+  useEffect(() => {
+    setTranscoding(false);
+  }, [src, fallbackSrc]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -47,7 +52,19 @@ export function LivePlayer({ src, title, live = true, onPlaying, onError }: Live
 
     let cancelled = false;
     let mediaRecoveries = 0;
+    let mediaErrorEvents = 0;
     let hls: Hls | null = null;
+    let mpegPlayer: {
+      on(event: string, listener: (...args: unknown[]) => void): void;
+      attachMediaElement(element: HTMLMediaElement): void;
+      load(): void;
+      play(): Promise<void> | void;
+      pause(): void;
+      unload(): void;
+      detachMediaElement(): void;
+      destroy(): void;
+    } | null = null;
+    let fallbackWatch: number | null = null;
 
     const attemptPlay = (): void => {
       const promise = video.play();
@@ -78,14 +95,71 @@ export function LivePlayer({ src, title, live = true, onPlaying, onError }: Live
       if (!cancelled) setPlaying(false);
     };
 
+    const switchToFallback = (): boolean => {
+      if (cancelled || !fallbackSrc) return false;
+      cancelled = true;
+      if (fallbackWatch !== null) {
+        window.clearInterval(fallbackWatch);
+        fallbackWatch = null;
+      }
+      hls?.destroy();
+      hls = null;
+      if (hlsRef.current === hls) hlsRef.current = null;
+      setTranscoding(true);
+      return true;
+    };
+    const handleVideoError = (): void => {
+      if (cancelled || !fallbackSrc) return;
+      mediaErrorEvents += 1;
+      if (mediaErrorEvents >= 3) switchToFallback();
+    };
+
     video.addEventListener('loadeddata', handleLoaded);
     video.addEventListener('playing', handlePlaying);
     video.addEventListener('waiting', handleWaiting);
     video.addEventListener('pause', handlePause);
+    video.addEventListener('error', handleVideoError);
 
-    if (Hls.isSupported()) {
+    if (transcoding && fallbackSrc) {
+      void (async () => {
+        try {
+          const mod = await import('mpegts.js');
+          if (cancelled) return;
+          const mpegts = mod.default;
+          mpegPlayer = mpegts.createPlayer(
+            { type: 'mpegts', isLive: true, url: fallbackSrc },
+            { enableWorker: false, liveBufferLatencyChasing: true, lazyLoad: false },
+          );
+          const player = mpegPlayer;
+          player.on(mpegts.Events.ERROR, () => {
+            if (!cancelled) onErrorRef.current?.('transcode-error');
+          });
+          player.attachMediaElement(video);
+          player.load();
+          const promise = player.play();
+          if (promise && typeof promise.catch === 'function') {
+            promise.catch((error: unknown) => {
+              if (!cancelled && error instanceof Error && error.name === 'NotAllowedError') {
+                setNeedsInteraction(true);
+              }
+            });
+          }
+        } catch {
+          if (!cancelled) onErrorRef.current?.('transcode-error');
+        }
+      })();
+    } else if (Hls.isSupported()) {
       hls = new Hls({ enableWorker: true, lowLatencyMode: false, backBufferLength: 30 });
       hlsRef.current = hls;
+      if (fallbackSrc) {
+        // Si hay audio pero no imagen (p. ej. vídeo MPEG-2 ignorado por hls.js), pasar al transcode.
+        fallbackWatch = window.setInterval(() => {
+          if (cancelled || !fallbackSrc) return;
+          if (video.readyState >= 2 && video.videoWidth === 0 && (video.currentTime > 0.4 || !video.paused)) {
+            switchToFallback();
+          }
+        }, 700);
+      }
       hls.on(Hls.Events.MANIFEST_PARSED, (_event, data) => {
         if (cancelled) return;
         const mapped: QualityLevel[] = data.levels.map((level, index) => ({
@@ -100,12 +174,20 @@ export function LivePlayer({ src, title, live = true, onPlaying, onError }: Live
         if (!cancelled && hls) setQuality(hls.autoLevelEnabled ? -1 : data.level);
       });
       hls.on(Hls.Events.ERROR, (_event, data) => {
-        if (cancelled || !data.fatal) return;
-        if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRecoveries < 4) {
-          mediaRecoveries += 1;
-          hls?.recoverMediaError();
-          return;
+        if (cancelled) return;
+        if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+          if (fallbackSrc && mediaErrorEvents >= 3) {
+            switchToFallback();
+            return;
+          }
+          if (mediaRecoveries < 3) {
+            mediaRecoveries += 1;
+            hls?.recoverMediaError();
+            return;
+          }
         }
+        if (!data.fatal) return;
+        if (data.type === Hls.ErrorTypes.MEDIA_ERROR && switchToFallback()) return;
         onErrorRef.current?.(data.details ?? 'hls-error');
       });
       hls.loadSource(src);
@@ -119,16 +201,29 @@ export function LivePlayer({ src, title, live = true, onPlaying, onError }: Live
 
     return () => {
       cancelled = true;
+      if (fallbackWatch !== null) window.clearInterval(fallbackWatch);
       video.removeEventListener('loadeddata', handleLoaded);
       video.removeEventListener('playing', handlePlaying);
       video.removeEventListener('waiting', handleWaiting);
       video.removeEventListener('pause', handlePause);
+      video.removeEventListener('error', handleVideoError);
       video.pause();
       video.removeAttribute('src');
       hls?.destroy();
       if (hlsRef.current === hls) hlsRef.current = null;
+      if (mpegPlayer) {
+        try {
+          mpegPlayer.pause();
+          mpegPlayer.unload();
+          mpegPlayer.detachMediaElement();
+          mpegPlayer.destroy();
+        } catch {
+          // Reproductor ya destruido.
+        }
+        mpegPlayer = null;
+      }
     };
-  }, [src]);
+  }, [src, fallbackSrc, transcoding]);
 
   useEffect(() => {
     const onFullscreenChange = (): void => setFullscreen(Boolean(document.fullscreenElement));

@@ -1758,6 +1758,20 @@
         ]
       }
     },
+    "/api/v1/proxy/transcode": {
+      "get": {
+        "operationId": "ProxyController_transcode",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Stream MPEG-TS H.264/AAC transcodificado para fallback del reproductor web"
+          }
+        },
+        "tags": [
+          "proxy"
+        ]
+      }
+    },
     "/api/v1/admin/settings": {
       "get": {
         "operationId": "AdminSettingsController_getSettings",
@@ -8999,6 +9013,10 @@
             "type": "string",
             "description": "URL del proxy HLS con token cifrado de corta duración; nunca es la URL original"
           },
+          "transcodeProxyUrl": {
+            "type": "string",
+            "description": "URL del proxy de transcodificación MPEG-TS H.264/AAC para fallback del reproductor web"
+          },
           "expiresAt": {
             "type": "string",
             "format": "date-time"
@@ -9015,6 +9033,7 @@
         },
         "required": [
           "proxyUrl",
+          "transcodeProxyUrl",
           "expiresAt",
           "mode",
           "channel"

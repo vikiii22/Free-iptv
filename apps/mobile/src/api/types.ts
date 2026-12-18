@@ -70,6 +70,7 @@ export interface LiveChannel {
 
 export interface PlaybackTicket {
   proxyUrl: string;
+  transcodeProxyUrl?: string;
   expiresAt: string;
   mode: 'live';
   channel: { id: string; name: string; number: number };

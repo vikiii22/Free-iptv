@@ -354,6 +354,7 @@ export function LiveScreen(): React.JSX.Element {
           <LivePlayer
             key={`${selectedChannel.id}:${attempt}`}
             src={playbackQuery.data.proxyUrl}
+            fallbackSrc={playbackQuery.data.transcodeProxyUrl}
             title={selectedChannel.name}
             live
             onPlaying={handlePlaying}

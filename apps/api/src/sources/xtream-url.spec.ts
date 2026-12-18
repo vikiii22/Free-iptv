@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deriveXtreamEpgUrl, isXtreamGetUrl, normalizeXtreamM3uUrl } from './xtream-url.js';
+import { deriveRawXtreamStreamUrl, deriveXtreamEpgUrl, isXtreamGetUrl, normalizeXtreamM3uUrl } from './xtream-url.js';
 
 describe('xtream-url', () => {
   const base = 'http://iptv.example:8080/get.php?username=user1&password=pass1&type=m3u&output=ts';
@@ -31,5 +31,12 @@ describe('xtream-url', () => {
   it('devuelve null para URLs que no son Xtream', () => {
     expect(normalizeXtreamM3uUrl('https://cdn.example/list.m3u')).toBeNull();
     expect(deriveXtreamEpgUrl('https://cdn.example/list.m3u')).toBeNull();
+  });
+
+  it('deriva el stream TS continuo desde la URL HLS Xtream', () => {
+    expect(deriveRawXtreamStreamUrl('http://iptv.example:8080/live/user1/pass1/12021.m3u8')).toBe(
+      'http://iptv.example:8080/user1/pass1/12021',
+    );
+    expect(deriveRawXtreamStreamUrl('https://cdn.example/live/master.m3u8')).toBeNull();
   });
 });

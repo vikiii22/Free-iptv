@@ -74,6 +74,7 @@ export class PlaybackService {
 
     return {
       proxyUrl: `${this.env.publicApiUrl}/proxy/stream?t=${encodeURIComponent(token)}`,
+      transcodeProxyUrl: `${this.env.publicApiUrl}/proxy/transcode?t=${encodeURIComponent(token)}`,
       expiresAt: expiresAt.toISOString(),
       mode: 'live',
       channel: { id: String(channel._id), name: channel.name, number: channel.number },
