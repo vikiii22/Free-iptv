@@ -21,7 +21,7 @@ export class EpgController {
   @Get()
   @ApiOkResponse({ type: EpgGridDto })
   async grid(@Query() query: EpgQueryDto): Promise<EpgGridDto> {
-    return this.epgService.getGrid(query.tzOffset ?? 0, query.date);
+    return this.epgService.getGrid(query.tzOffset ?? 0, query.date, query.limit ?? 60);
   }
 
   @Get('search')

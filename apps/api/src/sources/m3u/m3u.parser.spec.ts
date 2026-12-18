@@ -130,4 +130,16 @@ describe('parseM3u', () => {
     );
     expect(parsed.entries.map((entry) => entry.rating)).toEqual([12, 0, 18, null]);
   });
+
+  it('catchup="default" sin catchup-source no se marca como soportado; append sí', () => {
+    const parsed = parseM3u(
+      '#EXTM3U\n' +
+        '#EXTINF:-1 catchup="default" catchup-days="7",Canal Sin Plantilla\nhttps://example.com/a.m3u8\n' +
+        '#EXTINF:-1 catchup="append" catchup-days="3",Canal Append\nhttps://example.com/b.m3u8\n' +
+        '#EXTINF:-1 catchup="default" catchup-source="https://arch.example/?u={utc}",Canal Con Plantilla\nhttps://example.com/c.m3u8\n',
+    );
+    expect(parsed.entries[0]?.catchup).toMatchObject({ type: 'default', supported: false, sourceTemplate: null });
+    expect(parsed.entries[1]?.catchup).toMatchObject({ type: 'append', supported: true, days: 3 });
+    expect(parsed.entries[2]?.catchup).toMatchObject({ type: 'default', supported: true });
+  });
 });

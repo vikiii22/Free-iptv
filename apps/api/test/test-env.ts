@@ -11,4 +11,5 @@ export function setTestEnv(mongoUri: string): void {
   process.env.SEED_ON_START = 'false';
   process.env.THROTTLE_DISABLED = 'true';
   process.env.ALLOW_PRIVATE_UPSTREAMS = 'true';
+  process.env.TMDB_API_KEY = '';
 }

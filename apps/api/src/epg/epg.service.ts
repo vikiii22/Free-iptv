@@ -3,7 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Types, type Model } from 'mongoose';
 import type { AuthUser } from '../auth/auth.types.js';
 import type { EpgProgramSummaryDto } from '../channels/dto/channel.dto.js';
-import { pickActiveOffer } from '../channels/channel-offers.js';
+import { pickPlayableOffer } from '../channels/channel-offers.js';
 import { ChannelsService } from '../channels/channels.service.js';
 import { Channel, type ChannelOffer } from '../channels/schemas/channel.schema.js';
 import { AppException } from '../common/app-exception.js';
@@ -120,25 +120,29 @@ export class EpgService {
     };
   }
 
-  private async accessibleChannels(): Promise<ChannelLean[]> {
-    return (await this.channelModel
-      .find({ available: true, isVisible: true })
-      .sort({ number: 1 })
-      .lean()
-      .exec()) as unknown as ChannelLean[];
-  }
-
-  async getGrid(tzOffset = 0, date?: string): Promise<EpgGridDto> {
+  async getGrid(tzOffset = 0, date?: string, limit = 60): Promise<EpgGridDto> {
     const day = this.resolveDay(date, tzOffset);
     const now = new Date();
-    const [channels, sourceMap] = await Promise.all([
-      this.accessibleChannels(),
+    const safeLimit = Math.min(200, Math.max(1, Math.trunc(limit) || 60));
+    const [channels, totalChannels, sourceMap] = await Promise.all([
+      this.channelModel
+        .find({ available: true, isVisible: true })
+        .sort({ number: 1 })
+        .limit(safeLimit)
+        .lean()
+        .exec() as unknown as Promise<ChannelLean[]>,
+      this.channelModel.countDocuments({ available: true, isVisible: true }).exec(),
       this.channelsService.getSourceInfoMap(),
     ]);
     const epgIds = [...new Set(channels.map((channel) => channel.epgId).filter((id): id is string => Boolean(id)))];
+    const minStart = new Date(day.startAt.getTime() - 48 * 3_600_000);
     const programs = epgIds.length
       ? ((await this.programModel
-          .find({ channelTvgId: { $in: epgIds }, startAt: { $lt: day.endAt }, endAt: { $gt: day.startAt } })
+          .find({
+            channelTvgId: { $in: epgIds },
+            startAt: { $gte: minStart, $lt: day.endAt },
+            endAt: { $gt: day.startAt },
+          })
           .sort({ startAt: 1 })
           .lean()
           .exec()) as unknown as ProgramLean[])
@@ -155,8 +159,10 @@ export class EpgService {
       startAt: day.startAt.toISOString(),
       endAt: day.endAt.toISOString(),
       timezoneOffsetMinutes: tzOffset,
+      truncated: totalChannels > channels.length,
+      totalChannels,
       channels: channels.map((channel) => {
-        const active = pickActiveOffer(channel.offers ?? [], sourceMap);
+        const active = pickPlayableOffer(channel.offers ?? [], sourceMap);
         const catchup = active?.catchup;
         const list = channel.epgId ? byEpgId.get(channel.epgId) ?? [] : [];
         return {
@@ -181,7 +187,7 @@ export class EpgService {
       .exec();
     if (!channel?.epgId) return [];
     const sourceMap = await this.channelsService.getSourceInfoMap();
-    const catchup = pickActiveOffer(channel.offers ?? [], sourceMap)?.catchup;
+    const catchup = pickPlayableOffer(channel.offers ?? [], sourceMap)?.catchup;
     const programs = (await this.programModel
       .find({ channelTvgId: channel.epgId, startAt: { $lt: day.endAt }, endAt: { $gt: day.startAt } })
       .sort({ startAt: 1 })
@@ -198,21 +204,13 @@ export class EpgService {
     const window = date
       ? this.resolveDay(date, tzOffset)
       : { startAt: new Date(now.getTime() - 86_400_000), endAt: new Date(now.getTime() + 7 * 86_400_000) };
-    const [channels, sourceMap] = await Promise.all([
-      this.accessibleChannels(),
-      this.channelsService.getSourceInfoMap(),
-    ]);
-    const channelByEpgId = new Map<string, ChannelLean>();
-    for (const channel of channels) {
-      if (channel.epgId && !channelByEpgId.has(channel.epgId)) channelByEpgId.set(channel.epgId, channel);
-    }
-    const epgIds = [...channelByEpgId.keys()];
-    if (epgIds.length === 0) return [];
+    const regex = new RegExp(escapeRegex(query), 'i');
 
+    // Se buscan primero los programas (limitados a 50) y luego se resuelven solo sus canales,
+    // evitando cargar todos los canales del proveedor en cada búsqueda.
     const programs = (await this.programModel
       .find({
-        channelTvgId: { $in: epgIds },
-        title: { $regex: escapeRegex(query), $options: 'i' },
+        $or: [{ title: regex }, { category: regex }],
         startAt: { $lt: window.endAt },
         endAt: { $gt: window.startAt },
       })
@@ -220,18 +218,36 @@ export class EpgService {
       .limit(50)
       .lean()
       .exec()) as unknown as ProgramLean[];
+    if (programs.length === 0) return [];
+    const epgIds = [...new Set(programs.map((program) => program.channelTvgId))];
+    const [channels, sourceMap] = await Promise.all([
+      this.channelModel
+        .find({ available: true, isVisible: true, epgId: { $in: epgIds } })
+        .sort({ number: 1 })
+        .lean()
+        .exec() as unknown as Promise<ChannelLean[]>,
+      this.channelsService.getSourceInfoMap(),
+    ]);
+    const channelByEpgId = new Map<string, ChannelLean>();
+    for (const channel of channels) {
+      if (channel.epgId && !channelByEpgId.has(channel.epgId)) channelByEpgId.set(channel.epgId, channel);
+    }
+    if (channelByEpgId.size === 0) return [];
 
-    return programs.map((program) => {
-      const channel = channelByEpgId.get(program.channelTvgId)!;
-      const active = pickActiveOffer(channel.offers ?? [], sourceMap);
+    const items: EpgSearchItemDto[] = [];
+    for (const program of programs) {
+      const channel = channelByEpgId.get(program.channelTvgId);
+      if (!channel) continue;
+      const active = pickPlayableOffer(channel.offers ?? [], sourceMap);
       const ref: EpgChannelRefDto = {
         id: String(channel._id),
         number: channel.number,
         name: channel.name,
         logo: channel.logo ?? null,
       };
-      return { program: this.toSummary(program, active?.catchup, now), channel: ref };
-    });
+      items.push({ program: this.toSummary(program, active?.catchup, now), channel: ref });
+    }
+    return items;
   }
 
   private async loadProgramWithChannel(
@@ -246,7 +262,7 @@ export class EpgService {
       .exec()) as unknown as ChannelLean | null;
     if (!channel) throw new AppException('PROGRAM_NOT_FOUND', 404, 'Programa no encontrado');
     const sourceMap = await this.channelsService.getSourceInfoMap();
-    const active = pickActiveOffer(channel.offers ?? [], sourceMap);
+    const active = pickPlayableOffer(channel.offers ?? [], sourceMap);
     return { program, channel, catchup: active?.catchup };
   }
 

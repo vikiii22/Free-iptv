@@ -4,6 +4,7 @@ import { getModelToken } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
 import request from 'supertest';
 import { Channel } from '../src/channels/schemas/channel.schema.js';
+import { EpgProgram } from '../src/epg/schemas/epg-program.schema.js';
 import {
   API,
   closeTestApp,
@@ -27,12 +28,16 @@ function buildXmltv(nowMs: number): string {
   return `<?xml version="1.0" encoding="UTF-8"?><tv>
 <channel id="xml.uno"><display-name lang="es">Canal Uno</display-name></channel>
 <channel id="xml.dos"><display-name lang="es">Nombre Distinto</display-name></channel>
+<channel id="xml.tres"><display-name lang="es">Canal Tres</display-name></channel>
+<channel id="xml.cuatro"><display-name lang="es">Canal Default Sin Plantilla</display-name></channel>
 ${program('xml.uno', nowMs - 30 * 60_000, nowMs + 30 * 60_000, 'Programa Actual Uno', 'Noticias', '+12')}
 ${program('xml.uno', nowMs - 120 * 60_000, nowMs - 60 * 60_000, 'Programa Pasado Uno', 'Cine')}
 ${program('xml.uno', nowMs + 60 * 60_000, nowMs + 120 * 60_000, 'Programa Futuro Uno', 'Cultura')}
 ${program('xml.uno', boundaryStart, boundaryStart + 60 * 60_000, 'Programa Medianoche', 'Cine')}
 ${program('xml.dos', nowMs - 15 * 60_000, nowMs + 45 * 60_000, 'Programa Dos Actual', 'Debate')}
 ${program('xml.dos', nowMs - 180 * 60_000, nowMs - 120 * 60_000, 'Programa Dos Pasado', 'Cine')}
+${program('xml.tres', nowMs - 10 * 60_000, nowMs + 50 * 60_000, 'Programa Tres Actual', 'Ciencia')}
+${program('xml.cuatro', nowMs - 90 * 60_000, nowMs - 30 * 60_000, 'Programa Cuatro Pasado', 'Cine')}
 </tv>`;
 }
 
@@ -41,6 +46,7 @@ describe('EPG XMLTV, guía, búsqueda y catch-up (e2e)', () => {
   let upstream: Server;
   let upstreamPort: number;
   let channelModel: Model<Channel>;
+  let epgProgramModel: Model<EpgProgram>;
   let adminAuth: Record<string, string>;
   let userAuth: Record<string, string>;
   let epgSourceId: string;
@@ -49,6 +55,7 @@ describe('EPG XMLTV, guía, búsqueda y catch-up (e2e)', () => {
   let pastProgramId: string;
   let currentProgramId: string;
   let dosPastProgramId: string;
+  let cuatroPastProgramId: string;
   const requestedUrls: string[] = [];
 
   beforeAll(async () => {
@@ -59,7 +66,7 @@ describe('EPG XMLTV, guía, búsqueda y catch-up (e2e)', () => {
       if (url === '/list.m3u8') {
         res.writeHead(200, { 'content-type': 'application/vnd.apple.mpegurl' });
         res.end(
-          `#EXTM3U\n#EXTINF:-1 tvg-id="xml.uno" group-title="General" catchup="default" catchup-days="7" catchup-source="${base}/archive.m3u8?utc={utc}&lutc={timestamp}",Canal Uno\n${base}/live/c1.m3u8\n#EXTINF:-1 group-title="General",Canal Dos\n${base}/live/c2.m3u8\n`,
+          `#EXTM3U\n#EXTINF:-1 tvg-id="xml.uno" group-title="General" catchup="default" catchup-days="7" catchup-source="${base}/archive.m3u8?utc={utc}&lutc={timestamp}",Canal Uno\n${base}/live/c1.m3u8\n#EXTINF:-1 group-title="General",Canal Dos\n${base}/live/c2.m3u8\n#EXTINF:-1 group-title="General",Canal Tres\n${base}/live/c3.m3u8\n#EXTINF:-1 tvg-id="xml.cuatro" group-title="General" catchup="default",Canal Default Sin Plantilla\n${base}/live/c4.m3u8\n`,
         );
         return;
       }
@@ -69,7 +76,7 @@ describe('EPG XMLTV, guía, búsqueda y catch-up (e2e)', () => {
         res.end(body);
         return;
       }
-      if (url.startsWith('/archive.m3u8') || url === '/live/c1.m3u8' || url === '/live/c2.m3u8') {
+      if (url.startsWith('/archive.m3u8') || url.startsWith('/live/')) {
         res.writeHead(200, { 'content-type': 'application/vnd.apple.mpegurl' });
         res.end(`#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4.0,\narch-seg.ts\n#EXT-X-ENDLIST\n`);
         return;
@@ -90,7 +97,8 @@ describe('EPG XMLTV, guía, búsqueda y catch-up (e2e)', () => {
 
     ctx = await createTestApp('josetev_epg_test');
     channelModel = ctx.app.get<Model<Channel>>(getModelToken(Channel.name));
-    await channelModel.init();
+    epgProgramModel = ctx.app.get<Model<EpgProgram>>(getModelToken(EpgProgram.name));
+    await Promise.all([channelModel.init(), epgProgramModel.init()]);
     await createActiveUser(ctx, { email: 'admin@test.local', username: 'admin', role: 'admin', maxDevices: 30 });
     await createActiveUser(ctx, { email: 'normal@test.local', username: 'normal', maxDevices: 30 });
     const admin = await loginAgent(ctx.app, 'admin@test.local');
@@ -115,7 +123,7 @@ describe('EPG XMLTV, guía, búsqueda y catch-up (e2e)', () => {
     const viewer = await loginAgent(ctx.app, 'normal@test.local');
     userAuth = { Authorization: `Bearer ${viewer.body.accessToken as string}` };
     const channels = await request(ctx.app.getHttpServer()).get(`${API}/channels`).set(userAuth).expect(200);
-    expect(channels.body.items).toHaveLength(2);
+    expect(channels.body.items).toHaveLength(4);
     canalUnoId = channels.body.items.find((item: { name: string }) => item.name === 'Canal Uno').id;
     canalDosId = channels.body.items.find((item: { name: string }) => item.name === 'Canal Dos').id;
   });
@@ -140,10 +148,13 @@ describe('EPG XMLTV, guía, búsqueda y catch-up (e2e)', () => {
       .post(`${API}/admin/epg/sources/${epgSourceId}/sync`)
       .set(adminAuth)
       .expect(200);
-    expect(sync.body.stats).toMatchObject({ channels: 2, programmes: 6, linked: 1, errors: 0 });
+    expect(sync.body.stats).toMatchObject({ channels: 4, programmes: 8, linked: 3, errors: 0 });
     expect(sync.body.source).toMatchObject({ lastSyncStatus: 'ok' });
     expect(sync.body.source.nextSyncAt).toBeTruthy();
     expect(JSON.stringify(sync.body)).not.toContain('127.0.0.1');
+    // Vinculación por nombre normalizado único: Canal Tres (sin tvg-id) recibe xml.tres.
+    const tres = await channelModel.findOne({ name: 'Canal Tres' }).lean();
+    expect(tres?.epgId).toBe('xml.tres');
   });
 
   it('devuelve la guía por día, rellena currentProgram, busca y respeta el día local (tzOffset)', async () => {
@@ -155,13 +166,19 @@ describe('EPG XMLTV, guía, búsqueda y catch-up (e2e)', () => {
       .get(`${API}/epg?date=${today}&tzOffset=0`)
       .set(userAuth)
       .expect(200);
-    expect(grid.body).toMatchObject({ date: today, timezoneOffsetMinutes: 0 });
-    expect(grid.body.channels).toHaveLength(2);
+    expect(grid.body).toMatchObject({ date: today, timezoneOffsetMinutes: 0, truncated: false, totalChannels: 4 });
+    expect(grid.body.channels).toHaveLength(4);
     const uno = grid.body.channels.find((channel: { name: string }) => channel.name === 'Canal Uno');
     const dos = grid.body.channels.find((channel: { name: string }) => channel.name === 'Canal Dos');
+    const tresGrid = grid.body.channels.find((channel: { name: string }) => channel.name === 'Canal Tres');
+    const cuatro = grid.body.channels.find((channel: { name: string }) => channel.name === 'Canal Default Sin Plantilla');
     expect(uno.hasCatchup).toBe(true);
     expect(dos.hasCatchup).toBe(false);
     expect(dos.programs).toEqual([]);
+    expect(tresGrid.programs.map((program: { title: string }) => program.title)).toContain('Programa Tres Actual');
+    expect(cuatro.hasCatchup).toBe(false);
+    expect(cuatro.programs.find((program: { title: string }) => program.title === 'Programa Cuatro Pasado').catchupAvailable).toBe(false);
+    cuatroPastProgramId = cuatro.programs.find((program: { title: string }) => program.title === 'Programa Cuatro Pasado').id;
     const titles = uno.programs.map((program: { title: string }) => program.title);
     expect(titles).toEqual(
       expect.arrayContaining(['Programa Actual Uno', 'Programa Pasado Uno', 'Programa Futuro Uno', 'Programa Medianoche']),
@@ -212,17 +229,33 @@ describe('EPG XMLTV, guía, búsqueda y catch-up (e2e)', () => {
       .get(`${API}/epg/search?q=actual&tzOffset=0`)
       .set(userAuth)
       .expect(200);
-    expect(searchBefore.body.items).toHaveLength(1);
+    expect(searchBefore.body.items).toHaveLength(2);
     expect(searchBefore.body.items[0]).toMatchObject({
       program: { title: 'Programa Actual Uno' },
       channel: { name: 'Canal Uno' },
     });
+
+    // La búsqueda también encuentra por categoría (no solo por título).
+    const byCategory = await request(ctx.app.getHttpServer())
+      .get(`${API}/epg/search?q=Noticias&tzOffset=0`)
+      .set(userAuth)
+      .expect(200);
+    expect(byCategory.body.items.map((item: { program: { title: string } }) => item.program.title)).toContain(
+      'Programa Actual Uno',
+    );
 
     const shortQuery = await request(ctx.app.getHttpServer())
       .get(`${API}/epg/search?q=a&tzOffset=0`)
       .set(userAuth)
       .expect(400);
     expect(shortQuery.body.code).toBe('VALIDATION_ERROR');
+
+    const limited = await request(ctx.app.getHttpServer())
+      .get(`${API}/epg?date=${today}&tzOffset=0&limit=2`)
+      .set(userAuth)
+      .expect(200);
+    expect(limited.body.channels).toHaveLength(2);
+    expect(limited.body).toMatchObject({ truncated: true, totalChannels: 4 });
   });
 
   it('el mapeo manual de epgId vincula un canal sin tvg-id y se refleja sin resincronizar', async () => {
@@ -249,15 +282,42 @@ describe('EPG XMLTV, guía, búsqueda y catch-up (e2e)', () => {
       .get(`${API}/epg/search?q=actual&tzOffset=0`)
       .set(userAuth)
       .expect(200);
-    expect(search.body.items).toHaveLength(2);
+    expect(search.body.items).toHaveLength(3);
 
-    // Un resync EPG no pisa el epgId manual.
+    // Un resync EPG no pisa el epgId manual y purga programas huérfanos/fuera de ventana.
+    const ghostStart = new Date(Date.now() + 2 * 3_600_000);
+    await epgProgramModel.create([
+      {
+        sourceId: epgSourceId,
+        channelTvgId: 'canal.fantasma',
+        title: 'Programa Fantasma',
+        description: '',
+        category: '',
+        icon: null,
+        rating: null,
+        startAt: ghostStart,
+        endAt: new Date(ghostStart.getTime() + 3_600_000),
+      },
+      {
+        sourceId: epgSourceId,
+        channelTvgId: 'xml.uno',
+        title: 'Programa Muy Antiguo',
+        description: '',
+        category: '',
+        icon: null,
+        rating: null,
+        startAt: new Date(Date.now() - 45 * 86_400_000),
+        endAt: new Date(Date.now() - 45 * 86_400_000 + 3_600_000),
+      },
+    ]);
     await request(ctx.app.getHttpServer())
       .post(`${API}/admin/epg/sources/${epgSourceId}/sync`)
       .set(adminAuth)
       .expect(200);
     const channel = await channelModel.findById(canalDosId).lean();
     expect(channel?.epgId).toBe('xml.dos');
+    expect(await epgProgramModel.countDocuments({ sourceId: epgSourceId, channelTvgId: 'canal.fantasma' })).toBe(0);
+    expect(await epgProgramModel.countDocuments({ sourceId: epgSourceId, title: 'Programa Muy Antiguo' })).toBe(0);
 
     // El resync reemplaza los programas: se refrescan los ids para las pruebas siguientes.
     const refreshed = await request(ctx.app.getHttpServer())
@@ -269,6 +329,12 @@ describe('EPG XMLTV, guía, búsqueda y catch-up (e2e)', () => {
     currentProgramId = refreshedUno.programs.find((program: { title: string }) => program.title === 'Programa Actual Uno').id;
     const refreshedDos = refreshed.body.channels.find((item: { name: string }) => item.name === 'Canal Dos');
     dosPastProgramId = refreshedDos.programs.find((program: { title: string }) => program.title === 'Programa Dos Pasado').id;
+    const refreshedCuatro = refreshed.body.channels.find(
+      (item: { name: string }) => item.name === 'Canal Default Sin Plantilla',
+    );
+    cuatroPastProgramId = refreshedCuatro.programs.find(
+      (program: { title: string }) => program.title === 'Programa Cuatro Pasado',
+    ).id;
   });
 
   it('ficha de programa y catch-up: solo pasado, dentro de ventana y con plantilla; se reproduce por el proxy', async () => {
@@ -299,6 +365,13 @@ describe('EPG XMLTV, guía, búsqueda y catch-up (e2e)', () => {
       .set(userAuth)
       .expect(409);
     expect(noCatchupChannel.body.code).toBe('CATCHUP_NOT_AVAILABLE');
+
+    // catchup="default" sin catchup-source no se anuncia ni permite catch-up.
+    const noTemplateChannel = await request(ctx.app.getHttpServer())
+      .post(`${API}/epg/programs/${cuatroPastProgramId}/catchup`)
+      .set(userAuth)
+      .expect(409);
+    expect(noTemplateChannel.body.code).toBe('CATCHUP_NOT_AVAILABLE');
 
     const ticket = await request(ctx.app.getHttpServer())
       .post(`${API}/epg/programs/${pastProgramId}/catchup`)

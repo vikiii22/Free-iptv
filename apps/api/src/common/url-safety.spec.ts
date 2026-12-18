@@ -4,10 +4,32 @@ import { assertPublicUrl, isPrivateIp, safeFetch } from './url-safety.js';
 
 describe('isPrivateIp', () => {
   it('detecta rangos privados IPv4/IPv6 y permite IPs públicas', () => {
-    for (const ip of ['127.0.0.1', '10.0.0.5', '172.16.0.1', '192.168.1.10', '169.254.169.254', '0.0.0.0', '100.64.0.1', '::1', '::', 'fc00::1', 'fd12::1', 'fe80::1', '::ffff:127.0.0.1', '224.0.0.1']) {
+    for (const ip of [
+      '127.0.0.1',
+      '10.0.0.5',
+      '172.16.0.1',
+      '192.168.1.10',
+      '169.254.169.254',
+      '0.0.0.0',
+      '100.64.0.1',
+      '::1',
+      '::',
+      'fc00::1',
+      'fd12::1',
+      'fe80::1',
+      'fec0::1',
+      '::ffff:127.0.0.1',
+      '::ffff:7f00:1',
+      '::127.0.0.1',
+      '::7f00:1',
+      '2002:7f00:1::',
+      '64:ff9b::7f00:1',
+      '224.0.0.1',
+      '[::ffff:127.0.0.1]',
+    ]) {
       expect(isPrivateIp(ip), ip).toBe(true);
     }
-    for (const ip of ['8.8.8.8', '1.1.1.1', '93.184.216.34', '2606:4700:4700::1111']) {
+    for (const ip of ['8.8.8.8', '1.1.1.1', '93.184.216.34', '2606:4700:4700::1111', '::ffff:8.8.8.8', '64:ff9b::808:808']) {
       expect(isPrivateIp(ip), ip).toBe(false);
     }
   });
@@ -21,7 +43,20 @@ describe('assertPublicUrl', () => {
     await expect(assertPublicUrl('file:///etc/passwd', false)).rejects.toMatchObject({ code: 'INVALID_URL' });
   });
 
-  it('permite IPs públicas sin hacer DNS y permite privadas con allowPrivate', async () => {
+  it('bloquea IPv6 privadas normalizadas por URL (v4-mapped hex, site-local, 6to4, NAT64)', async () => {
+    await expect(assertPublicUrl('http://[::ffff:127.0.0.1]:3000/x', false)).rejects.toMatchObject({ code: 'UPSTREAM_BLOCKED' });
+    await expect(assertPublicUrl('http://[::ffff:7f00:1]/x', false)).rejects.toMatchObject({ code: 'UPSTREAM_BLOCKED' });
+    await expect(assertPublicUrl('http://[::ffff:10.0.0.5]/x', false)).rejects.toMatchObject({ code: 'UPSTREAM_BLOCKED' });
+    await expect(assertPublicUrl('http://[fec0::1]/x', false)).rejects.toMatchObject({ code: 'UPSTREAM_BLOCKED' });
+    await expect(assertPublicUrl('http://[::127.0.0.1]/x', false)).rejects.toMatchObject({ code: 'UPSTREAM_BLOCKED' });
+    await expect(assertPublicUrl('http://[2002:7f00:1::]/x', false)).rejects.toMatchObject({ code: 'UPSTREAM_BLOCKED' });
+    await expect(assertPublicUrl('http://[64:ff9b::7f00:1]/x', false)).rejects.toMatchObject({ code: 'UPSTREAM_BLOCKED' });
+    await expect(assertPublicUrl('http://[fe80::1%25eth0]/x', false)).rejects.toThrow();
+  });
+
+  it('permite IPv6 públicas y IPs públicas sin hacer DNS, y permite privadas con allowPrivate', async () => {
+    await expect(assertPublicUrl('https://[2606:4700:4700::1111]/x', false)).resolves.toBeInstanceOf(URL);
+    await expect(assertPublicUrl('http://[::ffff:8.8.8.8]/x', false)).resolves.toBeInstanceOf(URL);
     await expect(assertPublicUrl('https://8.8.8.8/live.m3u8', false)).resolves.toBeInstanceOf(URL);
     await expect(assertPublicUrl('http://127.0.0.1:8080/x', true)).resolves.toBeInstanceOf(URL);
     await expect(assertPublicUrl('http://localhost:8080/x', true)).resolves.toBeInstanceOf(URL);

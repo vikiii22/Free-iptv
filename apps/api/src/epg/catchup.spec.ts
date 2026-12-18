@@ -52,12 +52,20 @@ describe('expandCatchupUrl', () => {
   it('aplica catchup-correction restando horas al inicio y fin', () => {
     const url = expandCatchupUrl({
       streamUrl: 'https://live.example/canal.m3u8',
-      catchup: catchup({ correctionHours: 2, sourceTemplate: 'https://arch.example/p?b=${(b)yyyyMMddHHmmss}&u={utc}' }),
+      catchup: catchup({ correctionHours: 2, sourceTemplate: 'https://arch.example/p?b=${(b)yyyyMMddHHmmss}&u={utc}&off={offset}' }),
       startAt: START,
       endAt: END,
       now: NOW,
     });
-    expect(url).toBe('https://arch.example/p?b=20261218100000&u=1797588000');
+    expect(url).toBe('https://arch.example/p?b=20261218100000&u=1797588000&off=18000');
+    const append = expandCatchupUrl({
+      streamUrl: 'https://live.example/canal.m3u8',
+      catchup: catchup({ type: 'append', sourceTemplate: null, correctionHours: 2 }),
+      startAt: START,
+      endAt: END,
+      now: NOW,
+    });
+    expect(append).toBe('https://live.example/canal.m3u8?utc=1797588000&lutc=1797606000');
   });
 
   it('concatena plantillas que empiezan por ? o & respetando la query del stream', () => {

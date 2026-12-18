@@ -7,6 +7,7 @@ import { PasswordService } from '../auth/password.service.js';
 import { InviteCode } from '../auth/schemas/invite-code.schema.js';
 import { User } from '../auth/schemas/user.schema.js';
 import type { UserRole } from '../auth/auth.types.js';
+import { Channel } from '../channels/schemas/channel.schema.js';
 import { ENV } from '../config/config.module.js';
 import type { EnvConfig } from '../config/env.js';
 import { EpgSyncService } from '../epg/epg-sync.service.js';
@@ -53,6 +54,7 @@ export class SeedService implements OnApplicationBootstrap {
     @InjectModel(Source.name) private readonly sourceModel: Model<Source>,
     @InjectModel(EpgSource.name) private readonly epgSourceModel: Model<EpgSource>,
     @InjectModel(MediaItem.name) private readonly mediaModel: Model<MediaItem>,
+    @InjectModel(Channel.name) private readonly channelModel: Model<Channel>,
     @Inject(ENV) private readonly env: EnvConfig,
     private readonly passwords: PasswordService,
     private readonly sourcesSyncService: SourcesSyncService,
@@ -132,8 +134,16 @@ export class SeedService implements OnApplicationBootstrap {
       source.lastSyncStatus === 'ok' &&
       (source.lastSyncStats?.channels ?? 0) > 0
     ) {
-      const stats = { ...emptySyncStats(), ...(source.lastSyncStats ?? {}) };
-      return { channels: stats.channels, movies: stats.movies, series: stats.series };
+      // En instalaciones de Fase 2 el canal demo no tenía catch-up; si falta, se fuerza un resync.
+      const mux = await this.channelModel
+        .findOne({ tvgId: 'demo.mux' })
+        .select('offers.catchup')
+        .lean()
+        .exec();
+      if (mux && (mux.offers ?? []).some((offer) => offer.catchup?.supported)) {
+        const stats = { ...emptySyncStats(), ...(source.lastSyncStats ?? {}) };
+        return { channels: stats.channels, movies: stats.movies, series: stats.series };
+      }
     }
     if (!source) {
       source = await this.sourceModel.create({

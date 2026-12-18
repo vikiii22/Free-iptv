@@ -96,6 +96,8 @@ export interface EpgGrid {
   startAt: string;
   endAt: string;
   timezoneOffsetMinutes: number;
+  truncated?: boolean;
+  totalChannels?: number;
   channels: EpgGridChannel[];
 }
 

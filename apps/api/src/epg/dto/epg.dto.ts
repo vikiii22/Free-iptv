@@ -25,6 +25,14 @@ export class EpgQueryDto {
   @Matches(DATE_PATTERN, { message: 'date debe tener formato YYYY-MM-DD' })
   date?: string;
 
+  @ApiPropertyOptional({ minimum: 1, maximum: 200, default: 60, description: 'Máximo de canales en la cuadrícula' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(200)
+  limit?: number;
+
   @ApiPropertyOptional({
     default: 0,
     minimum: -840,
@@ -71,6 +79,8 @@ export class EpgGridDto {
   @ApiProperty({ format: 'date-time' }) startAt: string;
   @ApiProperty({ format: 'date-time' }) endAt: string;
   @ApiProperty() timezoneOffsetMinutes: number;
+  @ApiProperty({ description: 'true si hay más canales que el límite solicitado' }) truncated: boolean;
+  @ApiProperty() totalChannels: number;
   @ApiProperty({ type: [EpgGridChannelDto] }) channels: EpgGridChannelDto[];
 }
 

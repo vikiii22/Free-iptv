@@ -10,6 +10,8 @@ export interface CreateProxyTokenInput {
   userId: string;
   sessionId: string;
   channelId?: string | null;
+  mediaId?: string | null;
+  episodeId?: string | null;
   ttlSeconds?: number;
 }
 
@@ -19,6 +21,8 @@ export interface ProxyTokenPayload {
   uid: string;
   sid: string;
   ch?: string;
+  mid?: string;
+  eid?: string | null;
   h?: Record<string, string>;
   exp: number;
 }
@@ -45,6 +49,7 @@ export class ProxyTokenService {
       uid: input.userId,
       sid: input.sessionId,
       ...(input.channelId ? { ch: input.channelId } : {}),
+      ...(input.mediaId ? { mid: input.mediaId, eid: input.episodeId ?? null } : {}),
       ...(headers ? { h: headers } : {}),
       exp,
     };
@@ -66,6 +71,10 @@ export class ProxyTokenService {
         throw new Error('payload inválido');
       }
       if (payload.exp <= Date.now()) throw new Error('expirado');
+      if (payload.mid !== undefined && typeof payload.mid !== 'string') throw new Error('media inválido');
+      if (payload.eid !== undefined && payload.eid !== null && typeof payload.eid !== 'string') {
+        throw new Error('episodio inválido');
+      }
       const parsed = new URL(payload.u);
       if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') throw new Error('protocolo');
       return payload;

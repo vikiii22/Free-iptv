@@ -21,6 +21,6 @@ import { SourcesSyncService } from './sources.sync.service.js';
   ],
   controllers: [AdminSourcesController],
   providers: [SourceOperationLock, SourcesService, SourcesSyncService, SourcesScheduler],
-  exports: [SourcesService, SourcesSyncService],
+  exports: [SourceOperationLock, SourcesService, SourcesSyncService],
 })
 export class SourcesModule {}

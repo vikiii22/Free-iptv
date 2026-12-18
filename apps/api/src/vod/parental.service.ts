@@ -192,12 +192,12 @@ export class ParentalService {
 
   async unlock(user: AuthUser, pin: string, mediaId: string): Promise<ParentalUnlockDto> {
     this.assertPinFormat(pin);
-    const user = await this.loadUser(user.id);
-    const pc = normalizeParental(user.parentalControl);
+    const userDoc = await this.loadUser(user.id);
+    const pc = normalizeParental(userDoc.parentalControl);
     if (!pc.enabled || !pc.pinHash) {
       throw new AppException('PARENTAL_NOT_ENABLED', 400, 'El control parental no está activo');
     }
-    await this.verifyPinOrThrow(user, pc, pin);
+    await this.verifyPinOrThrow(userDoc, pc, pin);
     const expiresAt = Date.now() + UNLOCK_TTL_MS;
     const payload: UnlockTokenPayload = {
       typ: 'parental',

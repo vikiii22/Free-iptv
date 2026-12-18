@@ -6,6 +6,7 @@ import { CategoriesService } from '../categories/categories.service.js';
 import { EMPTY_CHANNEL_HEALTH, Channel, type ChannelOffer } from '../channels/schemas/channel.schema.js';
 import { EncryptionService } from '../common/encryption.service.js';
 import { AppException } from '../common/app-exception.js';
+import { BodyTooLargeError, readResponseBuffer, readResponseText } from '../common/http-body.js';
 import { safeFetch } from '../common/url-safety.js';
 import { ENV } from '../config/config.module.js';
 import type { EnvConfig } from '../config/env.js';
@@ -99,7 +100,13 @@ export class SourcesSyncService {
         throw new Error('No se pudo descargar la lista M3U (tiempo de espera o error de red)');
       }
       if (!response.ok) throw new Error(`El servidor de la lista respondió HTTP ${response.status}`);
-      const text = await response.text();
+      let text: string;
+      try {
+        text = await readResponseText(response, MAX_CONTENT_BYTES);
+      } catch (error) {
+        if (error instanceof BodyTooLargeError) throw new Error('La lista M3U supera los 10 MB permitidos');
+        throw error;
+      }
       return this.readText(text, 'remota');
     }
     if (!source.filePath) throw new Error('La fuente no tiene fichero asociado');

@@ -5,17 +5,20 @@ import { isValidObjectId, Types, type Model } from 'mongoose';
 import { Channel } from '../channels/schemas/channel.schema.js';
 import { EncryptionService } from '../common/encryption.service.js';
 import { AppException } from '../common/app-exception.js';
+import { BodyTooLargeError, readResponseBuffer } from '../common/http-body.js';
 import { safeFetch } from '../common/url-safety.js';
 import { ENV } from '../config/config.module.js';
 import type { EnvConfig } from '../config/env.js';
 import { normalizeName } from '../sources/m3u/m3u.classifier.js';
 import { computeNextSyncAt } from '../sources/source-cron.js';
+import { SourceOperationLock } from '../sources/source-operation-lock.service.js';
 import { buildDemoXmltv } from './demo-xmltv.js';
 import { EpgProgram } from './schemas/epg-program.schema.js';
 import { EpgSource, emptyEpgStats, type EpgSyncStats } from './schemas/epg-source.schema.js';
 import { parseXmltv } from './xmltv/xmltv.parser.js';
 
 const MAX_XMLTV_BYTES = 30 * 1024 * 1024;
+const MAX_XMLTV_UNCOMPRESSED_BYTES = 120 * 1024 * 1024;
 const PAST_WINDOW_DAYS = 30;
 const FUTURE_WINDOW_DAYS = 21;
 
@@ -28,7 +31,6 @@ interface ChannelLink {
 @Injectable()
 export class EpgSyncService {
   private readonly logger = new Logger(EpgSyncService.name);
-  private readonly locks = new Set<string>();
 
   constructor(
     @InjectModel(EpgSource.name) private readonly sourceModel: Model<EpgSource>,
@@ -36,6 +38,7 @@ export class EpgSyncService {
     @InjectModel(Channel.name) private readonly channelModel: Model<Channel>,
     private readonly encryption: EncryptionService,
     @Inject(ENV) private readonly env: EnvConfig,
+    private readonly sourceLock: SourceOperationLock,
   ) {}
 
   private async readXml(source: EpgSource & { _id: unknown }, now: Date): Promise<string> {
@@ -70,23 +73,33 @@ export class EpgSyncService {
       throw new Error('No se pudo descargar el XMLTV (tiempo de espera o error de red)');
     }
     if (!response.ok) throw new Error(`El servidor XMLTV respondió HTTP ${response.status}`);
-    const buffer = Buffer.from(await response.arrayBuffer());
-    if (buffer.length > MAX_XMLTV_BYTES) throw new Error('El XMLTV supera los 30 MB permitidos');
-    const isGzip = buffer.length >= 2 && buffer[0] === 0x1f && buffer[1] === 0x8b;
+    let buffer: Buffer;
     try {
-      return (isGzip ? gunzipSync(buffer) : buffer).toString('utf8');
-    } catch {
+      buffer = await readResponseBuffer(response, MAX_XMLTV_BYTES);
+    } catch (error) {
+      if (error instanceof BodyTooLargeError) throw new Error('El XMLTV supera los 30 MB permitidos');
+      throw error;
+    }
+    const isGzip = buffer.length >= 2 && buffer[0] === 0x1f && buffer[1] === 0x8b;
+    if (!isGzip) return buffer.toString('utf8');
+    try {
+      return gunzipSync(buffer, { maxOutputLength: MAX_XMLTV_UNCOMPRESSED_BYTES }).toString('utf8');
+    } catch (error) {
+      if (error instanceof Error && /larger than|maxOutputLength|buffer/i.test(error.message)) {
+        throw new Error('El XMLTV descomprimido supera el tamaño máximo permitido');
+      }
       throw new Error('No se pudo descomprimir el XMLTV gzip');
     }
   }
 
   async syncSource(sourceId: string): Promise<EpgSyncStats> {
     if (!isValidObjectId(sourceId)) throw new AppException('EPG_SOURCE_NOT_FOUND', 404, 'Fuente EPG no encontrada');
-    if (this.locks.has(sourceId)) {
+    if (this.sourceLock.isSyncRunning(sourceId)) {
       throw new AppException('EPG_SYNC_IN_PROGRESS', 409, 'La fuente EPG ya se está sincronizando');
     }
-    this.locks.add(sourceId);
+    this.sourceLock.beginSync(sourceId);
     try {
+      return await this.sourceLock.runExclusive(sourceId, async () => {
       const source = await this.sourceModel.findById(sourceId).exec();
       if (!source) throw new AppException('EPG_SOURCE_NOT_FOUND', 404, 'Fuente EPG no encontrada');
       const sourceOid = source._id as Types.ObjectId;
@@ -106,23 +119,11 @@ export class EpgSyncService {
         const inWindow = parsed.programmes.filter(
           (programme) => programme.startAt >= from && programme.startAt <= to,
         );
-        const channelIds = [
-          ...new Set([
-            ...parsed.channels.map((channel) => channel.id),
-            ...inWindow.map((programme) => programme.channelId),
-          ]),
-        ];
         stats.channels = parsed.channels.length;
 
-        if (channelIds.length > 0) {
-          await this.programModel
-            .deleteMany({
-              sourceId: sourceOid,
-              channelTvgId: { $in: channelIds },
-              startAt: { $gte: from, $lte: to },
-            })
-            .exec();
-        }
+        // Cada sync reemplaza por completo los programas de esta fuente dentro de su ventana:
+        // así se purgan los que salen de la ventana y los de canales desaparecidos del XMLTV.
+        await this.programModel.deleteMany({ sourceId: sourceOid }).exec();
         if (inWindow.length > 0) {
           await this.programModel.insertMany(
             inWindow.map((programme) => ({
@@ -215,8 +216,9 @@ export class EpgSyncService {
           reason: message.slice(0, 300),
         });
       }
+      });
     } finally {
-      this.locks.delete(sourceId);
+      this.sourceLock.endSync(sourceId);
     }
   }
 }

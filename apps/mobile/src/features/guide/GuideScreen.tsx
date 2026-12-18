@@ -314,7 +314,6 @@ export function GuideScreen(): React.JSX.Element {
   const tzOffset = useMemo(() => new Date().getTimezoneOffset(), []);
 
   const verticalRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
-  const scrolledKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 30_000);
@@ -353,17 +352,21 @@ export function GuideScreen(): React.JSX.Element {
     setSelected({ program, channelName });
   }, []);
 
-  const handleContentSizeChange = useCallback((): void => {
-    if (!grid || grid.date !== date) return;
-    const key = `${grid.date}:${tzOffset}`;
-    if (scrolledKeyRef.current === key) return;
-    scrolledKeyRef.current = key;
-    const shouldScrollNow = grid.date === today && nowTop !== null;
-    verticalRef.current?.scrollTo({
-      y: shouldScrollNow ? Math.max(0, nowTop - 90) : 0,
-      animated: false,
-    });
-  }, [grid, date, tzOffset, today, nowTop]);
+  // Auto-scroll a la hora actual/top al cargar la cuadrícula, al cambiar de día y al salir de búsqueda.
+  useEffect(() => {
+    if (searchActive || !grid || grid.date !== date) return;
+    const timer = setTimeout(() => {
+      const nowMs = Date.now();
+      const localToday = toLocalDateString(new Date(nowMs));
+      const startMs = new Date(grid.startAt).getTime();
+      const y =
+        grid.date === localToday
+          ? Math.max(0, ((nowMs - startMs) / 3_600_000) * HOUR_HEIGHT - 90)
+          : 0;
+      verticalRef.current?.scrollTo({ y, animated: false });
+    }, 60);
+    return () => clearTimeout(timer);
+  }, [searchActive, grid, date]);
 
   const changeDate = useCallback((days: number): void => {
     setDate((current) => addDays(current, days));
@@ -545,64 +548,74 @@ export function GuideScreen(): React.JSX.Element {
             </Text>
           </View>
         ) : (
-          <View
-            style={[
-              styles.gridFrame,
-              { borderColor: colors.border, backgroundColor: colors.surface, borderRadius: radii.lg },
-            ]}
-            testID="guide-grid"
-          >
-            {gridError ? (
-              <View style={{ padding: 10 }}>
-                <Banner kind="error" message={gridError} />
-              </View>
+          <View style={styles.gridArea}>
+            {grid?.truncated ? (
+              <Banner
+                kind="info"
+                message={t('guide.truncated', {
+                  shown: channels.length,
+                  total: grid.totalChannels ?? channels.length,
+                })}
+              />
             ) : null}
-            <ScrollView
-              ref={verticalRef}
-              style={styles.verticalScroll}
-              contentContainerStyle={{ paddingBottom: 10 }}
-              onContentSizeChange={handleContentSizeChange}
-              showsVerticalScrollIndicator
+            <View
+              style={[
+                styles.gridFrame,
+                { borderColor: colors.border, backgroundColor: colors.surface, borderRadius: radii.lg },
+              ]}
+              testID="guide-grid"
             >
-              <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={styles.gridRow}>
-                <View style={[styles.gutter, { width: GUTTER_WIDTH }]}>
-                  <View
-                    style={[
-                      styles.gutterHeader,
-                      { height: HEADER_HEIGHT, backgroundColor: colors.surface, borderBottomColor: colors.border, borderRightColor: colors.border },
-                    ]}
-                  />
-                  <View
-                    style={[
-                      styles.gutterTimeline,
-                      { height: TIMELINE_HEIGHT, borderRightColor: colors.border },
-                    ]}
-                  >
-                    {HOURS.map((hour) => (
-                      <Text
-                        key={hour}
-                        variant="caption"
-                        color="textMuted"
-                        style={[styles.hourLabel, { top: hour * HOUR_HEIGHT - 8 }]}
-                      >
-                        {pad(hour)}:00
-                      </Text>
-                    ))}
-                  </View>
+              {gridError ? (
+                <View style={{ padding: 10 }}>
+                  <Banner kind="error" message={gridError} />
                 </View>
+              ) : null}
+              <ScrollView
+                ref={verticalRef}
+                style={styles.verticalScroll}
+                contentContainerStyle={{ paddingBottom: 10 }}
+                showsVerticalScrollIndicator
+              >
+                <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={styles.gridRow}>
+                  <View style={[styles.gutter, { width: GUTTER_WIDTH }]}>
+                    <View
+                      style={[
+                        styles.gutterHeader,
+                        { height: HEADER_HEIGHT, backgroundColor: colors.surface, borderBottomColor: colors.border, borderRightColor: colors.border },
+                      ]}
+                    />
+                    <View
+                      style={[
+                        styles.gutterTimeline,
+                        { height: TIMELINE_HEIGHT, borderRightColor: colors.border },
+                      ]}
+                    >
+                      {HOURS.map((hour) => (
+                        <Text
+                          key={hour}
+                          variant="caption"
+                          color="textMuted"
+                          style={[styles.hourLabel, { top: hour * HOUR_HEIGHT - 8 }]}
+                        >
+                          {pad(hour)}:00
+                        </Text>
+                      ))}
+                    </View>
+                  </View>
 
-                {channels.map((channel) => (
-                  <ChannelColumn
-                    key={channel.id}
-                    channel={channel}
-                    dayStartMs={dayStartMs}
-                    now={now}
-                    nowTop={nowTop}
-                    onSelect={handleSelect}
-                  />
-                ))}
+                  {channels.map((channel) => (
+                    <ChannelColumn
+                      key={channel.id}
+                      channel={channel}
+                      dayStartMs={dayStartMs}
+                      now={now}
+                      nowTop={nowTop}
+                      onSelect={handleSelect}
+                    />
+                  ))}
+                </ScrollView>
               </ScrollView>
-            </ScrollView>
+            </View>
           </View>
         )}
       </View>
@@ -634,6 +647,7 @@ const styles = StyleSheet.create({
   resultText: { flex: 1, minWidth: 0, gap: 2 },
   catchupBadge: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
   gap: { gap: 10 },
+  gridArea: { flex: 1, minHeight: 0, gap: 10 },
   gridFrame: { flex: 1, minHeight: 240, borderWidth: 1, overflow: 'hidden' },
   verticalScroll: { flex: 1 },
   gridRow: { flexDirection: 'row' },

@@ -9,6 +9,7 @@ import { AppException } from '../common/app-exception.js';
 import { safeFetch } from '../common/url-safety.js';
 import { ENV } from '../config/config.module.js';
 import type { EnvConfig } from '../config/env.js';
+import { MediaItem } from '../vod/schemas/media-item.schema.js';
 import { rewriteHlsManifest } from './hls-rewrite.js';
 import { ProxyTokenService, type ProxyTokenPayload } from './proxy-token.service.js';
 
@@ -38,6 +39,7 @@ export class ProxyService {
     @InjectModel(Session.name) private readonly sessionModel: Model<Session>,
     @InjectModel(User.name) private readonly userModel: Model<User>,
     @InjectModel(Channel.name) private readonly channelModel: Model<Channel>,
+    @InjectModel(MediaItem.name) private readonly mediaModel: Model<MediaItem>,
   ) {}
 
   private invalidToken(): AppException {
@@ -79,6 +81,27 @@ export class ProxyService {
         .exec();
       if (!channel || !channel.available || !channel.isVisible) throw this.invalidToken();
     }
+    if (payload.mid) {
+      if (!isValidObjectId(payload.mid)) throw this.invalidToken();
+      const media = await this.mediaModel
+        .findById(payload.mid)
+        .select('available isVisible seasons')
+        .lean()
+        .exec();
+      if (!media || !media.available || !media.isVisible) throw this.invalidToken();
+      if (payload.eid) {
+        const match = /^s(\d+)e(\d+)$/.exec(payload.eid);
+        if (!match) throw this.invalidToken();
+        const seasonNumber = Number(match[1]);
+        const episodeNumber = Number(match[2]);
+        const exists = (media.seasons ?? []).some(
+          (season) =>
+            season.seasonNumber === seasonNumber &&
+            season.episodes.some((episode) => episode.episodeNumber === episodeNumber),
+        );
+        if (!exists) throw this.invalidToken();
+      }
+    }
   }
 
   private buildChildProxyUrl(payload: ProxyTokenPayload, absoluteUrl: string): string {
@@ -88,6 +111,8 @@ export class ProxyService {
       userId: payload.uid,
       sessionId: payload.sid,
       channelId: payload.ch ?? null,
+      mediaId: payload.mid ?? null,
+      episodeId: payload.eid ?? null,
       ttlSeconds: this.env.streamChildTokenTtlSeconds,
     });
     return `${this.env.publicApiUrl}/proxy/stream?t=${encodeURIComponent(token)}`;

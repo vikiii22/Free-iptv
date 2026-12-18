@@ -245,6 +245,7 @@ export const es = {
   'guide.noChannelsHint': 'Cuando haya canales con EPG disponible, aparecerán aquí.',
   'guide.noPrograms': 'Sin programación',
   'guide.noProgramsHint': 'Este canal aún no tiene EPG para este día.',
+  'guide.truncated': 'Mostrando los primeros {{shown}} de {{total}} canales. Usa la búsqueda para encontrar programas de otros canales.',
   'guide.onAir': 'En emisión',
   'guide.catchup': 'Catch-up',
 

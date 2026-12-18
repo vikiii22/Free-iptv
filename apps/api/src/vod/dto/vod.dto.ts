@@ -262,3 +262,16 @@ export class EnrichVodResultDto {
   @ApiProperty() skipped: number;
   @ApiProperty() failed: number;
 }
+
+export class AdminVodItemDto extends VodCardDto {
+  @ApiProperty() isVisible: boolean;
+  @ApiProperty() offersCount: number;
+  @ApiPropertyOptional({ nullable: true }) tmdbId: string | null;
+}
+
+export class AdminVodListDto {
+  @ApiProperty({ type: [AdminVodItemDto] }) items: AdminVodItemDto[];
+  @ApiProperty() total: number;
+  @ApiProperty() page: number;
+  @ApiProperty() limit: number;
+}

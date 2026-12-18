@@ -247,6 +247,7 @@ export const en: Record<TranslationKey, string> = {
   'guide.noChannelsHint': 'Channels with EPG data will appear here.',
   'guide.noPrograms': 'No schedule',
   'guide.noProgramsHint': 'This channel has no EPG for this day yet.',
+  'guide.truncated': 'Showing the first {{shown}} of {{total}} channels. Use search to find programmes on other channels.',
   'guide.onAir': 'On air',
   'guide.catchup': 'Catch-up',
 

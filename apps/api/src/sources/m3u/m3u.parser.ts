@@ -108,9 +108,9 @@ function parseCatchup(
   const correctionHours = Number.isFinite(correctionRaw) ? correctionRaw : 0;
   const timezone = (attrs['catchup-timezone'] ?? header['catchup-timezone'] ?? 'UTC').trim() || 'UTC';
   const normalizedType = type?.toLowerCase() ?? '';
-  const supported = Boolean(
-    type && (normalizedType === 'append' || normalizedType === 'default' || sourceTemplate !== null),
-  );
+  // En default (o tipos sin plantilla) no hay catch-up si falta catchup-source; append sí puede sin plantilla.
+  const hasTemplate = Boolean(sourceTemplate && sourceTemplate.trim().length > 0);
+  const supported = Boolean(type && (hasTemplate || normalizedType === 'append'));
   return {
     supported,
     type,

@@ -54,27 +54,26 @@ export function expandCatchupUrl(input: CatchupExpansionInput): string | null {
   const { catchup, streamUrl } = input;
   if (!catchup.supported) return null;
   const now = input.now ?? new Date();
-  const startUnix = Math.floor(input.startAt.getTime() / 1000);
-  const endUnix = Math.floor(input.endAt.getTime() / 1000);
   const nowUnix = Math.floor(now.getTime() / 1000);
   const duration = Math.max(0, Math.round((input.endAt.getTime() - input.startAt.getTime()) / 1000));
-  const offset = Math.max(0, Math.floor((now.getTime() - input.startAt.getTime()) / 1000));
+
+  const correctedStart = new Date(input.startAt.getTime() - catchup.correctionHours * 3_600_000);
+  const correctedEnd = new Date(input.endAt.getTime() - catchup.correctionHours * 3_600_000);
+  const cStartUnix = Math.floor(correctedStart.getTime() / 1000);
+  const cEndUnix = Math.floor(correctedEnd.getTime() / 1000);
+  // Offset y duración se calculan sobre los tiempos corregidos (ruling: correction antes de formatear).
+  const offset = Math.max(0, Math.floor((now.getTime() - correctedStart.getTime()) / 1000));
 
   let template = catchup.sourceTemplate?.trim() || '';
   const type = (catchup.type ?? '').toLowerCase();
   if (!template) {
     if (type === 'append') {
-      template = `?utc=${startUnix}&lutc=${nowUnix}`;
+      template = `?utc=${cStartUnix}&lutc=${nowUnix}`;
     } else {
       return null;
     }
   }
-
-  const correctedStart = new Date(input.startAt.getTime() - catchup.correctionHours * 3_600_000);
-  const correctedEnd = new Date(input.endAt.getTime() - catchup.correctionHours * 3_600_000);
   const timeZone = catchup.timezone || 'UTC';
-  const cStartUnix = Math.floor(correctedStart.getTime() / 1000);
-  const cEndUnix = Math.floor(correctedEnd.getTime() / 1000);
 
   const replacements: Record<string, string> = {
     '{utc}': String(cStartUnix),

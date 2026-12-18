@@ -19,7 +19,7 @@ import type {
   AdminListChannelsQueryDto,
   UpdateAdminChannelDto,
 } from '../sources/dto/source.dto.js';
-import { pickActiveOffer, pickPlayableOffer, type SourcePriorityLike } from './channel-offers.js';
+import { pickPlayableOffer, type SourcePriorityLike } from './channel-offers.js';
 import { Channel } from './schemas/channel.schema.js';
 
 export interface PlayableChannelStream {
@@ -158,7 +158,11 @@ export class ChannelsService {
     if (epgIds.length > 0) {
       const now = new Date();
       const programs = (await this.epgProgramModel
-        .find({ channelTvgId: { $in: epgIds }, startAt: { $lte: now }, endAt: { $gt: now } })
+        .find({
+          channelTvgId: { $in: epgIds },
+          startAt: { $lte: now, $gte: new Date(now.getTime() - 48 * 3_600_000) },
+          endAt: { $gt: now },
+        })
         .lean()
         .exec()) as unknown as EpgProgramLean[];
       for (const program of programs) {
@@ -167,7 +171,7 @@ export class ChannelsService {
     }
 
     return channels.map((channel) => {
-      const active = pickActiveOffer(channel.offers ?? [], sourceMap);
+      const active = pickPlayableOffer(channel.offers ?? [], sourceMap);
       const program = channel.epgId ? currentPrograms.get(channel.epgId) : undefined;
       const currentProgram: EpgProgramSummaryDto | null = program
         ? {

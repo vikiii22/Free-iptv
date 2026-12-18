@@ -7,6 +7,7 @@ import { assertPublicUrl } from '../common/url-safety.js';
 import { ENV } from '../config/config.module.js';
 import type { EnvConfig } from '../config/env.js';
 import { computeNextSyncAt } from '../sources/source-cron.js';
+import { SourceOperationLock } from '../sources/source-operation-lock.service.js';
 import type {
   CreateEpgSourceDto,
   EpgSourceDto,
@@ -32,6 +33,7 @@ export class EpgSourceService {
     @InjectModel(EpgProgram.name) private readonly programModel: Model<EpgProgram>,
     private readonly encryption: EncryptionService,
     @Inject(ENV) private readonly env: EnvConfig,
+    private readonly sourceLock: SourceOperationLock,
   ) {}
 
   private toDto(doc: EpgSourceLike): EpgSourceDto {
@@ -108,34 +110,38 @@ export class EpgSourceService {
 
   async update(id: string, dto: UpdateEpgSourceDto): Promise<EpgSourceDto> {
     const oid = this.toObjectId(id);
-    const source = await this.sourceModel.findById(oid).exec();
-    if (!source) throw new AppException('EPG_SOURCE_NOT_FOUND', 404, 'Fuente EPG no encontrada');
-    if (dto.name !== undefined) {
-      const name = dto.name.trim();
-      await this.assertNameFree(name, id);
-      source.name = name;
-    }
-    if (dto.url !== undefined) {
-      if (source.type !== 'url') {
-        throw new AppException('INVALID_SOURCE_UPDATE', 400, 'Solo las fuentes EPG de tipo URL pueden cambiar de URL');
+    return this.sourceLock.runExclusive(id, async () => {
+      const source = await this.sourceModel.findById(oid).exec();
+      if (!source) throw new AppException('EPG_SOURCE_NOT_FOUND', 404, 'Fuente EPG no encontrada');
+      if (dto.name !== undefined) {
+        const name = dto.name.trim();
+        await this.assertNameFree(name, id);
+        source.name = name;
       }
-      source.urlEncrypted = this.encryption.encrypt(await this.assertHttpUrl(dto.url));
-    }
-    if (dto.syncCron !== undefined) {
-      const cron = dto.syncCron.trim();
-      source.syncCron = cron;
-      source.nextSyncAt = computeNextSyncAt(cron);
-    }
-    if (dto.enabled !== undefined) source.enabled = dto.enabled;
-    await source.save();
-    return this.toDto(source.toObject() as unknown as EpgSourceLike);
+      if (dto.url !== undefined) {
+        if (source.type !== 'url') {
+          throw new AppException('INVALID_SOURCE_UPDATE', 400, 'Solo las fuentes EPG de tipo URL pueden cambiar de URL');
+        }
+        source.urlEncrypted = this.encryption.encrypt(await this.assertHttpUrl(dto.url));
+      }
+      if (dto.syncCron !== undefined) {
+        const cron = dto.syncCron.trim();
+        source.syncCron = cron;
+        source.nextSyncAt = computeNextSyncAt(cron);
+      }
+      if (dto.enabled !== undefined) source.enabled = dto.enabled;
+      await source.save();
+      return this.toDto(source.toObject() as unknown as EpgSourceLike);
+    });
   }
 
   async remove(id: string): Promise<void> {
     const oid = this.toObjectId(id);
-    const source = await this.sourceModel.findById(oid).select('_id').lean().exec();
-    if (!source) throw new AppException('EPG_SOURCE_NOT_FOUND', 404, 'Fuente EPG no encontrada');
-    await this.sourceModel.deleteOne({ _id: oid }).exec();
-    await this.programModel.deleteMany({ sourceId: oid }).exec();
+    await this.sourceLock.runExclusive(id, async () => {
+      const source = await this.sourceModel.findById(oid).select('_id').lean().exec();
+      if (!source) throw new AppException('EPG_SOURCE_NOT_FOUND', 404, 'Fuente EPG no encontrada');
+      await this.sourceModel.deleteOne({ _id: oid }).exec();
+      await this.programModel.deleteMany({ sourceId: oid }).exec();
+    });
   }
 }
