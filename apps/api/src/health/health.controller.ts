@@ -3,9 +3,11 @@ import { InjectConnection } from '@nestjs/mongoose';
 import { ApiOkResponse, ApiServiceUnavailableResponse, ApiTags } from '@nestjs/swagger';
 import type { FastifyReply } from 'fastify';
 import { Connection } from 'mongoose';
+import { Public } from '../common/decorators.js';
 import { ENV } from '../config/config.module.js';
 import type { EnvConfig } from '../config/env.js';
 
+@Public()
 @ApiTags('health')
 @Controller('health')
 export class HealthController {

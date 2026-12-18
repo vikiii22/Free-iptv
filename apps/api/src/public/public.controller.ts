@@ -1,12 +1,13 @@
-import { Controller, Get } from '@nestjs/common';
+import { Controller, Get, Inject } from '@nestjs/common';
 import { ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import type { BootstrapResponse } from '@josetev/contracts';
+import { Public } from '../common/decorators.js';
 import { ENV } from '../config/config.module.js';
 import type { EnvConfig } from '../config/env.js';
-import { Inject } from '@nestjs/common';
 import { SettingsService } from '../settings/settings.service.js';
 import { ThemeService } from '../theme/theme.service.js';
 
+@Public()
 @ApiTags('public')
 @Controller('public')
 export class PublicController {

@@ -61,7 +61,7 @@ export class ThemeService {
       .findOneAndUpdate(
         { key: KEY },
         { $set: { override: override as Record<string, unknown> } },
-        { upsert: true, new: true },
+        { upsert: true, returnDocument: 'after' },
       )
       .lean()
       .exec();

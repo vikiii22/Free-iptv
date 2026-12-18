@@ -9,4 +9,5 @@ export function setTestEnv(mongoUri: string): void {
   process.env.DEV_EXPOSE_AUTH_TOKENS = 'true';
   process.env.CORS_ORIGINS = 'http://localhost:8081';
   process.env.SEED_ON_START = 'false';
+  process.env.THROTTLE_DISABLED = 'true';
 }

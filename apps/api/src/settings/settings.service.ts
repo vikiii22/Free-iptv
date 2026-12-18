@@ -36,7 +36,7 @@ export class SettingsService {
       .findOneAndUpdate(
         { key: GLOBAL_KEY },
         { $set: { value: next as unknown as Record<string, unknown> } },
-        { upsert: true, new: true },
+        { upsert: true, returnDocument: 'after' },
       )
       .lean()
       .exec();
