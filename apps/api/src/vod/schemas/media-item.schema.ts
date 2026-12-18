@@ -18,6 +18,9 @@ export class MediaOffer {
 
   @Prop({ type: String, default: '' })
   rawName: string;
+
+  @Prop({ type: Boolean, default: null })
+  healthy: boolean | null;
 }
 
 export const MediaOfferSchema = SchemaFactory.createForClass(MediaOffer);
