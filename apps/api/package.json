@@ -37,6 +37,7 @@
     "class-validator": "^0.15.1",
     "cron": "^4.4.0",
     "cron-parser": "^5.10.7",
+    "fast-xml-parser": "^5.12.1",
     "fastify": "^5.12.10",
     "ioredis": "^6.2.0",
     "jose": "^6.3.1",
