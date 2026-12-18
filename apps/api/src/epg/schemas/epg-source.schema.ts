@@ -51,6 +51,14 @@ export class EpgSource {
   @Prop({ type: SchemaTypes.ObjectId, ref: 'User', default: null })
   createdBy: Types.ObjectId | null;
 
+  /** Propietario cuando la fuente EPG es personal; null = global. */
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'User', default: null, index: true })
+  ownerId: Types.ObjectId | null;
+
+  /** Fuente M3U personal de la que se deriva esta EPG (Xtream). */
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'Source', default: null, index: true })
+  linkedSourceId: Types.ObjectId | null;
+
   createdAt?: Date;
   updatedAt?: Date;
 }

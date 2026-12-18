@@ -10,6 +10,7 @@ import { safeFetch } from '../common/url-safety.js';
 import { ENV } from '../config/config.module.js';
 import type { EnvConfig } from '../config/env.js';
 import { normalizeName } from '../sources/m3u/m3u.classifier.js';
+import { deriveXtreamEpgUrl } from '../sources/xtream-url.js';
 import { computeNextSyncAt } from '../sources/source-cron.js';
 import { SourceOperationLock } from '../sources/source-operation-lock.service.js';
 import { buildDemoXmltv } from './demo-xmltv.js';
@@ -26,6 +27,16 @@ interface ChannelLink {
   id: string;
   name: string;
   epgId: string | null;
+}
+
+export interface PersonalSourceEpgRef {
+  _id: Types.ObjectId;
+  name: string;
+  ownerId: Types.ObjectId;
+  type: string;
+  urlEncrypted: string | null;
+  enabled: boolean;
+  syncCron: string;
 }
 
 @Injectable()
@@ -92,6 +103,101 @@ export class EpgSyncService {
     }
   }
 
+  async setLinkedSourceState(
+    linkedSourceId: string,
+    state: { enabled: boolean; syncCron?: string },
+  ): Promise<void> {
+    if (!isValidObjectId(linkedSourceId)) return;
+    const update: Record<string, unknown> = { enabled: state.enabled };
+    if (state.syncCron) {
+      update.syncCron = state.syncCron;
+      try {
+        update.nextSyncAt = computeNextSyncAt(state.syncCron);
+      } catch {
+        // Cron inválido: se conserva el nextSyncAt actual.
+      }
+    }
+    await this.sourceModel
+      .updateOne({ linkedSourceId: new Types.ObjectId(linkedSourceId) }, { $set: update })
+      .exec();
+  }
+
+  async removePersonalSource(linkedSourceId: string): Promise<void> {
+    if (!isValidObjectId(linkedSourceId)) return;
+    const sources = await this.sourceModel
+      .find({ linkedSourceId: new Types.ObjectId(linkedSourceId) })
+      .select('_id')
+      .lean()
+      .exec();
+    for (const source of sources) {
+      const id = String(source._id);
+      await this.sourceLock.runExclusive(id, async () => {
+        await this.programModel.deleteMany({ sourceId: source._id }).exec();
+        await this.sourceModel.deleteOne({ _id: source._id }).exec();
+      });
+    }
+  }
+
+  /**
+   * Crea/actualiza la fuente EPG personal derivada de una lista M3U Xtream y la sincroniza.
+   * Si la fuente no es Xtream o no está habilitada, retira la EPG personal anterior.
+   */
+  async syncPersonalSource(source: PersonalSourceEpgRef): Promise<EpgSyncStats | null> {
+    const epgUrl =
+      source.type === 'url' && source.urlEncrypted
+        ? deriveXtreamEpgUrl(this.encryption.decrypt(source.urlEncrypted))
+        : null;
+    if (!epgUrl) {
+      await this.removePersonalSource(String(source._id));
+      return null;
+    }
+    const now = new Date();
+    const name = `Personal · ${source.name} · ${String(source._id).slice(-6)}`;
+    const nextSyncAt = computeNextSyncAt(source.syncCron, now);
+    let epgSourceId = '';
+    const existing = await this.sourceModel
+      .findOne({ linkedSourceId: source._id })
+      .select('_id')
+      .lean()
+      .exec();
+    if (existing) {
+      epgSourceId = String(existing._id);
+      await this.sourceModel
+        .updateOne(
+          { _id: existing._id },
+          {
+            $set: {
+              name,
+              urlEncrypted: this.encryption.encrypt(epgUrl),
+              ownerId: source.ownerId,
+              enabled: source.enabled,
+              syncCron: source.syncCron,
+              nextSyncAt,
+            },
+          },
+        )
+        .exec();
+    } else {
+      const created = await this.sourceModel.create({
+        name,
+        type: 'url',
+        urlEncrypted: this.encryption.encrypt(epgUrl),
+        enabled: source.enabled,
+        syncCron: source.syncCron,
+        nextSyncAt,
+        lastSyncStatus: 'never',
+        lastSyncError: null,
+        lastSyncStats: emptyEpgStats(),
+        createdBy: source.ownerId,
+        ownerId: source.ownerId,
+        linkedSourceId: source._id,
+      });
+      epgSourceId = String(created._id);
+    }
+    if (!source.enabled) return null;
+    return this.syncSource(epgSourceId);
+  }
+
   async syncSource(sourceId: string): Promise<EpgSyncStats> {
     if (!isValidObjectId(sourceId)) throw new AppException('EPG_SOURCE_NOT_FOUND', 404, 'Fuente EPG no encontrada');
     if (this.sourceLock.isSyncRunning(sourceId)) {
@@ -143,8 +249,12 @@ export class EpgSyncService {
         stats.programmes = inWindow.length;
 
         // Vinculación automática: nunca se pisa un epgId existente (mapeo manual o sync anterior).
+        // Las EPG personales solo pueden vincular canales de la fuente M3U del mismo dueño.
+        const channelFilter: Record<string, unknown> = source.linkedSourceId
+          ? { 'offers.sourceId': source.linkedSourceId }
+          : {};
         const channels = (await this.channelModel
-          .find({})
+          .find(channelFilter)
           .select('_id name epgId')
           .lean()
           .exec()) as unknown as Array<ChannelLink & { _id: unknown }>;

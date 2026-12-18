@@ -8,6 +8,7 @@ import { User } from '../auth/schemas/user.schema.js';
 import { Channel } from '../channels/schemas/channel.schema.js';
 import { EncryptionService } from '../common/encryption.service.js';
 import { AppException } from '../common/app-exception.js';
+import { EpgSyncService } from '../epg/epg-sync.service.js';
 import { assertPublicUrl } from '../common/url-safety.js';
 import { ENV } from '../config/config.module.js';
 import type { EnvConfig } from '../config/env.js';
@@ -16,6 +17,7 @@ import type { CreateUrlSourceDto, SourceDto, UpdateSourceDto } from './dto/sourc
 import { SourceOperationLock } from './source-operation-lock.service.js';
 import { Source, emptySyncStats } from './schemas/source.schema.js';
 import { DEFAULT_SYNC_CRON, computeNextSyncAt } from './source-cron.js';
+import { deriveXtreamEpgUrl } from './xtream-url.js';
 
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 
@@ -54,6 +56,7 @@ export class SourcesService implements OnModuleInit {
     private readonly encryption: EncryptionService,
     @Inject(ENV) private readonly env: EnvConfig,
     private readonly sourceLock: SourceOperationLock,
+    private readonly epgSyncService: EpgSyncService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -349,6 +352,17 @@ export class SourcesService implements OnModuleInit {
       if (dto.enabled !== undefined) source.enabled = dto.enabled;
       await source.save();
 
+      if (source.ownerId) {
+        if (dto.url !== undefined && !deriveXtreamEpgUrl(dto.url)) {
+          await this.epgSyncService.removePersonalSource(String(oid));
+        } else {
+          await this.epgSyncService.setLinkedSourceState(String(oid), {
+            enabled: source.enabled,
+            syncCron: source.syncCron,
+          });
+        }
+      }
+
       if (enabledChanged) {
         const affected = await this.channelModel
           .find({ 'offers.sourceId': oid })
@@ -383,6 +397,9 @@ export class SourcesService implements OnModuleInit {
       source.urlEncrypted = null;
       source.filePath = filePath;
       await source.save();
+      if (source.ownerId) {
+        await this.epgSyncService.removePersonalSource(String(oid));
+      }
       if (previousPath && previousPath !== filePath) {
         const uploadRoot = resolve(this.env.uploadDir);
         if (resolve(previousPath).startsWith(uploadRoot)) {
@@ -400,6 +417,9 @@ export class SourcesService implements OnModuleInit {
       if (!source) throw new AppException('SOURCE_NOT_FOUND', 404, 'Fuente no encontrada');
 
       await this.sourceModel.deleteOne({ _id: oid }).exec();
+      if (source.ownerId) {
+        await this.epgSyncService.removePersonalSource(String(oid));
+      }
       const affected = await this.channelModel
         .find({ 'offers.sourceId': oid })
         .select('_id')

@@ -73,12 +73,12 @@ export class EpgSourceService {
   }
 
   async list(): Promise<EpgSourceDto[]> {
-    const docs = await this.sourceModel.find({}).sort({ createdAt: 1 }).lean().exec();
+    const docs = await this.sourceModel.find({ ownerId: null }).sort({ createdAt: 1 }).lean().exec();
     return docs.map((doc) => this.toDto(doc as unknown as EpgSourceLike));
   }
 
   async getDocument(id: string): Promise<EpgSourceLike> {
-    const doc = await this.sourceModel.findById(this.toObjectId(id)).lean().exec();
+    const doc = await this.sourceModel.findOne({ _id: this.toObjectId(id), ownerId: null }).lean().exec();
     if (!doc) throw new AppException('EPG_SOURCE_NOT_FOUND', 404, 'Fuente EPG no encontrada');
     return doc as unknown as EpgSourceLike;
   }
@@ -111,7 +111,7 @@ export class EpgSourceService {
   async update(id: string, dto: UpdateEpgSourceDto): Promise<EpgSourceDto> {
     const oid = this.toObjectId(id);
     return this.sourceLock.runExclusive(id, async () => {
-      const source = await this.sourceModel.findById(oid).exec();
+      const source = await this.sourceModel.findOne({ _id: oid, ownerId: null }).exec();
       if (!source) throw new AppException('EPG_SOURCE_NOT_FOUND', 404, 'Fuente EPG no encontrada');
       if (dto.name !== undefined) {
         const name = dto.name.trim();
@@ -138,7 +138,7 @@ export class EpgSourceService {
   async remove(id: string): Promise<void> {
     const oid = this.toObjectId(id);
     await this.sourceLock.runExclusive(id, async () => {
-      const source = await this.sourceModel.findById(oid).select('_id').lean().exec();
+      const source = await this.sourceModel.findOne({ _id: oid, ownerId: null }).select('_id').lean().exec();
       if (!source) throw new AppException('EPG_SOURCE_NOT_FOUND', 404, 'Fuente EPG no encontrada');
       await this.sourceModel.deleteOne({ _id: oid }).exec();
       await this.programModel.deleteMany({ sourceId: oid }).exec();

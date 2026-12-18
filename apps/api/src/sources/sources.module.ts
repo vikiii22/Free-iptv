@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { CategoriesModule } from '../categories/categories.module.js';
+import { EpgModule } from '../epg/epg.module.js';
 import { User, UserSchema } from '../auth/schemas/user.schema.js';
 import { Channel, ChannelSchema } from '../channels/schemas/channel.schema.js';
 import { MediaItem, MediaItemSchema } from '../vod/schemas/media-item.schema.js';
@@ -21,6 +22,7 @@ import { MeSourcesController } from './me-sources.controller.js';
       { name: User.name, schema: UserSchema },
     ]),
     CategoriesModule,
+    EpgModule,
   ],
   controllers: [AdminSourcesController, MeSourcesController],
   providers: [SourceOperationLock, SourcesService, SourcesSyncService, SourcesScheduler],

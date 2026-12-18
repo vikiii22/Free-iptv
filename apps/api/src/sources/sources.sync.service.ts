@@ -3,6 +3,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Types, type Model } from 'mongoose';
 import { CategoriesService } from '../categories/categories.service.js';
+import { EpgSyncService } from '../epg/epg-sync.service.js';
 import { EMPTY_CHANNEL_HEALTH, Channel, type ChannelOffer } from '../channels/schemas/channel.schema.js';
 import { EncryptionService } from '../common/encryption.service.js';
 import { AppException } from '../common/app-exception.js';
@@ -18,6 +19,7 @@ import { Source, emptySyncStats, type SourceSyncStats } from './schemas/source.s
 import { SourceOperationLock } from './source-operation-lock.service.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { computeNextSyncAt } from './source-cron.js';
+import { normalizeXtreamM3uUrl } from './xtream-url.js';
 
 const MAX_CONTENT_BYTES = 10 * 1024 * 1024;
 
@@ -74,6 +76,7 @@ export class SourcesSyncService {
     @Inject(ENV) private readonly env: EnvConfig,
     private readonly sourceLock: SourceOperationLock,
     private readonly settingsService: SettingsService,
+    private readonly epgSyncService: EpgSyncService,
   ) {}
 
   private async readText(text: string, origin: string): Promise<string> {
@@ -83,33 +86,47 @@ export class SourcesSyncService {
     return text;
   }
 
+  private async fetchListUrl(url: string): Promise<string> {
+    let response: Response;
+    try {
+      response = await safeFetch(
+        url,
+        {
+          method: 'GET',
+          signal: AbortSignal.timeout(20_000),
+          headers: { 'user-agent': 'JoseteV/0.1 (+M3U sync)' },
+        },
+        { allowPrivate: this.env.allowPrivateUpstreams },
+      );
+    } catch {
+      throw new Error('No se pudo descargar la lista M3U (tiempo de espera o error de red)');
+    }
+    if (!response.ok) throw new Error(`El servidor de la lista respondió HTTP ${response.status}`);
+    try {
+      return await readResponseText(response, MAX_CONTENT_BYTES);
+    } catch (error) {
+      if (error instanceof BodyTooLargeError) throw new Error('La lista M3U supera los 10 MB permitidos');
+      throw error;
+    }
+  }
+
   private async readContent(source: Source & { _id: unknown }): Promise<string> {
     if (source.type === 'url') {
       if (!source.urlEncrypted) throw new Error('La fuente no tiene URL configurada');
       const url = this.encryption.decrypt(source.urlEncrypted);
-      let response: Response;
-      try {
-        response = await safeFetch(
-          url,
-          {
-            method: 'GET',
-            signal: AbortSignal.timeout(20_000),
-            headers: { 'user-agent': 'JoseteV/0.1 (+M3U sync)' },
-          },
-          { allowPrivate: this.env.allowPrivateUpstreams },
-        );
-      } catch {
-        throw new Error('No se pudo descargar la lista M3U (tiempo de espera o error de red)');
+      // Xtream: m3u_plus/m3u8 aporta group-title (categorías) y streams HLS reproducibles en web.
+      const xtreamUrl = normalizeXtreamM3uUrl(url);
+      if (xtreamUrl) {
+        try {
+          const text = await this.fetchListUrl(xtreamUrl);
+          if (/^\s*#EXTM3U/i.test(text.replace(/^\uFEFF/, ''))) {
+            return this.readText(text, 'remota');
+          }
+        } catch {
+          // Si la variante Xtream falla o no devuelve M3U, se intenta la URL original.
+        }
       }
-      if (!response.ok) throw new Error(`El servidor de la lista respondió HTTP ${response.status}`);
-      let text: string;
-      try {
-        text = await readResponseText(response, MAX_CONTENT_BYTES);
-      } catch (error) {
-        if (error instanceof BodyTooLargeError) throw new Error('La lista M3U supera los 10 MB permitidos');
-        throw error;
-      }
-      return this.readText(text, 'remota');
+      return this.readText(await this.fetchListUrl(url), 'remota');
     }
     if (!source.filePath) throw new Error('La fuente no tiene fichero asociado');
     const buffer = await readFile(source.filePath);
@@ -189,7 +206,7 @@ export class SourcesSyncService {
             const offer = this.buildOffer(sourceOid, entry, now);
             const existing = await this.channelModel
               .findOne({ dedupeKey })
-              .select('_id logo epgId tvgId language offers')
+              .select('_id logo epgId tvgId language offers groupTitle categoryId')
               .lean()
               .exec();
 
@@ -202,6 +219,10 @@ export class SourcesSyncService {
               if (!existing.epgId && entry.tvgId) fill.epgId = entry.tvgId;
               if (!existing.tvgId && entry.tvgId) fill.tvgId = entry.tvgId;
               if (!existing.language && entry.language) fill.language = entry.language;
+              if (!existing.groupTitle && entry.rawGroup) {
+                fill.groupTitle = entry.rawGroup;
+                fill.categoryId = new Types.ObjectId(await getLiveCategoryId(entry.rawGroup));
+              }
               await this.channelModel
                 .updateOne({ _id: existing._id }, { $pull: { offers: { sourceId: sourceOid } } })
                 .exec();
@@ -442,6 +463,23 @@ export class SourcesSyncService {
             },
           )
           .exec();
+        if (source.ownerId) {
+          try {
+            await this.epgSyncService.syncPersonalSource({
+              _id: sourceOid,
+              name: source.name,
+              ownerId: source.ownerId,
+              type: source.type,
+              urlEncrypted: source.urlEncrypted,
+              enabled: source.enabled,
+              syncCron: source.syncCron,
+            });
+          } catch (error) {
+            this.logger.warn(
+              `EPG personal no sincronizada para ${source.name}: ${error instanceof Error ? error.message : String(error)}`,
+            );
+          }
+        }
         return stats;
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Error desconocido';

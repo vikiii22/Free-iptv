@@ -21,9 +21,11 @@ import type {
   EpgSearchItemDto,
 } from './dto/epg.dto.js';
 import { EpgProgram } from './schemas/epg-program.schema.js';
+import { EpgSource } from './schemas/epg-source.schema.js';
 
 interface ProgramLean {
   _id: unknown;
+  sourceId: unknown;
   channelTvgId: string;
   title: string;
   description?: string | null;
@@ -62,12 +64,26 @@ function escapeRegex(value: string): string {
 export class EpgService {
   constructor(
     @InjectModel(EpgProgram.name) private readonly programModel: Model<EpgProgram>,
+    @InjectModel(EpgSource.name) private readonly epgSourceModel: Model<EpgSource>,
     @InjectModel(Channel.name) private readonly channelModel: Model<Channel>,
     private readonly channelsService: ChannelsService,
     private readonly proxyTokens: ProxyTokenService,
     private readonly plansService: PlansService,
     @Inject(ENV) private readonly env: EnvConfig,
   ) {}
+
+  private async getAllowedEpgSourceIds(userId?: string): Promise<Set<string>> {
+    const owner = userId && isValidObjectId(userId) ? new Types.ObjectId(userId) : null;
+    const docs = await this.epgSourceModel
+      .find({
+        enabled: true,
+        $or: [{ ownerId: null }, ...(owner ? [{ ownerId: owner }] : [])],
+      })
+      .select('_id')
+      .lean()
+      .exec();
+    return new Set(docs.map((doc) => String(doc._id)));
+  }
 
   resolveDay(date?: string, tzOffset = 0): ResolvedDay {
     if (!Number.isInteger(tzOffset) || tzOffset < -840 || tzOffset > 840) {
@@ -160,17 +176,20 @@ export class EpgService {
     ]);
     const epgIds = [...new Set(channels.map((channel) => channel.epgId).filter((id): id is string => Boolean(id)))];
     const minStart = new Date(day.startAt.getTime() - 48 * 3_600_000);
-    const programs = epgIds.length
-      ? ((await this.programModel
-          .find({
-            channelTvgId: { $in: epgIds },
-            startAt: { $gte: minStart, $lt: day.endAt },
-            endAt: { $gt: day.startAt },
-          })
-          .sort({ startAt: 1 })
-          .lean()
-          .exec()) as unknown as ProgramLean[])
-      : [];
+    const allowedEpgSourceIds = epgIds.length ? await this.getAllowedEpgSourceIds(userId) : new Set<string>();
+    const programs =
+      epgIds.length && allowedEpgSourceIds.size > 0
+        ? ((await this.programModel
+            .find({
+              sourceId: { $in: [...allowedEpgSourceIds].map((id) => new Types.ObjectId(id)) },
+              channelTvgId: { $in: epgIds },
+              startAt: { $gte: minStart, $lt: day.endAt },
+              endAt: { $gt: day.startAt },
+            })
+            .sort({ startAt: 1 })
+            .lean()
+            .exec()) as unknown as ProgramLean[])
+        : [];
     const byEpgId = new Map<string, ProgramLean[]>();
     for (const program of programs) {
       const list = byEpgId.get(program.channelTvgId) ?? [];
@@ -223,8 +242,15 @@ export class EpgService {
     const catchup = this.plansService.allowCatchup(plan)
       ? pickPlayableOffer(channel.offers ?? [], sourceMap)?.catchup
       : undefined;
+    const allowedEpgSourceIds = await this.getAllowedEpgSourceIds(userId);
+    if (allowedEpgSourceIds.size === 0) return [];
     const programs = (await this.programModel
-      .find({ channelTvgId: channel.epgId, startAt: { $lt: day.endAt }, endAt: { $gt: day.startAt } })
+      .find({
+        sourceId: { $in: [...allowedEpgSourceIds].map((id) => new Types.ObjectId(id)) },
+        channelTvgId: channel.epgId,
+        startAt: { $lt: day.endAt },
+        endAt: { $gt: day.startAt },
+      })
       .sort({ startAt: 1 })
       .lean()
       .exec()) as unknown as ProgramLean[];
@@ -243,8 +269,11 @@ export class EpgService {
 
     // Se buscan primero los programas (limitados a 50) y luego se resuelven solo sus canales,
     // evitando cargar todos los canales del proveedor en cada búsqueda.
+    const allowedEpgSourceIds = await this.getAllowedEpgSourceIds(userId);
+    if (allowedEpgSourceIds.size === 0) return [];
     const programs = (await this.programModel
       .find({
+        sourceId: { $in: [...allowedEpgSourceIds].map((id) => new Types.ObjectId(id)) },
         $or: [{ title: regex }, { category: regex }],
         startAt: { $lt: window.endAt },
         endAt: { $gt: window.startAt },
@@ -302,6 +331,10 @@ export class EpgService {
     if (!isValidObjectId(programId)) throw new AppException('PROGRAM_NOT_FOUND', 404, 'Programa no encontrado');
     const program = (await this.programModel.findById(programId).lean().exec()) as unknown as ProgramLean | null;
     if (!program) throw new AppException('PROGRAM_NOT_FOUND', 404, 'Programa no encontrado');
+    const allowedEpgSourceIds = await this.getAllowedEpgSourceIds(userId);
+    if (!allowedEpgSourceIds.has(String(program.sourceId))) {
+      throw new AppException('PROGRAM_NOT_FOUND', 404, 'Programa no encontrado');
+    }
     const plan = await this.plansService.resolveForUser(userId);
     const allowedIds = await this.channelsService.getAllowedSourceIds(userId);
     if (allowedIds.size === 0) throw new AppException('PROGRAM_NOT_FOUND', 404, 'Programa no encontrado');
