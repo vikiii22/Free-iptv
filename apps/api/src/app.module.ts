@@ -3,6 +3,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AdminModule } from './admin/admin.module.js';
+import { AddonsModule } from './addons/addons.module.js';
 import { AuditModule } from './audit/audit.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { CategoriesModule } from './categories/categories.module.js';
@@ -13,6 +14,8 @@ import { DatabaseModule } from './database/database.module.js';
 import { FavoritesModule } from './favorites/favorites.module.js';
 import { HealthModule } from './health/health.module.js';
 import { MailModule } from './mail/mail.module.js';
+import { PlaybackModule } from './playback/playback.module.js';
+import { ProxyModule } from './proxy/proxy.module.js';
 import { PublicModule } from './public/public.module.js';
 import { SeedModule } from './seed/seed.module.js';
 import { SettingsModule } from './settings/settings.module.js';
@@ -39,6 +42,9 @@ import { VodModule } from './vod/vod.module.js';
     VodModule,
     AuthModule,
     AdminModule,
+    AddonsModule,
+    ProxyModule,
+    PlaybackModule,
     SourcesModule,
     ChannelsModule,
     SeedModule,
