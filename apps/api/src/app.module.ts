@@ -13,6 +13,7 @@ import { AppConfigModule } from './config/config.module.js';
 import { DatabaseModule } from './database/database.module.js';
 import { FavoritesModule } from './favorites/favorites.module.js';
 import { HealthModule } from './health/health.module.js';
+import { HealthCheckModule } from './health-check/health-check.module.js';
 import { MailModule } from './mail/mail.module.js';
 import { PlaybackModule } from './playback/playback.module.js';
 import { ProxyModule } from './proxy/proxy.module.js';
@@ -49,6 +50,7 @@ import { VodModule } from './vod/vod.module.js';
     ChannelsModule,
     SeedModule,
     HealthModule,
+    HealthCheckModule,
     PublicModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
