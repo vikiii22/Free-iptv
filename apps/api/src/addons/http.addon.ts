@@ -163,6 +163,12 @@ export class HttpAddon implements Addon {
     }
   }
 
+  private hasResource(name: string): boolean {
+    return this.manifest.resources.some((resource) =>
+      typeof resource === 'string' ? resource === name : resource.name === name,
+    );
+  }
+
   private async fetchJsonSafe(path: string): Promise<unknown> {
     try {
       return await this.fetchJson(path);
@@ -213,6 +219,9 @@ export class HttpAddon implements Addon {
   }
 
   async meta(type: string, id: string): Promise<{ meta: AddonMeta }> {
+    if (!this.hasResource('meta')) {
+      throw new AppException('ADDON_META_NOT_FOUND', 404, 'Este addon no ofrece fichas de contenido');
+    }
     const raw = (await this.fetchJsonSafe(`meta/${encodeURIComponent(type)}/${encodeURIComponent(id)}.json`)) as {
       meta?: unknown;
     } | null;
@@ -254,6 +263,7 @@ export class HttpAddon implements Addon {
   }
 
   async stream(type: string, id: string): Promise<{ streams: AddonStream[] }> {
+    if (!this.hasResource('stream')) return { streams: [] };
     const raw = (await this.fetchJsonSafe(`stream/${encodeURIComponent(type)}/${encodeURIComponent(id)}.json`)) as {
       streams?: unknown;
     } | null;

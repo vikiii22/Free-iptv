@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { translateApiError } from '@/api/errors';
+import { fetchAddonCatalog, fetchAddons, type AddonCatalogItem } from '@/api/addons';
 import type { VodCard as VodCardType } from '@/api/types';
 import { fetchVodCatalog, setVodFavorite } from '@/api/vod';
 import { Banner } from '@/components/ui/Banner';
@@ -11,12 +12,28 @@ import { Button } from '@/components/ui/Button';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { Text } from '@/components/ui/Text';
 import { TextField } from '@/components/ui/TextField';
+import { AddonVodCard } from '@/features/vod/AddonVodCard';
 import { VodCard } from '@/features/vod/VodCard';
 import { useI18n } from '@/i18n';
 import { useTheme } from '@/theme/ThemeProvider';
 
 type KindFilter = 'all' | 'movie' | 'series';
 type SortFilter = 'recent' | 'popular' | 'title' | 'rating';
+
+interface VodSource {
+  key: string;
+  label: string;
+  addonId?: string;
+  addonName?: string;
+  type?: string;
+  catalogId?: string;
+}
+
+function addonHasResource(resources: Array<string | Record<string, unknown>>, name: string): boolean {
+  return resources.some((resource) =>
+    typeof resource === 'string' ? resource === name : resource.name === name,
+  );
+}
 
 function useDebouncedValue<T>(value: T, delay: number): T {
   const [debounced, setDebounced] = useState(value);
@@ -86,6 +103,37 @@ export function VodScreen(): React.JSX.Element {
   const [sort, setSort] = useState<SortFilter>('recent');
   const [favoriteBusyId, setFavoriteBusyId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [selectedSourceKey, setSelectedSourceKey] = useState('internal');
+
+  const addonsQuery = useQuery({
+    queryKey: ['addons', 'list'],
+    queryFn: fetchAddons,
+    staleTime: 0,
+    refetchOnMount: 'always',
+    retry: 1,
+  });
+
+  const sources = useMemo<VodSource[]>(() => {
+    const list: VodSource[] = [{ key: 'internal', label: t('vod.library') }];
+    for (const addon of addonsQuery.data?.items ?? []) {
+      if (!addonHasResource(addon.resources ?? [], 'catalog')) continue;
+      for (const catalog of addon.catalogs ?? []) {
+        if (catalog.type !== 'movie' && catalog.type !== 'series') continue;
+        const kindLabel = catalog.type === 'series' ? t('vod.series') : t('vod.movies');
+        list.push({
+          key: `addon:${addon.id}:${catalog.type}:${catalog.id}`,
+          label: `${addon.name} · ${catalog.name ?? catalog.id} (${kindLabel})`,
+          addonId: addon.id,
+          addonName: addon.name,
+          type: catalog.type,
+          catalogId: catalog.id,
+        });
+      }
+    }
+    return list;
+  }, [addonsQuery.data, t]);
+  const activeSource = sources.find((source) => source.key === selectedSourceKey) ?? sources[0]!;
+  const externalSource = activeSource.key === 'internal' ? null : activeSource;
 
   const filters = useMemo(
     () => ({
@@ -107,14 +155,35 @@ export function VodScreen(): React.JSX.Element {
     getNextPageParam: (last) => (last.hasMore ? last.page + 1 : undefined),
     staleTime: 30_000,
     retry: 1,
+    enabled: !externalSource,
   });
+
+  const addonCatalogQuery = useQuery({
+    queryKey: ['vod', 'addon-catalog', externalSource?.key, search],
+    queryFn: () =>
+      fetchAddonCatalog({
+        type: externalSource!.type!,
+        id: externalSource!.catalogId!,
+        addonId: externalSource!.addonId,
+        search: search || undefined,
+      }),
+    enabled: Boolean(externalSource),
+    staleTime: 20_000,
+    retry: 1,
+  });
+
+  const addonItems: AddonCatalogItem[] = addonCatalogQuery.data?.items ?? [];
 
   const pages = catalogQuery.data?.pages ?? [];
   const items: VodCardType[] = pages.flatMap((page) => page.items);
   const facets = pages[0]?.facets ?? { genres: [], years: [], languages: [] };
-  const total = pages[0]?.total ?? 0;
-  const errorMessage = catalogQuery.error ? translateApiError(catalogQuery.error, t) : null;
-  const filtersActive = Boolean(search) || kind !== 'all' || genre !== null || year !== null || language !== null || sort !== 'recent';
+  const total = externalSource ? addonItems.length : pages[0]?.total ?? 0;
+  const loading = externalSource ? addonCatalogQuery.isLoading : catalogQuery.isLoading;
+  const activeError = externalSource ? addonCatalogQuery.error : catalogQuery.error;
+  const errorMessage = activeError ? translateApiError(activeError, t) : null;
+  const filtersActive = externalSource
+    ? Boolean(search)
+    : Boolean(search) || kind !== 'all' || genre !== null || year !== null || language !== null || sort !== 'recent';
 
   const columns = width >= 1320 ? 6 : width >= 1020 ? 5 : width >= 760 ? 4 : width >= 480 ? 3 : 2;
   const gridGap = compact ? 10 : 14;
@@ -132,6 +201,27 @@ export function VodScreen(): React.JSX.Element {
   const openMedia = useCallback(
     (item: VodCardType): void => {
       router.push(`/vod/${item.id}` as never);
+    },
+    [router],
+  );
+
+  const openAddonItem = useCallback(
+    (item: AddonCatalogItem): void => {
+      router.push({
+        pathname: '/addons',
+        params: {
+          from: 'vod',
+          type: item.type,
+          id: item.id,
+          addonId: item.addonId,
+          addonName: item.addonName,
+          name: item.name,
+          poster: item.poster ?? '',
+          description: item.description ?? '',
+          releaseInfo: item.releaseInfo ?? '',
+          genres: (item.genres ?? []).join('|'),
+        },
+      } as never);
     },
     [router],
   );
@@ -189,6 +279,24 @@ export function VodScreen(): React.JSX.Element {
           />
         </View>
 
+        {sources.length > 1 ? (
+          <View style={styles.filterGroup} testID="vod-sources">
+            <Text variant="caption" color="textMuted" style={styles.filterLabel}>
+              {t('vod.source')}
+            </Text>
+            {sources.map((source) => (
+              <Chip
+                key={source.key}
+                testID={`vod-source-${source.key}`}
+                label={source.label}
+                active={activeSource.key === source.key}
+                onPress={() => setSelectedSourceKey(source.key)}
+              />
+            ))}
+          </View>
+        ) : null}
+
+        {!externalSource ? (
         <View style={styles.filters}>
           <View style={styles.filterGroup}>
             <Text variant="caption" color="textMuted" style={styles.filterLabel}>
@@ -281,11 +389,12 @@ export function VodScreen(): React.JSX.Element {
             ))}
           </View>
         </View>
+        ) : null}
 
         {actionError ? <Banner kind="error" message={actionError} /> : null}
 
         <View style={styles.resultsBar}>
-          {!catalogQuery.isLoading && !errorMessage ? (
+          {!loading && !errorMessage ? (
             <Text variant="caption" color="textMuted" testID="vod-results-count">
               {t('vod.resultsCount', { count: total })}
             </Text>
@@ -307,13 +416,13 @@ export function VodScreen(): React.JSX.Element {
           contentContainerStyle={{ paddingBottom: 30, gap: 14 }}
           showsVerticalScrollIndicator={false}
         >
-          {catalogQuery.isLoading ? (
+          {loading ? (
             <View style={[styles.grid, { gap: gridGap }]}>
               {Array.from({ length: columns * 2 }, (_, index) => (
                 <Skeleton key={index} width={cardWidth} height={cardWidth * 1.55} radius={radii.md} />
               ))}
             </View>
-          ) : errorMessage && items.length === 0 ? (
+          ) : errorMessage && (externalSource ? addonItems.length === 0 : items.length === 0) ? (
             <View style={{ gap: 10 }}>
               <Banner kind="error" message={errorMessage} />
               <Button
@@ -321,10 +430,10 @@ export function VodScreen(): React.JSX.Element {
                 icon="refresh-outline"
                 variant="secondary"
                 size="sm"
-                onPress={() => void catalogQuery.refetch()}
+                onPress={() => void (externalSource ? addonCatalogQuery.refetch() : catalogQuery.refetch())}
               />
             </View>
-          ) : items.length === 0 ? (
+          ) : (externalSource ? addonItems.length === 0 : items.length === 0) ? (
             <View
               testID="vod-empty"
               style={[
@@ -335,11 +444,22 @@ export function VodScreen(): React.JSX.Element {
               <Ionicons name="film-outline" size={30} color={colors.textMuted} />
               <Text variant="bodyStrong">{t('vod.empty')}</Text>
               <Text variant="caption" color="textMuted" align="center">
-                {t('vod.emptyHint')}
+                {externalSource ? t('addons.empty') : t('vod.emptyHint')}
               </Text>
               {filtersActive ? (
                 <Button label={t('vod.clearFilters')} variant="secondary" size="sm" onPress={clearFilters} />
               ) : null}
+            </View>
+          ) : externalSource ? (
+            <View style={[styles.grid, { gap: gridGap }]}>
+              {addonItems.map((item) => (
+                <AddonVodCard
+                  key={`${item.addonId}:${item.type}:${item.id}`}
+                  item={item}
+                  width={cardWidth}
+                  onOpen={() => openAddonItem(item)}
+                />
+              ))}
             </View>
           ) : (
             <>

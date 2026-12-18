@@ -21,6 +21,7 @@ export function LivePlayer({ src, fallbackSrc, title, live = true, onPlaying, on
   const hlsRef = useRef<Hls | null>(null);
   const onPlayingRef = useRef(onPlaying);
   const onErrorRef = useRef(onError);
+  const userPausedRef = useRef(false);
   onPlayingRef.current = onPlaying;
   onErrorRef.current = onError;
 
@@ -49,8 +50,10 @@ export function LivePlayer({ src, fallbackSrc, title, live = true, onPlaying, on
     setLevels([]);
     setQuality(-1);
     setShowQuality(false);
+    userPausedRef.current = false;
 
     let cancelled = false;
+    let reconnectRequested = false;
     let mediaRecoveries = 0;
     let mediaErrorEvents = 0;
     let hls: Hls | null = null;
@@ -65,6 +68,11 @@ export function LivePlayer({ src, fallbackSrc, title, live = true, onPlaying, on
       destroy(): void;
     } | null = null;
     let fallbackWatch: number | null = null;
+    let watchdog: number | null = null;
+    let pauseRecovery: number | null = null;
+    let resumeCheck: number | null = null;
+    let lastTime = -1;
+    let lastAdvance = Date.now();
 
     const attemptPlay = (): void => {
       const promise = video.play();
@@ -83,6 +91,7 @@ export function LivePlayer({ src, fallbackSrc, title, live = true, onPlaying, on
     };
     const handlePlaying = (): void => {
       if (cancelled) return;
+      userPausedRef.current = false;
       setLoading(false);
       setPlaying(true);
       setNeedsInteraction(false);
@@ -91,8 +100,33 @@ export function LivePlayer({ src, fallbackSrc, title, live = true, onPlaying, on
     const handleWaiting = (): void => {
       if (!cancelled) setLoading(true);
     };
+    const requestReconnect = (message: string): void => {
+      if (cancelled || reconnectRequested) return;
+      reconnectRequested = true;
+      onErrorRef.current?.(message);
+    };
+    const handleEnded = (): void => {
+      if (!cancelled && live) requestReconnect('stream-ended');
+    };
     const handlePause = (): void => {
-      if (!cancelled) setPlaying(false);
+      if (cancelled) return;
+      setPlaying(false);
+      if (!live || userPausedRef.current || video.ended || reconnectRequested) return;
+      if (pauseRecovery !== null) return;
+      // Si el stream se pausa solo (sin que el usuario haya pulsado pausa),
+      // intentar reanudar y, si no responde, forzar reconexión.
+      pauseRecovery = window.setTimeout(() => {
+        pauseRecovery = null;
+        if (cancelled || userPausedRef.current || video.ended || reconnectRequested) return;
+        if (!video.paused) return;
+        attemptPlay();
+        resumeCheck = window.setTimeout(() => {
+          resumeCheck = null;
+          if (!cancelled && !userPausedRef.current && video.paused && !video.ended) {
+            requestReconnect('stream-paused');
+          }
+        }, 2000);
+      }, 600);
     };
 
     const switchToFallback = (): boolean => {
@@ -119,6 +153,7 @@ export function LivePlayer({ src, fallbackSrc, title, live = true, onPlaying, on
     video.addEventListener('waiting', handleWaiting);
     video.addEventListener('pause', handlePause);
     video.addEventListener('error', handleVideoError);
+    video.addEventListener('ended', handleEnded);
 
     if (transcoding && fallbackSrc) {
       void (async () => {
@@ -138,7 +173,10 @@ export function LivePlayer({ src, fallbackSrc, title, live = true, onPlaying, on
           );
           const player = mpegPlayer;
           player.on(mpegts.Events.ERROR, () => {
-            if (!cancelled) onErrorRef.current?.('transcode-error');
+            if (!cancelled) requestReconnect('transcode-error');
+          });
+          player.on(mpegts.Events.LOADING_COMPLETE, () => {
+            if (!cancelled) requestReconnect('transcode-ended');
           });
           player.attachMediaElement(video);
           player.load();
@@ -151,7 +189,7 @@ export function LivePlayer({ src, fallbackSrc, title, live = true, onPlaying, on
             });
           }
         } catch {
-          if (!cancelled) onErrorRef.current?.('transcode-error');
+          if (!cancelled) requestReconnect('transcode-error');
         }
       })();
     } else if (Hls.isSupported()) {
@@ -202,17 +240,41 @@ export function LivePlayer({ src, fallbackSrc, title, live = true, onPlaying, on
       video.src = src;
       video.load();
     } else {
-      onErrorRef.current?.('unsupported');
+      requestReconnect('unsupported');
+    }
+
+    lastTime = video.currentTime;
+    lastAdvance = Date.now();
+    if (live) {
+      watchdog = window.setInterval(() => {
+        if (cancelled || reconnectRequested) return;
+        if (userPausedRef.current) return;
+        if (video.ended) {
+          requestReconnect('stream-ended');
+          return;
+        }
+        if (video.paused) return;
+        if (video.readyState >= 2 && Math.abs(video.currentTime - lastTime) > 0.05) {
+          lastTime = video.currentTime;
+          lastAdvance = Date.now();
+          return;
+        }
+        if (Date.now() - lastAdvance > 10_000) requestReconnect('stream-stalled');
+      }, 2000);
     }
 
     return () => {
       cancelled = true;
       if (fallbackWatch !== null) window.clearInterval(fallbackWatch);
+      if (watchdog !== null) window.clearInterval(watchdog);
+      if (pauseRecovery !== null) window.clearTimeout(pauseRecovery);
+      if (resumeCheck !== null) window.clearTimeout(resumeCheck);
       video.removeEventListener('loadeddata', handleLoaded);
       video.removeEventListener('playing', handlePlaying);
       video.removeEventListener('waiting', handleWaiting);
       video.removeEventListener('pause', handlePause);
       video.removeEventListener('error', handleVideoError);
+      video.removeEventListener('ended', handleEnded);
       video.pause();
       video.removeAttribute('src');
       hls?.destroy();
@@ -241,12 +303,14 @@ export function LivePlayer({ src, fallbackSrc, title, live = true, onPlaying, on
     const video = videoRef.current;
     if (!video) return;
     if (video.paused) {
+      userPausedRef.current = false;
       setNeedsInteraction(false);
       const promise = video.play();
       promise?.catch((error: unknown) => {
         if (error instanceof Error && error.name === 'NotAllowedError') setNeedsInteraction(true);
       });
     } else {
+      userPausedRef.current = true;
       video.pause();
     }
   }, []);

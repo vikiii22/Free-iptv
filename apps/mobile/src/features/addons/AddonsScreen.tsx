@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
@@ -29,6 +30,16 @@ interface CatalogChoice extends AddonCatalogDescriptor {
   addonName: string;
 }
 
+function addonHasResource(resources: Array<string | Record<string, unknown>>, name: string): boolean {
+  return resources.some((resource) =>
+    typeof resource === 'string' ? resource === name : resource.name === name,
+  );
+}
+
+function paramValue(value: string | string[] | undefined): string {
+  return Array.isArray(value) ? value[0] ?? '' : value ?? '';
+}
+
 function useDebouncedValue<T>(value: T, delay: number): T {
   const [debounced, setDebounced] = useState(value);
   useEffect(() => {
@@ -41,14 +52,57 @@ function useDebouncedValue<T>(value: T, delay: number): T {
 export function AddonsScreen(): React.JSX.Element {
   const { t } = useI18n();
   const { colors, radii } = useTheme();
+  const router = useRouter();
+  const params = useLocalSearchParams<{
+    from?: string;
+    type?: string;
+    id?: string;
+    addonId?: string;
+    addonName?: string;
+    name?: string;
+    poster?: string;
+    description?: string;
+    releaseInfo?: string;
+    genres?: string;
+  }>();
+  const fromVod = paramValue(params.from) === 'vod';
+  const initialItem = useMemo<AddonCatalogItem | null>(() => {
+    const id = paramValue(params.id);
+    const type = paramValue(params.type);
+    const addonId = paramValue(params.addonId);
+    if (!id || !type || !addonId) return null;
+    const genresRaw = paramValue(params.genres);
+    return {
+      addonId,
+      addonName: paramValue(params.addonName),
+      id,
+      type,
+      name: paramValue(params.name) || id,
+      poster: paramValue(params.poster) || null,
+      description: paramValue(params.description) || null,
+      releaseInfo: paramValue(params.releaseInfo) || null,
+      ...(genresRaw ? { genres: genresRaw.split('|').filter(Boolean) } : {}),
+    };
+  }, [params.id, params.type, params.addonId, params.addonName, params.name, params.poster, params.description, params.releaseInfo, params.genres]);
+
   const addonsQuery = useQuery({ queryKey: ['addons', 'list'], queryFn: fetchAddons, staleTime: 30_000 });
   const [selectedChoice, setSelectedChoice] = useState<string | null>(null);
   const [searchInput, setSearchInput] = useState('');
   const search = useDebouncedValue(searchInput.trim(), 300);
-  const [selectedItem, setSelectedItem] = useState<AddonCatalogItem | null>(null);
+  const [selectedItem, setSelectedItem] = useState<AddonCatalogItem | null>(initialItem);
   const [ticket, setTicket] = useState<AddonPlaybackTicket | null>(null);
   const [streamError, setStreamError] = useState<string | null>(null);
   const [playBusy, setPlayBusy] = useState<number | null>(null);
+  const selectedAddon = useMemo(
+    () => addonsQuery.data?.items.find((addon) => addon.id === selectedItem?.addonId),
+    [addonsQuery.data, selectedItem?.addonId],
+  );
+  const metaSupported = selectedAddon
+    ? addonHasResource(selectedAddon.resources ?? [], 'meta')
+    : !fromVod;
+  const streamSupported = selectedAddon
+    ? addonHasResource(selectedAddon.resources ?? [], 'stream')
+    : !fromVod;
 
   const choices = useMemo<CatalogChoice[]>(() => {
     const list: CatalogChoice[] = [];
@@ -79,14 +133,14 @@ export function AddonsScreen(): React.JSX.Element {
   const metaQuery = useQuery({
     queryKey: ['addons', 'meta', selectedItem?.addonId, selectedItem?.type, selectedItem?.id],
     queryFn: () => fetchAddonMeta(selectedItem!.type, selectedItem!.id, selectedItem!.addonId),
-    enabled: Boolean(selectedItem),
+    enabled: Boolean(selectedItem) && metaSupported,
     staleTime: 30_000,
     retry: 1,
   });
   const streamsQuery = useQuery({
     queryKey: ['addons', 'streams', selectedItem?.type, selectedItem?.id],
     queryFn: () => fetchAddonStreams(selectedItem!.type, selectedItem!.id),
-    enabled: Boolean(selectedItem),
+    enabled: Boolean(selectedItem) && streamSupported,
     staleTime: 0,
     retry: 1,
   });
@@ -201,6 +255,7 @@ export function AddonsScreen(): React.JSX.Element {
                 setSelectedItem(null);
                 setTicket(null);
                 setStreamError(null);
+                if (fromVod) router.back();
               }}
             />
             <Text variant="h3" style={{ flex: 1 }} numberOfLines={2}>{meta?.name ?? selectedItem.name}</Text>
@@ -222,7 +277,9 @@ export function AddonsScreen(): React.JSX.Element {
           <Text variant="h3">{t('addons.streams')}</Text>
           {streamsQuery.isLoading ? <Skeleton height={48} radius={10} /> : null}
           {streamsQuery.error ? <Banner kind="error" message={translateApiError(streamsQuery.error, t)} /> : null}
-          {(streamsQuery.data?.items ?? []).length === 0 && !streamsQuery.isLoading ? (
+          {!streamSupported ? (
+            <Text variant="caption" color="textMuted">{t('addons.catalogOnly')}</Text>
+          ) : (streamsQuery.data?.items ?? []).length === 0 && !streamsQuery.isLoading ? (
             <Text variant="caption" color="textMuted">{t('addons.noStreams')}</Text>
           ) : null}
           <View style={{ gap: 8 }} testID="addon-streams">

@@ -1,11 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { forwardRef, useState } from 'react';
 import {
+  Platform,
   StyleSheet,
   TextInput,
   View,
   type StyleProp,
   type TextInputProps,
+  type TextStyle,
   type ViewStyle,
 } from 'react-native';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -74,7 +76,12 @@ export const TextField = forwardRef<TextFieldRef, TextFieldProps>(function TextF
             setFocused(false);
             onBlur?.(event);
           }}
-          style={[typography.body, styles.input, { color: colors.text }]}
+          style={[
+            typography.body,
+            styles.input,
+            { color: colors.text },
+            Platform.OS === 'web' ? webInputStyle : null,
+          ]}
         />
         {rightSlot}
       </View>
@@ -90,6 +97,8 @@ export const TextField = forwardRef<TextFieldRef, TextFieldProps>(function TextF
     </View>
   );
 });
+
+const webInputStyle = { outlineStyle: 'none', outlineWidth: 0 } as unknown as TextStyle;
 
 const styles = StyleSheet.create({
   field: { gap: 6, alignSelf: 'stretch' },
