@@ -19,11 +19,13 @@ async function main(): Promise<void> {
   process.env.JWT_ACCESS_SECRET = 'josetev-memory-dev-access-secret-0123456789-abcdef';
   process.env.ENCRYPTION_KEY = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
   process.env.DEV_EXPOSE_AUTH_TOKENS = 'true';
+  process.env.ALLOW_PRIVATE_UPSTREAMS = 'true';
   process.env.SEED_ON_START = 'true';
   process.env.CORS_ORIGINS = 'http://localhost:8081,http://localhost:8080';
   process.env.WEB_PUBLIC_URL = 'http://localhost:8081';
   process.env.PUBLIC_API_URL = `http://localhost:${process.env.PORT}/api/v1`;
   process.env.HEALTH_CHECK_CRON = '*/5 * * * *';
+  process.env.ALLOW_PRIVATE_UPSTREAMS = 'false';
   process.env.THEME_FILE = fileURLToPath(new URL('../../../../theme.json', import.meta.url));
   process.env.FEATURE_LIVE = 'true';
   process.env.FEATURE_EPG = 'true';

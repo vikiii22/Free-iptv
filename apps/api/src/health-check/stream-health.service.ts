@@ -6,6 +6,9 @@ import { getOffersByPriority } from '../channels/channel-offers.js';
 import { Channel, type ChannelOffer } from '../channels/schemas/channel.schema.js';
 import { EncryptionService } from '../common/encryption.service.js';
 import { AppException } from '../common/app-exception.js';
+import { safeFetch } from '../common/url-safety.js';
+import { ENV } from '../config/config.module.js';
+import type { EnvConfig } from '../config/env.js';
 import type { ChannelHealthDto } from '../sources/dto/source.dto.js';
 
 const PROBE_TIMEOUT_MS = 8000;
@@ -42,17 +45,21 @@ export class StreamHealthService {
     @InjectModel(Channel.name) private readonly channelModel: Model<Channel>,
     private readonly channelsService: ChannelsService,
     private readonly encryption: EncryptionService,
+    @Inject(ENV) private readonly env: EnvConfig,
   ) {}
 
   private async probeOnce(url: string, headers: Record<string, string>): Promise<ProbeResult> {
     const started = Date.now();
     try {
-      const response = await fetch(url, {
-        method: 'GET',
-        headers: { ...headers, Range: 'bytes=0-1023' },
-        redirect: 'follow',
-        signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
-      });
+      const response = await safeFetch(
+        url,
+        {
+          method: 'GET',
+          headers: { ...headers, Range: 'bytes=0-1023' },
+          signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+        },
+        { allowPrivate: this.env.allowPrivateUpstreams },
+      );
       void response.body?.cancel().catch(() => undefined);
       if (response.status >= 200 && response.status < 400) {
         return { ok: true, latencyMs: Date.now() - started, error: null };
@@ -117,15 +124,16 @@ export class StreamHealthService {
 
     let success: ProbeResult | null = null;
     let lastError: string | null = null;
+    const tested: Array<{ sourceId: ChannelOffer['sourceId']; healthy: boolean }> = [];
     for (const offer of orderedOffers) {
       const resolved = this.decryptOffer(offer);
       if (!resolved) {
-        offer.healthy = false;
+        tested.push({ sourceId: offer.sourceId, healthy: false });
         lastError = 'No se pudo descifrar la oferta';
         continue;
       }
       const result = await this.probeWithRetries(resolved.url, resolved.headers);
-      offer.healthy = result.ok;
+      tested.push({ sourceId: offer.sourceId, healthy: result.ok });
       if (result.ok) {
         success = result;
         break;
@@ -143,12 +151,18 @@ export class StreamHealthService {
       consecutiveFailures: success || !hasOffers ? 0 : (previous.consecutiveFailures ?? 0) + 1,
     };
 
-    await this.channelModel
-      .updateOne(
-        { _id: new Types.ObjectId(channelId) },
-        { $set: { offers: channel.offers ?? [], health } },
-      )
-      .exec();
+    // Se actualiza SOLO la salud de las ofertas probadas (no se reemplaza el array offers,
+    // que puede haber cambiado por un sync durante los probes) y la salud del canal.
+    const channelOid = new Types.ObjectId(channelId);
+    for (const item of tested) {
+      await this.channelModel
+        .updateOne(
+          { _id: channelOid, 'offers.sourceId': item.sourceId },
+          { $set: { 'offers.$.healthy': item.healthy } },
+        )
+        .exec();
+    }
+    await this.channelModel.updateOne({ _id: channelOid }, { $set: { health } }).exec();
 
     return {
       channelId,
@@ -169,7 +183,7 @@ export class StreamHealthService {
     const safeLimit = Math.min(Math.max(1, limit), 200);
     const channels = await this.channelModel
       .find({ available: true })
-      .sort({ number: 1 })
+      .sort({ 'health.lastCheckedAt': 1, number: 1 })
       .limit(safeLimit)
       .select('_id')
       .lean()

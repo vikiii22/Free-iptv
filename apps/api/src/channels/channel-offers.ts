@@ -50,3 +50,14 @@ export function pickActiveOffer<T extends OfferLike>(
   if (ordered.length === 0) return null;
   return ordered.find((offer) => offer.healthy !== false) ?? ordered[0] ?? null;
 }
+
+/**
+ * Oferta reproducible: como pickActiveOffer pero nunca devuelve una oferta marcada
+ * como caída. Si todas las ofertas habilitadas están caídas, no hay reproducción.
+ */
+export function pickPlayableOffer<T extends OfferLike>(
+  offers: T[],
+  sources: Map<string, SourcePriorityLike>,
+): T | null {
+  return getOffersByPriority(offers, sources).find((offer) => offer.healthy !== false) ?? null;
+}

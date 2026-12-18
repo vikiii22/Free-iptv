@@ -7,7 +7,9 @@ import { Category } from '../categories/schemas/category.schema.js';
 import { EncryptionService } from '../common/encryption.service.js';
 import { AppException } from '../common/app-exception.js';
 import type { CatchupInfo } from '../sources/m3u/m3u.types.js';
+import { EpgProgram } from '../epg/schemas/epg-program.schema.js';
 import type {
+  EpgProgramSummaryDto,
   LiveChannelCategoryDto,
   LiveChannelDto,
   ListChannelsQueryDto,
@@ -17,7 +19,7 @@ import type {
   AdminListChannelsQueryDto,
   UpdateAdminChannelDto,
 } from '../sources/dto/source.dto.js';
-import { pickActiveOffer, type SourcePriorityLike } from './channel-offers.js';
+import { pickActiveOffer, pickPlayableOffer, type SourcePriorityLike } from './channel-offers.js';
 import { Channel } from './schemas/channel.schema.js';
 
 export interface PlayableChannelStream {
@@ -33,6 +35,18 @@ export interface PlayableChannelStream {
 
 interface SourceInfo extends SourcePriorityLike {
   name: string;
+}
+
+interface EpgProgramLean {
+  _id: unknown;
+  channelTvgId: string;
+  title: string;
+  description?: string | null;
+  category?: string | null;
+  icon?: string | null;
+  rating?: string | null;
+  startAt: Date;
+  endAt: Date;
 }
 
 function escapeRegex(value: string): string {
@@ -51,12 +65,18 @@ function isoOrNull(value: Date | string | null | undefined): string | null {
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
+function iso(value: Date | string): string {
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(date.getTime()) ? new Date().toISOString() : date.toISOString();
+}
+
 @Injectable()
 export class ChannelsService {
   constructor(
     @InjectModel(Channel.name) private readonly channelModel: Model<Channel>,
     @InjectModel(Source.name) private readonly sourceModel: Model<Source>,
     @InjectModel(Category.name) private readonly categoryModel: Model<Category>,
+    @InjectModel(EpgProgram.name) private readonly epgProgramModel: Model<EpgProgram>,
     private readonly favoritesService: FavoritesService,
     private readonly encryption: EncryptionService,
   ) {}
@@ -133,9 +153,36 @@ export class ChannelsService {
       this.getSourceInfoMap(),
     ]);
     const categoryNames = await this.getCategoryNameMap(channels.map((channel) => channel.categoryId && String(channel.categoryId)));
+    const epgIds = [...new Set(channels.map((channel) => channel.epgId).filter((id): id is string => Boolean(id)))];
+    const currentPrograms = new Map<string, EpgProgramLean>();
+    if (epgIds.length > 0) {
+      const now = new Date();
+      const programs = (await this.epgProgramModel
+        .find({ channelTvgId: { $in: epgIds }, startAt: { $lte: now }, endAt: { $gt: now } })
+        .lean()
+        .exec()) as unknown as EpgProgramLean[];
+      for (const program of programs) {
+        if (!currentPrograms.has(program.channelTvgId)) currentPrograms.set(program.channelTvgId, program);
+      }
+    }
 
     return channels.map((channel) => {
       const active = pickActiveOffer(channel.offers ?? [], sourceMap);
+      const program = channel.epgId ? currentPrograms.get(channel.epgId) : undefined;
+      const currentProgram: EpgProgramSummaryDto | null = program
+        ? {
+            id: String(program._id),
+            title: program.title,
+            description: program.description ?? null,
+            category: program.category ?? null,
+            icon: program.icon ?? null,
+            startAt: iso(program.startAt),
+            endAt: iso(program.endAt),
+            rating: program.rating ?? null,
+            isLive: true,
+            catchupAvailable: false,
+          }
+        : null;
       return {
         id: String(channel._id),
         number: channel.number,
@@ -148,7 +195,7 @@ export class ChannelsService {
         hasCatchup: Boolean(active?.catchup?.supported),
         isFavorite: favoriteIds.has(String(channel._id)),
         healthStatus: channel.health?.status ?? 'unknown',
-        currentProgram: null,
+        currentProgram,
       };
     });
   }
@@ -177,7 +224,7 @@ export class ChannelsService {
     const channel = await this.channelModel.findById(channelId).lean().exec();
     if (!channel || !channel.isVisible || !channel.available) return null;
     const sourceMap = await this.getSourceInfoMap();
-    const active = pickActiveOffer(channel.offers ?? [], sourceMap);
+    const active = pickPlayableOffer(channel.offers ?? [], sourceMap);
     if (!active) return null;
 
     let url: string;

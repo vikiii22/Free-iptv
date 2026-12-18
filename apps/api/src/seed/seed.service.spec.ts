@@ -8,6 +8,8 @@ import { PasswordService } from '../auth/password.service.js';
 import { InviteCode } from '../auth/schemas/invite-code.schema.js';
 import { User } from '../auth/schemas/user.schema.js';
 import { Channel } from '../channels/schemas/channel.schema.js';
+import { EpgProgram } from '../epg/schemas/epg-program.schema.js';
+import { EpgSource } from '../epg/schemas/epg-source.schema.js';
 import { Source } from '../sources/schemas/source.schema.js';
 import { MediaItem } from '../vod/schemas/media-item.schema.js';
 import { setTestEnv } from '../../test/test-env.js';
@@ -23,6 +25,8 @@ describe('SeedService', () => {
   let channelModel: Model<Channel>;
   let mediaModel: Model<MediaItem>;
   let sourceModel: Model<Source>;
+  let epgSourceModel: Model<EpgSource>;
+  let epgProgramModel: Model<EpgProgram>;
   let passwords: PasswordService;
 
   beforeAll(async () => {
@@ -40,6 +44,8 @@ describe('SeedService', () => {
     channelModel = app.get<Model<Channel>>(getModelToken(Channel.name));
     mediaModel = app.get<Model<MediaItem>>(getModelToken(MediaItem.name));
     sourceModel = app.get<Model<Source>>(getModelToken(Source.name));
+    epgSourceModel = app.get<Model<EpgSource>>(getModelToken(EpgSource.name));
+    epgProgramModel = app.get<Model<EpgProgram>>(getModelToken(EpgProgram.name));
     passwords = app.get(PasswordService);
     await Promise.all([
       userModel.init(),
@@ -47,6 +53,8 @@ describe('SeedService', () => {
       channelModel.init(),
       mediaModel.init(),
       sourceModel.init(),
+      epgSourceModel.init(),
+      epgProgramModel.init(),
     ]);
   });
 
@@ -67,10 +75,15 @@ describe('SeedService', () => {
       demoChannels: 6,
       demoMovies: 6,
       demoSeries: 2,
+      demoEpgProgrammes: 144,
     });
     expect(await channelModel.countDocuments({})).toBe(6);
     expect(await mediaModel.countDocuments({ kind: 'movie' })).toBe(6);
     expect(await mediaModel.countDocuments({ kind: 'series' })).toBe(2);
+    expect(await epgProgramModel.countDocuments({})).toBe(144);
+    expect(await epgSourceModel.countDocuments({ name: 'Demo JoseteV EPG' })).toBe(1);
+    const mux = await channelModel.findOne({ 'tvgId': 'demo.mux' }).lean();
+    expect(mux?.offers[0]?.catchup).toMatchObject({ supported: true, type: 'default', days: 3 });
 
     const second = await seedService.run();
     expect(second).toEqual({
@@ -83,9 +96,11 @@ describe('SeedService', () => {
       demoChannels: 6,
       demoMovies: 6,
       demoSeries: 2,
+      demoEpgProgrammes: 144,
     });
     expect(await channelModel.countDocuments({})).toBe(6);
     expect(await sourceModel.countDocuments({ name: 'Demo JoseteV' })).toBe(1);
+    expect(await epgProgramModel.countDocuments({})).toBe(144);
 
     expect(await userModel.countDocuments({ email: 'admin@seed.local' })).toBe(1);
     expect(await userModel.countDocuments({ email: 'demo@seed.local' })).toBe(1);

@@ -9,6 +9,8 @@ import { User } from '../auth/schemas/user.schema.js';
 import type { UserRole } from '../auth/auth.types.js';
 import { ENV } from '../config/config.module.js';
 import type { EnvConfig } from '../config/env.js';
+import { EpgSyncService } from '../epg/epg-sync.service.js';
+import { EpgSource, emptyEpgStats } from '../epg/schemas/epg-source.schema.js';
 import { Source, emptySyncStats } from '../sources/schemas/source.schema.js';
 import { computeNextSyncAt } from '../sources/source-cron.js';
 import { SourcesSyncService } from '../sources/sources.sync.service.js';
@@ -32,9 +34,11 @@ export interface SeedResult {
   demoChannels: number;
   demoMovies: number;
   demoSeries: number;
+  demoEpgProgrammes: number;
 }
 
 const DEMO_SOURCE_NAME = 'Demo JoseteV';
+const DEMO_EPG_SOURCE_NAME = 'Demo JoseteV EPG';
 const DEMO_SOURCE_CRON = '0 4 * * *';
 
 @Injectable()
@@ -45,9 +49,11 @@ export class SeedService implements OnApplicationBootstrap {
     @InjectModel(User.name) private readonly userModel: Model<User>,
     @InjectModel(InviteCode.name) private readonly inviteModel: Model<InviteCode>,
     @InjectModel(Source.name) private readonly sourceModel: Model<Source>,
+    @InjectModel(EpgSource.name) private readonly epgSourceModel: Model<EpgSource>,
     @Inject(ENV) private readonly env: EnvConfig,
     private readonly passwords: PasswordService,
     private readonly sourcesSyncService: SourcesSyncService,
+    private readonly epgSyncService: EpgSyncService,
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
@@ -146,6 +152,29 @@ export class SeedService implements OnApplicationBootstrap {
     return { channels: stats.channels, movies: stats.movies, series: stats.series };
   }
 
+  private async ensureDemoEpg(adminId: string): Promise<number> {
+    let source = await this.epgSourceModel.findOne({ name: DEMO_EPG_SOURCE_NAME }).exec();
+    if (source && source.lastSyncStatus === 'ok' && (source.lastSyncStats?.programmes ?? 0) > 0) {
+      return source.lastSyncStats?.programmes ?? 0;
+    }
+    if (!source) {
+      source = await this.epgSourceModel.create({
+        name: DEMO_EPG_SOURCE_NAME,
+        type: 'demo',
+        urlEncrypted: null,
+        enabled: true,
+        syncCron: '0 5 * * *',
+        nextSyncAt: computeNextSyncAt('0 5 * * *'),
+        lastSyncStatus: 'never',
+        lastSyncError: null,
+        lastSyncStats: emptyEpgStats(),
+        createdBy: new Types.ObjectId(adminId),
+      });
+    }
+    const stats = await this.epgSyncService.syncSource(source._id.toString());
+    return stats.programmes;
+  }
+
   async run(): Promise<SeedResult> {
     const admin = await this.ensureUser({
       email: this.env.seedAdminEmail,
@@ -163,6 +192,7 @@ export class SeedService implements OnApplicationBootstrap {
     });
     await this.ensureInvite(admin.id);
     const demoStats = await this.ensureDemoSource(admin.id);
+    const demoEpgProgrammes = await this.ensureDemoEpg(admin.id);
     return {
       adminEmail: this.env.seedAdminEmail,
       demoEmail: this.env.seedDemoEmail,
@@ -173,6 +203,7 @@ export class SeedService implements OnApplicationBootstrap {
       demoChannels: demoStats.channels,
       demoMovies: demoStats.movies,
       demoSeries: demoStats.series,
+      demoEpgProgrammes,
     };
   }
 }

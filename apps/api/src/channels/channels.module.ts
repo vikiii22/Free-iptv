@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { CategoriesModule } from '../categories/categories.module.js';
 import { Category, CategorySchema } from '../categories/schemas/category.schema.js';
+import { EpgProgram, EpgProgramSchema } from '../epg/schemas/epg-program.schema.js';
 import { FavoritesModule } from '../favorites/favorites.module.js';
 import { Source, SourceSchema } from '../sources/schemas/source.schema.js';
 import { AdminChannelsController } from './admin-channels.controller.js';
@@ -15,6 +16,7 @@ import { Channel, ChannelSchema } from './schemas/channel.schema.js';
       { name: Channel.name, schema: ChannelSchema },
       { name: Source.name, schema: SourceSchema },
       { name: Category.name, schema: CategorySchema },
+      { name: EpgProgram.name, schema: EpgProgramSchema },
     ]),
     CategoriesModule,
     FavoritesModule,

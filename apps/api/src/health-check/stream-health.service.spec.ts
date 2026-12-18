@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EncryptionService } from '../common/encryption.service.js';
+import type { EnvConfig } from '../config/env.js';
 import { StreamHealthService } from './stream-health.service.js';
 
 const KEY = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+const TEST_ENV = { allowPrivateUpstreams: true } as EnvConfig;
 const CHANNEL_ID = '64b7f0c2a1b2c3d4e5f60718';
 
 function makeOffer(url: string) {
@@ -29,11 +31,11 @@ function buildService(offers: ReturnType<typeof makeOffer>[], previousFailures =
       consecutiveFailures: previousFailures,
     },
   };
-  const updateCalls: Array<{ $set: { health: { status: string; consecutiveFailures: number }; offers: Array<{ healthy: boolean | null }> } }> = [];
+  const updateCalls: Array<{ filter: Record<string, unknown>; $set: Record<string, unknown> }> = [];
   const channelModel = {
     findById: vi.fn(() => ({ exec: vi.fn().mockResolvedValue(channel) })),
-    updateOne: vi.fn((_filter: unknown, update: { $set: { health: { status: string; consecutiveFailures: number }; offers: Array<{ healthy: boolean | null }> } }) => {
-      updateCalls.push(update);
+    updateOne: vi.fn((filter: Record<string, unknown>, update: { $set: Record<string, unknown> }) => {
+      updateCalls.push({ filter, $set: update.$set });
       return { exec: vi.fn().mockResolvedValue({}) };
     }),
   };
@@ -42,7 +44,7 @@ function buildService(offers: ReturnType<typeof makeOffer>[], previousFailures =
       new Map([['s1', { id: 's1', name: 'Fuente', enabled: true, priority: 1, createdAt: null }]]),
     ),
   };
-  const service = new StreamHealthService(channelModel as never, channelsService as never, new EncryptionService(KEY));
+  const service = new StreamHealthService(channelModel as never, channelsService as never, new EncryptionService(KEY), TEST_ENV);
   return { service, channelModel, updateCalls };
 }
 
@@ -65,11 +67,14 @@ describe('StreamHealthService', () => {
     expect(result.lastError).toBeNull();
     expect(result.consecutiveFailures).toBe(0);
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    const options = fetchMock.mock.calls[1]?.[1] as { headers: Record<string, string> };
-    expect(options.headers.Range).toBe('bytes=0-1023');
-    const update = updateCalls[0];
-    expect(update?.$set.health.status).toBe('online');
-    expect(update?.$set.offers[0]?.healthy).toBe(true);
+    const headers = new Headers(fetchMock.mock.calls[1]?.[1]?.headers as HeadersInit);
+    expect(headers.get('range')).toBe('bytes=0-1023');
+    const healthUpdate = updateCalls.find((call) => 'health' in call.$set);
+    expect((healthUpdate?.$set.health as { status: string } | undefined)?.status).toBe('online');
+    const offerUpdate = updateCalls.find((call) => 'offers.$.healthy' in call.$set);
+    expect(offerUpdate?.$set['offers.$.healthy']).toBe(true);
+    // El array offers no se reemplaza en bloque (evita pisar cambios de un sync concurrente).
+    expect(updateCalls.every((call) => !('offers' in call.$set))).toBe(true);
   });
 
   it('marca offline tras dos fallos y suma consecutiveFailures', async () => {
@@ -82,8 +87,10 @@ describe('StreamHealthService', () => {
     expect(result.lastError).toBe('Error de red');
     expect(result.consecutiveFailures).toBe(3);
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(updateCalls[0]?.$set.offers[0]?.healthy).toBe(false);
-    expect(updateCalls[0]?.$set.health.consecutiveFailures).toBe(3);
+    const offerUpdate = updateCalls.find((call) => 'offers.$.healthy' in call.$set);
+    expect(offerUpdate?.$set['offers.$.healthy']).toBe(false);
+    const healthUpdate = updateCalls.find((call) => 'health' in call.$set);
+    expect((healthUpdate?.$set.health as { consecutiveFailures: number } | undefined)?.consecutiveFailures).toBe(3);
   });
 
   it('prueba la siguiente oferta si la de mayor prioridad está caída', async () => {
@@ -105,8 +112,7 @@ describe('StreamHealthService', () => {
     expect(String(fetchMock.mock.calls[2]?.[0])).toBe('https://up.example/fallback.m3u8');
   });
 
-  it('sin ofertas de fuentes habilitadas devuelve unknown sin llamar al upstream', async () => {
-    const fetchMock = vi.fn();
+  it('sin ofertas de fuentes habilitadas devuelve unknown sin llamar al upstream', async () => {    const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
     const { service, updateCalls } = buildService([]);
     const result = await service.checkChannel(CHANNEL_ID);
@@ -114,6 +120,8 @@ describe('StreamHealthService', () => {
     expect(result.lastError).toBeNull();
     expect(result.consecutiveFailures).toBe(0);
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(updateCalls[0]?.$set.health.status).toBe('unknown');
+    const healthUpdate = updateCalls.find((call) => 'health' in call.$set);
+    expect((healthUpdate?.$set.health as { status: string } | undefined)?.status).toBe('unknown');
+    expect(updateCalls.some((call) => 'offers.$.healthy' in call.$set)).toBe(false);
   });
 });

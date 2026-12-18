@@ -3,6 +3,8 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { AuthModule } from '../auth/auth.module.js';
 import { InviteCode, InviteCodeSchema } from '../auth/schemas/invite-code.schema.js';
 import { User, UserSchema } from '../auth/schemas/user.schema.js';
+import { EpgModule } from '../epg/epg.module.js';
+import { EpgSource, EpgSourceSchema } from '../epg/schemas/epg-source.schema.js';
 import { Source, SourceSchema } from '../sources/schemas/source.schema.js';
 import { SourcesModule } from '../sources/sources.module.js';
 import { SeedService } from './seed.service.js';
@@ -11,10 +13,12 @@ import { SeedService } from './seed.service.js';
   imports: [
     AuthModule,
     SourcesModule,
+    EpgModule,
     MongooseModule.forFeature([
       { name: User.name, schema: UserSchema },
       { name: InviteCode.name, schema: InviteCodeSchema },
       { name: Source.name, schema: SourceSchema },
+      { name: EpgSource.name, schema: EpgSourceSchema },
     ]),
   ],
   providers: [SeedService],

@@ -5,7 +5,6 @@ import { CurrentUser } from '../common/decorators.js';
 import { ChannelsService } from './channels.service.js';
 import {
   ChannelCategoryListDto,
-  ChannelProgramsDto,
   FavoriteStateDto,
   ListChannelsQueryDto,
   LiveChannelListDto,
@@ -41,14 +40,5 @@ export class ChannelsController {
     @Body() dto: SetFavoriteDto,
   ): Promise<FavoriteStateDto> {
     return this.channelsService.setChannelFavorite(user.id, channelId, dto.favorite);
-  }
-
-  @Get(':id/programs')
-  @ApiOkResponse({ type: ChannelProgramsDto, description: 'Programación del día (se completa en Fase 3)' })
-  programs(
-    @Param('id') _channelId: string,
-    @Query('date') _date?: string,
-  ): Promise<ChannelProgramsDto> {
-    return Promise.resolve({ items: [] });
   }
 }

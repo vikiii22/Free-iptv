@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { getOffersByPriority, pickActiveOffer, type OfferLike, type SourcePriorityLike } from './channel-offers.js';
+import {
+  getOffersByPriority,
+  pickActiveOffer,
+  pickPlayableOffer,
+  type OfferLike,
+  type SourcePriorityLike,
+} from './channel-offers.js';
 
 interface TestOffer extends OfferLike {
   label: string;
@@ -79,5 +85,17 @@ describe('selección de ofertas de canal', () => {
   it('devuelve null sin ofertas o sin fuentes habilitadas', () => {
     expect(pickActiveOffer([], new Map())).toBeNull();
     expect(pickActiveOffer([offer('a', 'A')], new Map([['a', source('a', 1, false)]]))).toBeNull();
+  });
+
+  it('pickPlayableOffer no devuelve ofertas marcadas como caídas y usa la siguiente sana', () => {
+    const sources = new Map([
+      ['a', source('a', 1)],
+      ['b', source('b', 10)],
+      ['off', source('off', 0, false)],
+    ]);
+    expect(pickPlayableOffer([offer('a', 'A', false), offer('b', 'B', true)], sources)?.label).toBe('B');
+    expect(pickPlayableOffer([offer('a', 'A', false), offer('b', 'B', false)], sources)).toBeNull();
+    expect(pickPlayableOffer([offer('off', 'Off', true)], sources)).toBeNull();
+    expect(pickPlayableOffer([offer('b', 'B', null)], sources)?.label).toBe('B');
   });
 });

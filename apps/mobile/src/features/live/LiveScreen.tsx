@@ -149,6 +149,9 @@ export function LiveScreen(): React.JSX.Element {
     setRetryInfo({ pending: true, attempt: nextAttempt, message });
     retryTimerRef.current = setTimeout(() => {
       retryTimerRef.current = null;
+      // Se quita el overlay de reconexión para que el reproductor pueda montarse con el nuevo ticket;
+      // si vuelve a fallar, scheduleRetry lo mostrará de nuevo.
+      setRetryInfo((current) => ({ ...current, pending: false }));
       setAttempt((value) => value + 1);
     }, delay);
   }, []);

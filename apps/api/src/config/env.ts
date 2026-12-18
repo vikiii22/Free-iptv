@@ -33,6 +33,7 @@ export interface EnvConfig {
   streamEntryTokenTtlSeconds: number;
   streamChildTokenTtlSeconds: number;
   healthCheckCron: string;
+  allowPrivateUpstreams: boolean;
   features: FeatureFlags;
 }
 
@@ -137,6 +138,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env, cwd = process.c
     streamEntryTokenTtlSeconds: toInt(source.STREAM_ENTRY_TOKEN_TTL_SECONDS, 120, 'STREAM_ENTRY_TOKEN_TTL_SECONDS'),
     streamChildTokenTtlSeconds: toInt(source.STREAM_CHILD_TOKEN_TTL_SECONDS, 14400, 'STREAM_CHILD_TOKEN_TTL_SECONDS'),
     healthCheckCron: (source.HEALTH_CHECK_CRON ?? '*/5 * * * *').trim(),
+    allowPrivateUpstreams: toBool(source.ALLOW_PRIVATE_UPSTREAMS, false),
     features: {
       tmdb: toBool(source.FEATURE_TMDB, false),
       addons: toBool(source.FEATURE_ADDONS, false),

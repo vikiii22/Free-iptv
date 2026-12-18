@@ -10,4 +10,5 @@ export function setTestEnv(mongoUri: string): void {
   process.env.CORS_ORIGINS = 'http://localhost:8081';
   process.env.SEED_ON_START = 'false';
   process.env.THROTTLE_DISABLED = 'true';
+  process.env.ALLOW_PRIVATE_UPSTREAMS = 'true';
 }

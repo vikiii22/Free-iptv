@@ -5,6 +5,7 @@ import { Channel, ChannelSchema } from '../channels/schemas/channel.schema.js';
 import { MediaItem, MediaItemSchema } from '../vod/schemas/media-item.schema.js';
 import { AdminSourcesController } from './admin-sources.controller.js';
 import { Source, SourceSchema } from './schemas/source.schema.js';
+import { SourceOperationLock } from './source-operation-lock.service.js';
 import { SourcesScheduler } from './sources.scheduler.js';
 import { SourcesService } from './sources.service.js';
 import { SourcesSyncService } from './sources.sync.service.js';
@@ -19,7 +20,7 @@ import { SourcesSyncService } from './sources.sync.service.js';
     CategoriesModule,
   ],
   controllers: [AdminSourcesController],
-  providers: [SourcesService, SourcesSyncService, SourcesScheduler],
+  providers: [SourceOperationLock, SourcesService, SourcesSyncService, SourcesScheduler],
   exports: [SourcesService, SourcesSyncService],
 })
 export class SourcesModule {}

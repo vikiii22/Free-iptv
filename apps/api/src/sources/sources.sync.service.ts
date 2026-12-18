@@ -6,6 +6,7 @@ import { CategoriesService } from '../categories/categories.service.js';
 import { EMPTY_CHANNEL_HEALTH, Channel, type ChannelOffer } from '../channels/schemas/channel.schema.js';
 import { EncryptionService } from '../common/encryption.service.js';
 import { AppException } from '../common/app-exception.js';
+import { safeFetch } from '../common/url-safety.js';
 import { ENV } from '../config/config.module.js';
 import type { EnvConfig } from '../config/env.js';
 import { MediaItem } from '../vod/schemas/media-item.schema.js';
@@ -13,9 +14,24 @@ import { channelDedupeKey, slugify, vodDedupeKey } from './m3u/m3u.classifier.js
 import { parseM3u } from './m3u/m3u.parser.js';
 import type { M3uEntry } from './m3u/m3u.types.js';
 import { Source, emptySyncStats, type SourceSyncStats } from './schemas/source.schema.js';
+import { SourceOperationLock } from './source-operation-lock.service.js';
 import { computeNextSyncAt } from './source-cron.js';
 
 const MAX_CONTENT_BYTES = 10 * 1024 * 1024;
+
+function offerIsEnabled(offer: { sourceId: Types.ObjectId | string }, enabledIds: Set<string>): boolean {
+  return enabledIds.has(String(offer.sourceId));
+}
+
+function offersAvailable(offers: Array<{ sourceId: Types.ObjectId | string }> | undefined, enabledIds: Set<string>): boolean {
+  return (offers ?? []).some((offer) => offerIsEnabled(offer, enabledIds));
+}
+
+function seasonsAvailable(seasons: SeasonLike[], enabledIds: Set<string>): boolean {
+  return seasons.some((season) =>
+    season.episodes.some((episode) => offersAvailable(episode.offers, enabledIds)),
+  );
+}
 
 interface OfferLikePlain {
   sourceId: Types.ObjectId | string;
@@ -43,7 +59,6 @@ interface SeasonLike {
 @Injectable()
 export class SourcesSyncService {
   private readonly logger = new Logger(SourcesSyncService.name);
-  private readonly locks = new Set<string>();
 
   constructor(
     @InjectModel(Source.name) private readonly sourceModel: Model<Source>,
@@ -52,6 +67,7 @@ export class SourcesSyncService {
     private readonly categories: CategoriesService,
     private readonly encryption: EncryptionService,
     @Inject(ENV) private readonly env: EnvConfig,
+    private readonly sourceLock: SourceOperationLock,
   ) {}
 
   private async readText(text: string, origin: string): Promise<string> {
@@ -67,12 +83,15 @@ export class SourcesSyncService {
       const url = this.encryption.decrypt(source.urlEncrypted);
       let response: Response;
       try {
-        response = await fetch(url, {
-          method: 'GET',
-          redirect: 'follow',
-          signal: AbortSignal.timeout(20_000),
-          headers: { 'user-agent': 'JoseteV/0.1 (+M3U sync)' },
-        });
+        response = await safeFetch(
+          url,
+          {
+            method: 'GET',
+            signal: AbortSignal.timeout(20_000),
+            headers: { 'user-agent': 'JoseteV/0.1 (+M3U sync)' },
+          },
+          { allowPrivate: this.env.allowPrivateUpstreams },
+        );
       } catch {
         throw new Error('No se pudo descargar la lista M3U (tiempo de espera o error de red)');
       }
@@ -102,12 +121,13 @@ export class SourcesSyncService {
 
   async syncSource(sourceId: string): Promise<SourceSyncStats> {
     if (!isValidObjectId(sourceId)) throw new AppException('SOURCE_NOT_FOUND', 404, 'Fuente no encontrada');
-    if (this.locks.has(sourceId)) {
+    if (this.sourceLock.isSyncRunning(sourceId)) {
       throw new AppException('SOURCE_SYNC_IN_PROGRESS', 409, 'La fuente ya se está sincronizando');
     }
-    this.locks.add(sourceId);
+    this.sourceLock.beginSync(sourceId);
 
     try {
+      return await this.sourceLock.runExclusive(sourceId, async () => {
       const source = await this.sourceModel.findById(sourceId).exec();
       if (!source) throw new AppException('SOURCE_NOT_FOUND', 404, 'Fuente no encontrada');
       const sourceOid = source._id as Types.ObjectId;
@@ -220,7 +240,10 @@ export class SourcesSyncService {
                 offer,
               ];
               await this.mediaModel
-                .updateOne({ _id: existing._id }, { $set: { offers, available: true } })
+                .updateOne(
+                  { _id: existing._id },
+                  { $set: { offers, available: offersAvailable(offers, enabledIds) } },
+                )
                 .exec();
             } else {
               await this.mediaModel.create({
@@ -233,7 +256,7 @@ export class SourcesSyncService {
                 languages: entry.language ? [entry.language] : [],
                 offers: [offer],
                 seasons: [],
-                available: true,
+                available: offerIsEnabled(offer, enabledIds),
                 isVisible: true,
               });
               stats.movies += 1;
@@ -281,7 +304,10 @@ export class SourcesSyncService {
             ];
             if (existing) {
               await this.mediaModel
-                .updateOne({ _id: existing._id }, { $set: { seasons, available: true } })
+                .updateOne(
+                  { _id: existing._id },
+                  { $set: { seasons, available: seasonsAvailable(seasons, enabledIds) } },
+                )
                 .exec();
             } else {
               await this.mediaModel.create({
@@ -294,7 +320,7 @@ export class SourcesSyncService {
                 languages: entry.language ? [entry.language] : [],
                 offers: [],
                 seasons,
-                available: true,
+                available: offerIsEnabled(offer, enabledIds),
                 isVisible: true,
               });
               stats.series += 1;
@@ -347,7 +373,10 @@ export class SourcesSyncService {
             (offer) => String(offer.sourceId) !== String(sourceOid),
           );
           await this.mediaModel
-            .updateOne({ _id: movie._id }, { $set: { offers, available: offers.length > 0 } })
+            .updateOne(
+              { _id: movie._id },
+              { $set: { offers, available: offersAvailable(offers, enabledIds) } },
+            )
             .exec();
         }
 
@@ -367,9 +396,7 @@ export class SourcesSyncService {
               }
             }
           }
-          const available = seasons.some((season) =>
-            season.episodes.some((episode) => (episode.offers ?? []).length > 0),
-          );
+          const available = seasonsAvailable(seasons, enabledIds);
           await this.mediaModel
             .updateOne({ _id: series._id }, { $set: { seasons, available } })
             .exec();
@@ -417,8 +444,9 @@ export class SourcesSyncService {
           reason: message.slice(0, 300),
         });
       }
+      });
     } finally {
-      this.locks.delete(sourceId);
+      this.sourceLock.endSync(sourceId);
     }
   }
 }

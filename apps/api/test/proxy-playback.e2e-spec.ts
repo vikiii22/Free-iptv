@@ -13,13 +13,6 @@ import {
   type TestContext,
 } from './app-helper.js';
 
-function parseBuffer(res: NodeJS.ReadableStream, callback: (error: Error | null, body?: Buffer) => void): void {
-  const chunks: Buffer[] = [];
-  res.on('data', (chunk: Buffer) => chunks.push(chunk));
-  res.on('end', () => callback(null, Buffer.concat(chunks)));
-  res.on('error', (error) => callback(error));
-}
-
 describe('Proxy HLS, playback y addon interno (e2e)', () => {
   let ctx: TestContext;
   let upstream: Server;
@@ -169,10 +162,18 @@ describe('Proxy HLS, playback y addon interno (e2e)', () => {
     expect(segmentProxyUrl).toBeTruthy();
     const segmentUrl = new URL(segmentProxyUrl as string);
 
+    const parseBinary = (
+      res: { on: (event: string, listener: (chunk: Buffer) => void) => void },
+      callback: (error: Error | null, body?: Buffer) => void,
+    ): void => {
+      const chunks: Buffer[] = [];
+      res.on('data', (chunk: Buffer) => chunks.push(chunk));
+      res.on('end', () => callback(null, Buffer.concat(chunks)));
+    };
     const segment = await request(ctx.app.getHttpServer())
       .get(`${segmentUrl.pathname}${segmentUrl.search}`)
       .buffer(true)
-      .parse(parseBuffer)
+      .parse(parseBinary as never)
       .expect(200);
     expect(segment.headers['content-type']).toContain('video/mp2t');
     expect((segment.body as Buffer).toString('utf8')).toBe('SEGMENT-ONE-DATA');
@@ -181,7 +182,7 @@ describe('Proxy HLS, playback y addon interno (e2e)', () => {
       .get(`${segmentUrl.pathname}${segmentUrl.search}`)
       .set('Range', 'bytes=0-3')
       .buffer(true)
-      .parse(parseBuffer)
+      .parse(parseBinary as never)
       .expect(206);
     expect(ranged.headers['content-range']).toBe('bytes 0-3/16');
     expect((ranged.body as Buffer).toString('utf8')).toBe('SEGM');
@@ -201,15 +202,64 @@ describe('Proxy HLS, playback y addon interno (e2e)', () => {
     expect(JSON.stringify(upstreamError.body)).not.toContain('127.0.0.1');
   });
 
+  it('revalida la sesión en cada petición del proxy: tras logout el token deja de servir', async () => {
+    const viewer = await loginAgent(ctx.app, 'user@test.local');
+    const auth = { Authorization: `Bearer ${viewer.body.accessToken as string}` };
+    const ticket = await request(ctx.app.getHttpServer())
+      .post(`${API}/channels/${channelOneId}/playback`)
+      .set(auth)
+      .expect(200);
+    const proxyUrl = new URL(ticket.body.proxyUrl as string);
+    await request(ctx.app.getHttpServer()).get(`${proxyUrl.pathname}${proxyUrl.search}`).expect(200);
+
+    await viewer.agent
+      .post(`${API}/auth/logout`)
+      .set('X-CSRF-Token', viewer.body.csrfToken as string)
+      .expect(200);
+
+    const afterLogout = await request(ctx.app.getHttpServer())
+      .get(`${proxyUrl.pathname}${proxyUrl.search}`)
+      .expect(403);
+    expect(afterLogout.body.code).toBe('STREAM_TOKEN_INVALID');
+  });
+
   it('un canal sin ofertas activas devuelve CHANNEL_UNAVAILABLE y el ticket caducado se rechaza', async () => {
     const admin = await loginAgent(ctx.app, 'admin@test.local');
     const adminAuth = { Authorization: `Bearer ${admin.body.accessToken as string}` };
+
+    // Si todas las ofertas habilitadas están marcadas como caídas, no se emite ticket.
+    await channelModel.updateMany(
+      { _id: channelOneId, 'offers.sourceId': { $exists: true } },
+      { $set: { 'offers.$.healthy': false } },
+    );
+    const allDown = await request(ctx.app.getHttpServer())
+      .post(`${API}/channels/${channelOneId}/playback`)
+      .set(userAuth)
+      .expect(409);
+    expect(allDown.body.code).toBe('CHANNEL_UNAVAILABLE');
+    await channelModel.updateMany(
+      { _id: channelOneId, 'offers.sourceId': { $exists: true } },
+      { $set: { 'offers.$.healthy': null } },
+    );
+
+    const liveTicket = await request(ctx.app.getHttpServer())
+      .post(`${API}/channels/${channelOneId}/playback`)
+      .set(userAuth)
+      .expect(200);
+    const liveProxy = new URL(liveTicket.body.proxyUrl as string);
+    await request(ctx.app.getHttpServer()).get(`${liveProxy.pathname}${liveProxy.search}`).expect(200);
+
     await admin.agent.patch(`${API}/admin/sources/${sourceId}`).set(adminAuth).send({ enabled: false }).expect(200);
     const unavailable = await request(ctx.app.getHttpServer())
       .post(`${API}/channels/${channelOneId}/playback`)
       .set(userAuth)
       .expect(404);
     expect(unavailable.body.code).toBe('CHANNEL_UNAVAILABLE');
+
+    const afterDisable = await request(ctx.app.getHttpServer())
+      .get(`${liveProxy.pathname}${liveProxy.search}`)
+      .expect(403);
+    expect(afterDisable.body.code).toBe('STREAM_TOKEN_INVALID');
 
     const expired = ctx.app.get(ProxyTokenService).createToken({
       url: `http://127.0.0.1:${upstreamPort}/header-check.m3u8`,

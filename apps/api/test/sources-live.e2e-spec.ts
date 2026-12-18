@@ -176,10 +176,13 @@ describe('M3U sources, sync and channels (e2e)', () => {
     expect(hidden.body.items).toEqual([]);
     const unavailable = await admin.agent.get(`${API}/admin/channels?available=false`).set(auth).expect(200);
     expect(unavailable.body.items).toHaveLength(2);
+    // El VOD de una fuente deshabilitada tampoco debe seguir disponible.
+    expect((await mediaModel.findOne({ kind: 'movie' }).lean())?.available).toBe(false);
 
     await admin.agent.patch(`${API}/admin/sources/${sourceId}`).set(auth).send({ enabled: true }).expect(200);
     const restored = await request(ctx.app.getHttpServer()).get(`${API}/channels`).set(userAuth).expect(200);
     expect(restored.body.items).toHaveLength(2);
+    expect((await mediaModel.findOne({ kind: 'movie' }).lean())?.available).toBe(true);
 
     await admin.agent.delete(`${API}/admin/sources/${sourceId}`).set(auth).expect(200);
     const removed = await request(ctx.app.getHttpServer()).get(`${API}/channels`).set(userAuth).expect(200);

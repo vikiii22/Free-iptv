@@ -1,6 +1,12 @@
 import { Readable } from 'node:stream';
 import { Inject, Injectable } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { isValidObjectId, type Model } from 'mongoose';
+import { Session } from '../auth/schemas/session.schema.js';
+import { User } from '../auth/schemas/user.schema.js';
+import { Channel } from '../channels/schemas/channel.schema.js';
 import { AppException } from '../common/app-exception.js';
+import { safeFetch } from '../common/url-safety.js';
 import { ENV } from '../config/config.module.js';
 import type { EnvConfig } from '../config/env.js';
 import { rewriteHlsManifest } from './hls-rewrite.js';
@@ -29,7 +35,51 @@ export class ProxyService {
   constructor(
     private readonly tokens: ProxyTokenService,
     @Inject(ENV) private readonly env: EnvConfig,
+    @InjectModel(Session.name) private readonly sessionModel: Model<Session>,
+    @InjectModel(User.name) private readonly userModel: Model<User>,
+    @InjectModel(Channel.name) private readonly channelModel: Model<Channel>,
   ) {}
+
+  private invalidToken(): AppException {
+    return new AppException('STREAM_TOKEN_INVALID', 403, 'Token de stream inválido o caducado');
+  }
+
+  /**
+   * El token firmado no basta: en cada petición se revalida que la sesión y el usuario
+   * siguen activos y que el canal sigue visible/disponible (revocación inmediata).
+   */
+  private async assertTokenContext(payload: ProxyTokenPayload): Promise<void> {
+    if (!isValidObjectId(payload.sid) || !isValidObjectId(payload.uid)) throw this.invalidToken();
+    const now = new Date();
+    const [session, user] = await Promise.all([
+      this.sessionModel.findById(payload.sid).select('userId revokedAt expiresAt').lean().exec(),
+      this.userModel.findById(payload.uid).select('status expiresAt').lean().exec(),
+    ]);
+    if (
+      !session ||
+      String(session.userId) !== payload.uid ||
+      session.revokedAt !== null ||
+      new Date(session.expiresAt).getTime() <= now.getTime()
+    ) {
+      throw this.invalidToken();
+    }
+    if (
+      !user ||
+      user.status !== 'active' ||
+      (user.expiresAt && new Date(user.expiresAt).getTime() <= now.getTime())
+    ) {
+      throw this.invalidToken();
+    }
+    if (payload.ch) {
+      if (!isValidObjectId(payload.ch)) throw this.invalidToken();
+      const channel = await this.channelModel
+        .findById(payload.ch)
+        .select('available isVisible')
+        .lean()
+        .exec();
+      if (!channel || !channel.available || !channel.isVisible) throw this.invalidToken();
+    }
+  }
 
   private buildChildProxyUrl(payload: ProxyTokenPayload, absoluteUrl: string): string {
     const { token } = this.tokens.createToken({
@@ -45,6 +95,8 @@ export class ProxyService {
 
   async handle(token: string, rangeHeader?: string): Promise<ProxyResult> {
     const payload = this.tokens.verifyToken(token);
+    await this.assertTokenContext(payload);
+
     const headers: Record<string, string> = { ...(payload.h ?? {}) };
     if (!Object.keys(headers).some((key) => key.toLowerCase() === 'user-agent')) {
       headers['user-agent'] = 'JoseteV/0.1 (+HLS proxy)';
@@ -55,13 +107,13 @@ export class ProxyService {
     const timer = setTimeout(() => controller.abort(), UPSTREAM_HEADERS_TIMEOUT_MS);
     let response: Response;
     try {
-      response = await fetch(payload.u, {
-        method: 'GET',
-        headers,
-        redirect: 'follow',
-        signal: controller.signal,
-      });
-    } catch {
+      response = await safeFetch(
+        payload.u,
+        { method: 'GET', headers, signal: controller.signal },
+        { allowPrivate: this.env.allowPrivateUpstreams },
+      );
+    } catch (error) {
+      if (error instanceof AppException) throw error;
       throw new AppException('UPSTREAM_ERROR', 502, 'No se pudo contactar con el servidor de origen');
     } finally {
       clearTimeout(timer);

@@ -7,10 +7,12 @@ import { isValidObjectId, Types, type Model } from 'mongoose';
 import { Channel } from '../channels/schemas/channel.schema.js';
 import { EncryptionService } from '../common/encryption.service.js';
 import { AppException } from '../common/app-exception.js';
+import { assertPublicUrl } from '../common/url-safety.js';
 import { ENV } from '../config/config.module.js';
 import type { EnvConfig } from '../config/env.js';
 import { MediaItem } from '../vod/schemas/media-item.schema.js';
 import type { CreateUrlSourceDto, SourceDto, UpdateSourceDto } from './dto/source.dto.js';
+import { SourceOperationLock } from './source-operation-lock.service.js';
 import { Source, emptySyncStats } from './schemas/source.schema.js';
 import { DEFAULT_SYNC_CRON, computeNextSyncAt } from './source-cron.js';
 
@@ -24,6 +26,23 @@ function iso(value: Date | string | null | undefined): string | null {
 
 type SourceLike = Source & { _id: unknown; createdAt?: Date; updatedAt?: Date };
 
+interface OfferRef {
+  sourceId: Types.ObjectId | string;
+}
+
+function offersAvailable(offers: OfferRef[] | undefined, enabledIds: Set<string>): boolean {
+  return (offers ?? []).some((offer) => enabledIds.has(String(offer.sourceId)));
+}
+
+function seasonsAvailable(
+  seasons: Array<{ episodes: Array<{ offers: OfferRef[] }> }> | undefined,
+  enabledIds: Set<string>,
+): boolean {
+  return (seasons ?? []).some((season) =>
+    (season.episodes ?? []).some((episode) => offersAvailable(episode.offers, enabledIds)),
+  );
+}
+
 @Injectable()
 export class SourcesService {
   constructor(
@@ -32,6 +51,7 @@ export class SourcesService {
     @InjectModel(MediaItem.name) private readonly mediaModel: Model<MediaItem>,
     private readonly encryption: EncryptionService,
     @Inject(ENV) private readonly env: EnvConfig,
+    private readonly sourceLock: SourceOperationLock,
   ) {}
 
   private toDto(doc: SourceLike): SourceDto {
@@ -54,15 +74,10 @@ export class SourcesService {
     };
   }
 
-  private assertHttpUrl(raw: string): string {
+  private async assertHttpUrl(raw: string): Promise<string> {
     const value = raw.trim();
-    try {
-      const parsed = new URL(value);
-      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') throw new Error('protocolo');
-      return value;
-    } catch {
-      throw new AppException('INVALID_URL', 400, 'La URL de la fuente debe ser http o https');
-    }
+    await assertPublicUrl(value, this.env.allowPrivateUpstreams);
+    return value;
   }
 
   private async assertNameFree(name: string, exceptId?: string): Promise<void> {
@@ -96,7 +111,7 @@ export class SourcesService {
   async createUrl(dto: CreateUrlSourceDto, actorId: string | null): Promise<SourceDto> {
     const name = dto.name.trim();
     await this.assertNameFree(name);
-    const url = this.assertHttpUrl(dto.url);
+    const url = await this.assertHttpUrl(dto.url);
     const syncCron = dto.syncCron?.trim() || DEFAULT_SYNC_CRON;
     const nextSyncAt = computeNextSyncAt(syncCron);
     const doc = await this.sourceModel.create({
@@ -193,12 +208,36 @@ export class SourcesService {
     );
   }
 
+  private async recomputeVodAvailability(): Promise<void> {
+    const enabledIds = await this.enabledSourceIds();
+    const items = await this.mediaModel.find({}).select('_id kind offers seasons available').lean().exec();
+    const operations: Array<{
+      updateOne: { filter: { _id: unknown }; update: { $set: { available: boolean } } };
+    }> = [];
+    for (const item of items) {
+      const available =
+        item.kind === 'movie'
+          ? offersAvailable(item.offers as unknown as OfferRef[], enabledIds)
+          : seasonsAvailable(item.seasons as unknown as Array<{ episodes: Array<{ offers: OfferRef[] }> }>, enabledIds);
+      if (Boolean(item.available) !== available) {
+        operations.push({
+          updateOne: { filter: { _id: item._id }, update: { $set: { available } } },
+        });
+      }
+    }
+    if (operations.length > 0) await this.mediaModel.bulkWrite(operations);
+  }
+
   private async removeVodOffers(sourceId: Types.ObjectId): Promise<void> {
+    const enabledIds = await this.enabledSourceIds();
     const movies = await this.mediaModel.find({ kind: 'movie', 'offers.sourceId': sourceId }).lean().exec();
     for (const movie of movies) {
       const offers = (movie.offers ?? []).filter((offer) => String(offer.sourceId) !== String(sourceId));
       await this.mediaModel
-        .updateOne({ _id: movie._id }, { $set: { offers, available: offers.length > 0 } })
+        .updateOne(
+          { _id: movie._id },
+          { $set: { offers, available: offersAvailable(offers as unknown as OfferRef[], enabledIds) } },
+        )
         .exec();
     }
     const series = await this.mediaModel
@@ -213,73 +252,81 @@ export class SourcesService {
           offers: (episode.offers ?? []).filter((offer) => String(offer.sourceId) !== String(sourceId)),
         })),
       }));
-      const available = seasons.some((season) => season.episodes.some((episode) => episode.offers.length > 0));
+      const available = seasonsAvailable(
+        seasons as unknown as Array<{ episodes: Array<{ offers: OfferRef[] }> }>,
+        enabledIds,
+      );
       await this.mediaModel.updateOne({ _id: item._id }, { $set: { seasons, available } }).exec();
     }
   }
 
   async update(id: string, dto: UpdateSourceDto): Promise<SourceDto> {
     const oid = await this.toObjectId(id, 'SOURCE_NOT_FOUND');
-    const source = await this.sourceModel.findById(oid).exec();
-    if (!source) throw new AppException('SOURCE_NOT_FOUND', 404, 'Fuente no encontrada');
+    return this.sourceLock.runExclusive(id, async () => {
+      const source = await this.sourceModel.findById(oid).exec();
+      if (!source) throw new AppException('SOURCE_NOT_FOUND', 404, 'Fuente no encontrada');
 
-    if (dto.name !== undefined) {
-      const name = dto.name.trim();
-      await this.assertNameFree(name, id);
-      source.name = name;
-    }
-    if (dto.url !== undefined) {
-      if (source.type !== 'url') {
-        throw new AppException('INVALID_SOURCE_UPDATE', 400, 'Solo las fuentes de tipo URL pueden cambiar de URL');
+      if (dto.name !== undefined) {
+        const name = dto.name.trim();
+        await this.assertNameFree(name, id);
+        source.name = name;
       }
-      source.urlEncrypted = this.encryption.encrypt(this.assertHttpUrl(dto.url));
-    }
-    if (dto.syncCron !== undefined) {
-      const cron = dto.syncCron.trim();
-      source.syncCron = cron;
-      source.nextSyncAt = computeNextSyncAt(cron);
-    }
-    if (dto.priority !== undefined) source.priority = dto.priority;
-    const enabledChanged = dto.enabled !== undefined && dto.enabled !== source.enabled;
-    if (dto.enabled !== undefined) source.enabled = dto.enabled;
-    await source.save();
+      if (dto.url !== undefined) {
+        if (source.type !== 'url') {
+          throw new AppException('INVALID_SOURCE_UPDATE', 400, 'Solo las fuentes de tipo URL pueden cambiar de URL');
+        }
+        source.urlEncrypted = this.encryption.encrypt(await this.assertHttpUrl(dto.url));
+      }
+      if (dto.syncCron !== undefined) {
+        const cron = dto.syncCron.trim();
+        source.syncCron = cron;
+        source.nextSyncAt = computeNextSyncAt(cron);
+      }
+      if (dto.priority !== undefined) source.priority = dto.priority;
+      const enabledChanged = dto.enabled !== undefined && dto.enabled !== source.enabled;
+      if (dto.enabled !== undefined) source.enabled = dto.enabled;
+      await source.save();
 
-    if (enabledChanged) {
+      if (enabledChanged) {
+        const affected = await this.channelModel
+          .find({ 'offers.sourceId': oid })
+          .select('_id')
+          .lean()
+          .exec();
+        await this.recomputeChannelsAvailability(affected.map((channel) => channel._id));
+        await this.recomputeVodAvailability();
+      }
+      return this.toDto(source.toObject() as unknown as SourceLike);
+    });
+  }
+
+  async remove(id: string): Promise<void> {
+    const oid = await this.toObjectId(id, 'SOURCE_NOT_FOUND');
+    await this.sourceLock.runExclusive(id, async () => {
+      const source = await this.sourceModel.findById(oid).exec();
+      if (!source) throw new AppException('SOURCE_NOT_FOUND', 404, 'Fuente no encontrada');
+
+      await this.sourceModel.deleteOne({ _id: oid }).exec();
       const affected = await this.channelModel
         .find({ 'offers.sourceId': oid })
         .select('_id')
         .lean()
         .exec();
-      await this.recomputeChannelsAvailability(affected.map((channel) => channel._id));
-    }
-    return this.toDto(source.toObject() as unknown as SourceLike);
-  }
-
-  async remove(id: string): Promise<void> {
-    const oid = await this.toObjectId(id, 'SOURCE_NOT_FOUND');
-    const source = await this.sourceModel.findById(oid).exec();
-    if (!source) throw new AppException('SOURCE_NOT_FOUND', 404, 'Fuente no encontrada');
-
-    await this.sourceModel.deleteOne({ _id: oid }).exec();
-    const affected = await this.channelModel
-      .find({ 'offers.sourceId': oid })
-      .select('_id')
-      .lean()
-      .exec();
-    const channelIds = affected.map((channel) => channel._id);
-    if (channelIds.length > 0) {
-      await this.channelModel
-        .updateMany({ _id: { $in: channelIds } }, { $pull: { offers: { sourceId: oid } } })
-        .exec();
-      await this.recomputeChannelsAvailability(channelIds);
-    }
-    await this.removeVodOffers(oid);
-
-    if (source.type === 'upload' && source.filePath) {
-      const uploadRoot = resolve(this.env.uploadDir);
-      if (resolve(source.filePath).startsWith(uploadRoot)) {
-        await unlink(source.filePath).catch(() => undefined);
+      const channelIds = affected.map((channel) => channel._id);
+      if (channelIds.length > 0) {
+        await this.channelModel
+          .updateMany({ _id: { $in: channelIds } }, { $pull: { offers: { sourceId: oid } } })
+          .exec();
+        await this.recomputeChannelsAvailability(channelIds);
       }
-    }
+      await this.removeVodOffers(oid);
+
+      if (source.type === 'upload' && source.filePath) {
+        const uploadRoot = resolve(this.env.uploadDir);
+        if (resolve(source.filePath).startsWith(uploadRoot)) {
+          await unlink(source.filePath).catch(() => undefined);
+        }
+      }
+    });
   }
 }

@@ -11,6 +11,7 @@ import { ChannelsModule } from './channels/channels.module.js';
 import { CommonModule } from './common/common.module.js';
 import { AppConfigModule } from './config/config.module.js';
 import { DatabaseModule } from './database/database.module.js';
+import { EpgModule } from './epg/epg.module.js';
 import { FavoritesModule } from './favorites/favorites.module.js';
 import { HealthModule } from './health/health.module.js';
 import { HealthCheckModule } from './health-check/health-check.module.js';
@@ -48,6 +49,7 @@ import { VodModule } from './vod/vod.module.js';
     PlaybackModule,
     SourcesModule,
     ChannelsModule,
+    EpgModule,
     SeedModule,
     HealthModule,
     HealthCheckModule,
