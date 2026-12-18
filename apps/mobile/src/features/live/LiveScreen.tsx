@@ -1,0 +1,533 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Ionicons } from '@expo/vector-icons';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from 'react-native';
+import { ApiError } from '@/api/client';
+import { translateApiError } from '@/api/errors';
+import {
+  fetchChannelPrograms,
+  fetchLiveChannelCategories,
+  fetchLiveChannels,
+  fetchPlaybackTicket,
+  setLiveChannelFavorite,
+} from '@/api/live';
+import type { LiveChannel } from '@/api/types';
+import { Banner } from '@/components/ui/Banner';
+import { Button } from '@/components/ui/Button';
+import { Text } from '@/components/ui/Text';
+import { LivePlayer } from '@/features/player/LivePlayer';
+import { useI18n } from '@/i18n';
+import { useTheme } from '@/theme/ThemeProvider';
+import { withAlpha } from '@/theme/color';
+import { ChannelListPanel } from './ChannelListPanel';
+import { ChannelLogo } from './ChannelLogo';
+import { ProgramStrip } from './ProgramStrip';
+
+const LAST_CHANNEL_KEY = 'josetev.lastChannelId';
+const MAX_RETRIES = 4;
+const RETRY_DELAYS = [1000, 2000, 4000, 8000];
+const EMPTY_CHANNELS: LiveChannel[] = [];
+
+function useDebouncedValue<T>(value: T, delay = 250): T {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setDebounced(value), delay);
+    return () => clearTimeout(timer);
+  }, [value, delay]);
+  return debounced;
+}
+
+export function LiveScreen(): React.JSX.Element {
+  const { width } = useWindowDimensions();
+  const wide = Boolean(Platform.isTV) || width >= 1024;
+  const compact = width < 640;
+  const { colors, radii } = useTheme();
+  const { t } = useI18n();
+  const queryClient = useQueryClient();
+
+  const [searchInput, setSearchInput] = useState('');
+  const search = useDebouncedValue(searchInput, 250);
+  const [categoryId, setCategoryId] = useState<string | null>(null);
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [preferredId, setPreferredId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [favoriteBusyId, setFavoriteBusyId] = useState<string | null>(null);
+  const [favoriteError, setFavoriteError] = useState<string | null>(null);
+
+  const [attempt, setAttempt] = useState(0);
+  const [retryInfo, setRetryInfo] = useState<{ pending: boolean; attempt: number; message: string | null }>({
+    pending: false,
+    attempt: 0,
+    message: null,
+  });
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const retriesRef = useRef(0);
+
+  const channelsQuery = useQuery({
+    queryKey: ['live', 'channels', { search, categoryId, favoritesOnly }],
+    queryFn: () =>
+      fetchLiveChannels({
+        search: search || undefined,
+        categoryId: categoryId ?? undefined,
+        favoritesOnly,
+      }),
+    placeholderData: keepPreviousData,
+    staleTime: 15_000,
+  });
+  const categoriesQuery = useQuery({
+    queryKey: ['live', 'categories'],
+    queryFn: fetchLiveChannelCategories,
+    staleTime: 60_000,
+  });
+  const channels = channelsQuery.data ?? EMPTY_CHANNELS;
+  const categories = categoriesQuery.data ?? [];
+  const channelsError = channelsQuery.error ? translateApiError(channelsQuery.error, t) : null;
+
+  useEffect(() => {
+    AsyncStorage.getItem(LAST_CHANNEL_KEY)
+      .then((value) => {
+        if (value) setPreferredId(value);
+      })
+      .catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    if (channels.length === 0) {
+      if (selectedId !== null) setSelectedId(null);
+      return;
+    }
+    if (selectedId && channels.some((channel) => channel.id === selectedId)) return;
+    const preferred = preferredId ? channels.find((channel) => channel.id === preferredId) : undefined;
+    setSelectedId(preferred?.id ?? channels[0]?.id ?? null);
+  }, [channels, selectedId, preferredId]);
+
+  const clearRetry = useCallback(() => {
+    if (retryTimerRef.current) {
+      clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
+    retriesRef.current = 0;
+    setRetryInfo({ pending: false, attempt: 0, message: null });
+  }, []);
+
+  const selectChannel = useCallback((channelId: string) => {
+    setSelectedId(channelId);
+    setPreferredId(channelId);
+    void AsyncStorage.setItem(LAST_CHANNEL_KEY, channelId).catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    clearRetry();
+    setAttempt(0);
+  }, [selectedId, clearRetry]);
+
+  useEffect(
+    () => () => {
+      if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+    },
+    [],
+  );
+
+  const scheduleRetry = useCallback((message: string) => {
+    if (retryTimerRef.current) return;
+    const nextAttempt = retriesRef.current + 1;
+    if (nextAttempt > MAX_RETRIES) {
+      setRetryInfo({ pending: false, attempt: MAX_RETRIES, message });
+      return;
+    }
+    const delay = RETRY_DELAYS[Math.min(nextAttempt - 1, RETRY_DELAYS.length - 1)] ?? 8000;
+    retriesRef.current = nextAttempt;
+    setRetryInfo({ pending: true, attempt: nextAttempt, message });
+    retryTimerRef.current = setTimeout(() => {
+      retryTimerRef.current = null;
+      setAttempt((value) => value + 1);
+    }, delay);
+  }, []);
+
+  const playbackQuery = useQuery({
+    queryKey: ['live', 'playback', selectedId, attempt],
+    queryFn: () => fetchPlaybackTicket(selectedId as string),
+    enabled: Boolean(selectedId),
+    retry: false,
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+
+  useEffect(() => {
+    if (!playbackQuery.error) return;
+    if (playbackQuery.error instanceof ApiError && [403, 404, 409].includes(playbackQuery.error.status)) {
+      clearRetry();
+      retriesRef.current = MAX_RETRIES;
+      setRetryInfo({
+        pending: false,
+        attempt: MAX_RETRIES,
+        message: translateApiError(playbackQuery.error, t),
+      });
+      return;
+    }
+    scheduleRetry(translateApiError(playbackQuery.error, t));
+  }, [playbackQuery.error, scheduleRetry, clearRetry, t]);
+
+  const handlePlaying = useCallback(() => {
+    clearRetry();
+  }, [clearRetry]);
+
+  const handlePlayerError = useCallback(() => {
+    scheduleRetry(t('live.playbackError'));
+  }, [scheduleRetry, t]);
+
+  const manualRetry = useCallback(() => {
+    clearRetry();
+    setAttempt((value) => value + 1);
+  }, [clearRetry]);
+
+  const programsQuery = useQuery({
+    queryKey: ['live', 'programs', selectedId],
+    queryFn: () => fetchChannelPrograms(selectedId as string),
+    enabled: Boolean(selectedId),
+    staleTime: 60_000,
+    retry: 1,
+  });
+
+  const handleToggleFavorite = useCallback(
+    async (channel: LiveChannel): Promise<void> => {
+      if (favoriteBusyId) return;
+      setFavoriteError(null);
+      setFavoriteBusyId(channel.id);
+      try {
+        await setLiveChannelFavorite(channel.id, !channel.isFavorite);
+        await queryClient.invalidateQueries({ queryKey: ['live', 'channels'] });
+      } catch (error) {
+        setFavoriteError(translateApiError(error, t));
+      } finally {
+        setFavoriteBusyId(null);
+      }
+    },
+    [favoriteBusyId, queryClient, t],
+  );
+
+  const selectedChannel = channels.find((channel) => channel.id === selectedId) ?? null;
+
+  const channelsRef = useRef(channels);
+  channelsRef.current = channels;
+  const selectedIdRef = useRef(selectedId);
+  selectedIdRef.current = selectedId;
+  const selectChannelRef = useRef(selectChannel);
+  selectChannelRef.current = selectChannel;
+
+  const zap = useCallback((delta: number): void => {
+    const list = channelsRef.current;
+    if (list.length === 0) return;
+    const index = list.findIndex((channel) => channel.id === selectedIdRef.current);
+    const nextIndex = index < 0 ? 0 : (index + delta + list.length) % list.length;
+    const next = list[nextIndex];
+    if (next) selectChannelRef.current(next.id);
+  }, []);
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    let buffer = '';
+    let bufferTimer: ReturnType<typeof setTimeout> | null = null;
+    const isEditable = (target: EventTarget | null): boolean =>
+      target instanceof HTMLElement &&
+      (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable);
+
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (isEditable(event.target)) return;
+      const list = channelsRef.current;
+      if (list.length === 0) return;
+      if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+        event.preventDefault();
+        const index = list.findIndex((channel) => channel.id === selectedIdRef.current);
+        const delta = event.key === 'ArrowDown' ? 1 : -1;
+        const nextIndex = index < 0 ? 0 : (index + delta + list.length) % list.length;
+        const next = list[nextIndex];
+        if (next) selectChannelRef.current(next.id);
+        return;
+      }
+      if (/^[0-9]$/.test(event.key)) {
+        buffer += event.key;
+        if (bufferTimer) clearTimeout(bufferTimer);
+        bufferTimer = setTimeout(() => {
+          const numeric = Number(buffer);
+          const target = list.find((channel) => channel.number === numeric);
+          buffer = '';
+          bufferTimer = null;
+          if (target) selectChannelRef.current(target.id);
+        }, 1200);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      if (bufferTimer) clearTimeout(bufferTimer);
+    };
+  }, []);
+
+  const finalError =
+    !retryInfo.pending &&
+    retryInfo.message !== null &&
+    retryInfo.attempt >= MAX_RETRIES &&
+    !playbackQuery.isFetching;
+  const playbackMatches =
+    Boolean(playbackQuery.data?.proxyUrl) &&
+    playbackQuery.data?.channel.id === selectedChannel?.id;
+  const overlayMode: 'empty' | 'error' | 'reconnecting' | 'loading' | 'none' = !selectedChannel
+    ? 'empty'
+    : finalError
+      ? 'error'
+      : retryInfo.pending
+        ? 'reconnecting'
+        : playbackMatches
+          ? 'none'
+          : 'loading';
+
+  const listPanel = (
+    <ChannelListPanel
+      channels={channels}
+      categories={categories}
+      loading={channelsQuery.isLoading}
+      error={channelsError}
+      search={searchInput}
+      onSearchChange={setSearchInput}
+      categoryId={categoryId}
+      onCategoryChange={setCategoryId}
+      favoritesOnly={favoritesOnly}
+      onToggleFavorites={() => setFavoritesOnly((value) => !value)}
+      selectedId={selectedId}
+      onSelect={selectChannel}
+      onToggleFavorite={(channel) => void handleToggleFavorite(channel)}
+      favoriteBusyId={favoriteBusyId}
+      onRetry={() => void channelsQuery.refetch()}
+    />
+  );
+
+  const playerBlock = (
+    <View style={{ gap: 14 }}>
+      <View
+        testID="player-frame"
+        style={[
+          styles.playerFrame,
+          {
+            aspectRatio: 16 / 9,
+            borderColor: colors.border,
+            borderRadius: radii.lg,
+            backgroundColor: '#000000',
+          },
+        ]}
+      >
+        {overlayMode === 'none' && selectedChannel && playbackQuery.data ? (
+          <LivePlayer
+            key={`${selectedChannel.id}:${attempt}`}
+            src={playbackQuery.data.proxyUrl}
+            title={selectedChannel.name}
+            live
+            onPlaying={handlePlaying}
+            onError={handlePlayerError}
+          />
+        ) : null}
+
+        {overlayMode === 'empty' ? (
+          <View style={styles.overlay} testID="player-empty">
+            <Ionicons name="tv-outline" size={38} color={colors.textMuted} />
+            <Text variant="body" color="textMuted" align="center">
+              {t('live.selectPrompt')}
+            </Text>
+          </View>
+        ) : null}
+
+        {overlayMode === 'loading' ? (
+          <View style={styles.overlay} pointerEvents="none" testID="player-loading">
+            <ActivityIndicator size="large" color={colors.accent} />
+            <Text variant="body" color="#D5DBF5" align="center">
+              {t('live.connecting')}
+            </Text>
+          </View>
+        ) : null}
+
+        {overlayMode === 'reconnecting' ? (
+          <View style={styles.overlay} pointerEvents="none" testID="player-reconnecting">
+            <ActivityIndicator size="large" color={colors.warning} />
+            <Text variant="bodyStrong" color="#F4F6FF" align="center">
+              {t('live.reconnecting', { attempt: retryInfo.attempt })}
+            </Text>
+            {retryInfo.message ? (
+              <Text variant="caption" style={{ color: '#C9D2F2' }} align="center">
+                {t('live.playbackErrorHint')}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
+
+        {overlayMode === 'error' ? (
+          <View style={styles.overlay} testID="player-error">
+            <Ionicons name="warning-outline" size={38} color={colors.warning} />
+            <Text variant="bodyStrong" color="#F4F6FF" align="center">
+              {retryInfo.message ?? t('live.playbackError')}
+            </Text>
+            <Text variant="caption" style={{ color: '#C9D2F2' }} align="center">
+              {t('live.playbackErrorHint')}
+            </Text>
+            <Button
+              testID="live-retry"
+              label={t('live.retry')}
+              icon="refresh-outline"
+              onPress={manualRetry}
+            />
+          </View>
+        ) : null}
+      </View>
+
+      {selectedChannel ? (
+        <View style={styles.channelInfoRow}>
+          <ChannelLogo channel={selectedChannel} size={48} />
+          <View style={styles.channelInfoText}>
+            <Text variant="h2" numberOfLines={1} testID="live-current-channel">
+              {selectedChannel.name}
+            </Text>
+            <Text variant="caption" color="textMuted" numberOfLines={1}>
+              Nº {selectedChannel.number}
+              {selectedChannel.categoryName ? ` · ${selectedChannel.categoryName}` : ''}
+              {selectedChannel.language ? ` · ${selectedChannel.language.toUpperCase()}` : ''}
+            </Text>
+          </View>
+          <Pressable
+            testID="live-favorite-toggle"
+            accessibilityRole="button"
+            accessibilityLabel={selectedChannel.isFavorite ? t('live.favoriteRemove') : t('live.favoriteAdd')}
+            accessibilityState={{ selected: selectedChannel.isFavorite, disabled: favoriteBusyId === selectedChannel.id }}
+            disabled={favoriteBusyId === selectedChannel.id}
+            onPress={() => void handleToggleFavorite(selectedChannel)}
+            style={[
+              styles.roundButton,
+              {
+                borderRadius: radii.pill,
+                borderColor: colors.border,
+                backgroundColor: withAlpha(selectedChannel.isFavorite ? colors.danger : colors.textMuted, 0.12),
+              },
+            ]}
+          >
+            {favoriteBusyId === selectedChannel.id ? (
+              <ActivityIndicator size="small" color={colors.textMuted} />
+            ) : (
+              <Ionicons
+                name={selectedChannel.isFavorite ? 'heart' : 'heart-outline'}
+                size={20}
+                color={selectedChannel.isFavorite ? colors.danger : colors.text}
+              />
+            )}
+          </Pressable>
+          <Pressable
+            testID="live-prev"
+            accessibilityRole="button"
+            accessibilityLabel={t('live.prevChannel')}
+            onPress={() => zap(-1)}
+            style={[styles.roundButton, { borderRadius: radii.pill, borderColor: colors.border, backgroundColor: colors.surface }]}
+          >
+            <Ionicons name="chevron-up" size={21} color={colors.text} />
+          </Pressable>
+          <Pressable
+            testID="live-next"
+            accessibilityRole="button"
+            accessibilityLabel={t('live.nextChannel')}
+            onPress={() => zap(1)}
+            style={[styles.roundButton, { borderRadius: radii.pill, borderColor: colors.border, backgroundColor: colors.surface }]}
+          >
+            <Ionicons name="chevron-down" size={21} color={colors.text} />
+          </Pressable>
+        </View>
+      ) : null}
+
+      {favoriteError ? <Banner kind="error" message={favoriteError} /> : null}
+
+      <ProgramStrip
+        programs={programsQuery.data ?? []}
+        loading={programsQuery.isLoading && Boolean(selectedId)}
+      />
+    </View>
+  );
+
+  return (
+    <View style={[styles.root, { backgroundColor: colors.bg }]} testID="live-screen">
+      {wide ? (
+        <View
+          style={[
+            styles.sidePanel,
+            { backgroundColor: colors.surface, borderRightColor: colors.border },
+          ]}
+        >
+          <View style={styles.sidePanelInner}>{listPanel}</View>
+        </View>
+      ) : null}
+
+      <ScrollView
+        style={styles.main}
+        contentContainerStyle={[
+          styles.mainContent,
+          { padding: wide ? 22 : compact ? 14 : 18, gap: compact ? 14 : 18 },
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.pageHeader}>
+          <Text variant="h1">{t('live.title')}</Text>
+          <Text variant="body" color="textMuted">
+            {t('live.subtitle')}
+          </Text>
+        </View>
+
+        {playerBlock}
+
+        {!wide ? <View style={styles.mobilePanel}>{listPanel}</View> : null}
+      </ScrollView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, flexDirection: 'row' },
+  sidePanel: { width: 344, borderRightWidth: 1 },
+  sidePanelInner: { flex: 1, minHeight: 0, padding: 14 },
+  main: { flex: 1, minWidth: 0 },
+  mainContent: { width: '100%', maxWidth: 1280, alignSelf: 'center' },
+  pageHeader: { gap: 4 },
+  playerFrame: { width: '100%', overflow: 'hidden', borderWidth: 1, position: 'relative' },
+  overlay: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    padding: 22,
+    backgroundColor: '#05070F',
+  },
+  channelInfoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  channelInfoText: { flex: 1, minWidth: 100, gap: 2 },
+  roundButton: {
+    width: 38,
+    height: 38,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+  },
+  mobilePanel: { height: 460 },
+});

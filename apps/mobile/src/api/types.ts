@@ -32,3 +32,45 @@ export interface DeviceInfo {
   name: string;
   type: DeviceType;
 }
+
+export interface LiveChannelCategory {
+  id: string;
+  name: string;
+  slug: string;
+  count: number;
+}
+
+export interface EpgProgramSummary {
+  id: string;
+  title: string;
+  description?: string | null;
+  category?: string | null;
+  icon?: string | null;
+  startAt: string;
+  endAt: string;
+  rating?: string | null;
+  isLive?: boolean;
+  catchupAvailable?: boolean;
+}
+
+export interface LiveChannel {
+  id: string;
+  number: number;
+  name: string;
+  logo: string | null;
+  categoryId: string | null;
+  categoryName: string | null;
+  tvgId: string | null;
+  language: string | null;
+  hasCatchup: boolean;
+  isFavorite: boolean;
+  healthStatus: 'unknown' | 'online' | 'offline';
+  currentProgram: EpgProgramSummary | null;
+}
+
+export interface PlaybackTicket {
+  proxyUrl: string;
+  expiresAt: string;
+  mode: 'live';
+  channel: { id: string; name: string; number: number };
+}
