@@ -14,6 +14,10 @@ export interface CreateProxyTokenInput {
   episodeId?: string | null;
   parentalVersion?: number;
   ttlSeconds?: number;
+  /** Segundo de inicio para transcode con seek. */
+  startSeconds?: number;
+  /** Índice de pista de audio a mapear en transcode. */
+  audioTrack?: number;
 }
 
 export interface ProxyTokenPayload {
@@ -25,6 +29,8 @@ export interface ProxyTokenPayload {
   mid?: string;
   eid?: string | null;
   pv?: number;
+  ss?: number;
+  a?: number;
   h?: Record<string, string>;
   exp: number;
 }
@@ -59,6 +65,10 @@ export class ProxyTokenService {
           }
         : {}),
       ...(headers ? { h: headers } : {}),
+      ...(input.startSeconds !== undefined && input.startSeconds > 0
+        ? { ss: Math.round(input.startSeconds * 1000) / 1000 }
+        : {}),
+      ...(input.audioTrack !== undefined && input.audioTrack >= 0 ? { a: input.audioTrack } : {}),
       exp,
     };
     return { token: this.encryption.encrypt(JSON.stringify(payload)), expiresAt: new Date(exp) };
@@ -84,6 +94,12 @@ export class ProxyTokenService {
         throw new Error('episodio inválido');
       }
       if (payload.pv !== undefined && typeof payload.pv !== 'number') throw new Error('versión parental inválida');
+      if (payload.ss !== undefined && (typeof payload.ss !== 'number' || !Number.isFinite(payload.ss) || payload.ss < 0)) {
+        throw new Error('inicio inválido');
+      }
+      if (payload.a !== undefined && (typeof payload.a !== 'number' || !Number.isInteger(payload.a) || payload.a < 0)) {
+        throw new Error('pista de audio inválida');
+      }
       const parsed = new URL(payload.u);
       if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') throw new Error('protocolo');
       return payload;

@@ -13,6 +13,7 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { Text } from '@/components/ui/Text';
 import { TextField } from '@/components/ui/TextField';
 import { AddonVodCard } from '@/features/vod/AddonVodCard';
+import { AddonsManager } from '@/features/addons/AddonsManager';
 import { VodCard } from '@/features/vod/VodCard';
 import { useI18n } from '@/i18n';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -104,6 +105,7 @@ export function VodScreen(): React.JSX.Element {
   const [favoriteBusyId, setFavoriteBusyId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [selectedSourceKey, setSelectedSourceKey] = useState('internal');
+  const [showAddonManager, setShowAddonManager] = useState(false);
 
   const addonsQuery = useQuery({
     queryKey: ['addons', 'list'],
@@ -279,20 +281,49 @@ export function VodScreen(): React.JSX.Element {
           />
         </View>
 
-        {sources.length > 1 ? (
-          <View style={styles.filterGroup} testID="vod-sources">
-            <Text variant="caption" color="textMuted" style={styles.filterLabel}>
-              {t('vod.source')}
-            </Text>
-            {sources.map((source) => (
-              <Chip
-                key={source.key}
-                testID={`vod-source-${source.key}`}
-                label={source.label}
-                active={activeSource.key === source.key}
-                onPress={() => setSelectedSourceKey(source.key)}
-              />
-            ))}
+        <View style={styles.filterGroup} testID="vod-sources">
+          {sources.length > 1 ? (
+            <>
+              <Text variant="caption" color="textMuted" style={styles.filterLabel}>
+                {t('vod.source')}
+              </Text>
+              {sources.map((source) => (
+                <Chip
+                  key={source.key}
+                  testID={`vod-source-${source.key}`}
+                  label={source.label}
+                  active={activeSource.key === source.key}
+                  onPress={() => setSelectedSourceKey(source.key)}
+                />
+              ))}
+            </>
+          ) : null}
+          <Button
+            testID="vod-add-addon"
+            label={t('vod.addAddon')}
+            icon="add-outline"
+            size="sm"
+            variant="secondary"
+            onPress={() => setShowAddonManager((value) => !value)}
+          />
+        </View>
+
+        {showAddonManager ? (
+          <View
+            style={[
+              styles.addonManager,
+              { borderColor: colors.border, backgroundColor: colors.surface, borderRadius: radii.md },
+            ]}
+            testID="vod-addon-panel"
+          >
+            <Text variant="bodyStrong">{t('myAddons.title')}</Text>
+            <Text variant="caption" color="textMuted">{t('myAddons.subtitle')}</Text>
+            <AddonsManager
+              testIDPrefix="vod-addon"
+              onChanged={() => {
+                void addonsQuery.refetch();
+              }}
+            />
           </View>
         ) : null}
 
@@ -502,6 +533,7 @@ const styles = StyleSheet.create({
   headerRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12 },
   search: { flex: 1, minWidth: 220, maxWidth: 420 },
   filters: { gap: 8 },
+  addonManager: { borderWidth: 1, padding: 12, gap: 8 },
   filterGroup: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
   filterLabel: { minWidth: 62, fontWeight: '700', textTransform: 'uppercase', fontSize: 10.5 },
   chip: { paddingHorizontal: 11, paddingVertical: 6, borderWidth: 1 },

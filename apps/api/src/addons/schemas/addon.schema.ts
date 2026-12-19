@@ -4,7 +4,10 @@ import { SchemaTypes } from 'mongoose';
 
 @Schema({ collection: 'addons', timestamps: true, versionKey: false })
 export class AddonRecord {
-  @Prop({ type: String, required: true, unique: true })
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'User', default: null, index: true })
+  ownerId: Types.ObjectId | null;
+
+  @Prop({ type: String, required: true })
   manifestId: string;
 
   @Prop({ type: String, required: true })
@@ -46,3 +49,4 @@ export class AddonRecord {
 
 export type AddonRecordDocument = HydratedDocument<AddonRecord>;
 export const AddonRecordSchema = SchemaFactory.createForClass(AddonRecord);
+AddonRecordSchema.index({ ownerId: 1, manifestId: 1 }, { unique: true });

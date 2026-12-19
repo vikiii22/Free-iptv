@@ -10,6 +10,7 @@ import { Text } from '@/components/ui/Text';
 import { APP_VERSION } from '@/config';
 import { useI18n } from '@/i18n';
 import { useTheme } from '@/theme/ThemeProvider';
+import { AddonsManager } from '@/features/addons/AddonsManager';
 import { AppearanceSection } from './AppearanceSection';
 import { DevicesSection } from './DevicesSection';
 import { ParentalSection } from './ParentalSection';
@@ -92,6 +93,16 @@ export function SettingsScreen(): React.JSX.Element {
             variant="secondary"
             onPress={() => router.push('/my-sources' as never)}
           />
+        </Card>
+
+        <Card style={styles.card} testID="settings-my-addons">
+          <View style={styles.header}>
+            <Text variant="h3">{t('settings.myAddons')}</Text>
+            <Text variant="body" color="textMuted">
+              {t('settings.myAddonsHint')}
+            </Text>
+          </View>
+          <AddonsManager testIDPrefix="settings-addon" />
         </Card>
 
         <Card style={styles.card} testID="settings-addons">

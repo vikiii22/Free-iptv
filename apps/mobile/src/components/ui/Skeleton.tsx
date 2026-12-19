@@ -25,10 +25,17 @@ export function Skeleton({ width = '100%', height = 16, radius = 8, style }: Ske
     return () => loop.stop();
   }, [opacity]);
 
+  const hiddenProps =
+    Platform.OS === 'web'
+      ? ({ 'aria-hidden': true } as Record<string, unknown>)
+      : ({ accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' } as Record<
+          string,
+          unknown
+        >);
+
   return (
     <Animated.View
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
+      {...hiddenProps}
       style={[
         { width, height, borderRadius: radius, backgroundColor: colors.surface2, opacity },
         style,

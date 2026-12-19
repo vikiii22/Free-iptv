@@ -225,6 +225,8 @@ export class ProxyService {
     const maxWidth = parseBoundedInt(process.env.TRANSCODE_MAX_WIDTH, 1920, 426, 3840);
     const maxHeight = parseBoundedInt(process.env.TRANSCODE_MAX_HEIGHT, 1080, 240, 2160);
     const videoFilter = `scale=w='min(${maxWidth},iw)':h='min(${maxHeight},ih)':force_original_aspect_ratio=decrease,scale=trunc(iw/2)*2:trunc(ih/2)*2`;
+    const startSeconds = typeof payload.ss === 'number' && payload.ss > 0 ? payload.ss : null;
+    const audioTrack = typeof payload.a === 'number' && Number.isInteger(payload.a) && payload.a >= 0 ? payload.a : 0;
     const args = [
       '-hide_banner',
       '-loglevel',
@@ -233,6 +235,7 @@ export class ProxyService {
       '-user_agent',
       userAgent,
       ...(extraHeaders.length > 0 ? ['-headers', `${extraHeaders.join('\r\n')}\r\n`] : []),
+      ...(startSeconds !== null ? ['-ss', String(startSeconds)] : []),
       '-rw_timeout',
       '20000000',
       '-analyzeduration',
@@ -244,7 +247,7 @@ export class ProxyService {
       '-map',
       '0:v:0?',
       '-map',
-      '0:a:0?',
+      audioTrack > 0 ? `0:a:${audioTrack}?` : '0:a:0?',
       '-vf',
       videoFilter,
       '-c:v',

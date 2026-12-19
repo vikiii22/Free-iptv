@@ -61,7 +61,16 @@ export interface AddonStreamDescriptor {
   name: string | null;
   title: string | null;
   description: string | null;
-  format: 'hls' | 'file';
+  format: 'hls' | 'file' | 'torrent';
+  playable: boolean;
+  reason?: string | null;
+  magnetUri?: string | null;
+}
+
+export interface AddonSubtitleOption {
+  index?: number;
+  lang: string;
+  label: string;
 }
 
 export interface AddonPlaybackTicket {
@@ -69,8 +78,25 @@ export interface AddonPlaybackTicket {
   expiresAt: string;
   mode: 'addon';
   title: string;
-  format: 'hls' | 'file';
+  format: 'hls' | 'file' | 'transcode';
   addonId: string;
+  durationSeconds?: number | null;
+  audioTracks?: string[];
+  subtitles?: AddonSubtitleOption[];
+  metadataPending?: boolean;
+}
+
+export interface AddonPlaybackMetadata {
+  durationSeconds: number | null;
+  audioTracks: string[];
+  subtitles: AddonSubtitleOption[];
+  pending: boolean;
+}
+
+export interface AddonSubtitleCue {
+  start: number;
+  end: number;
+  text: string;
 }
 
 function qs(params: Record<string, string | number | undefined>): string {
@@ -98,12 +124,58 @@ export function fetchAddonStreams(type: string, id: string): Promise<{ items: Ad
   return apiFetch(`/addons/streams/${encodeURIComponent(type)}/${encodeURIComponent(id)}`);
 }
 
-export function requestAddonPlayback(body: { type: string; id: string; addonId?: string; index: number }): Promise<AddonPlaybackTicket> {
+export function fetchAddonPlaybackMetadata(params: {
+  type: string;
+  id: string;
+  index: number;
+}): Promise<AddonPlaybackMetadata> {
+  return apiFetch(`/addons/playback/metadata${qs(params)}`);
+}
+
+export function fetchAddonSubtitleCues(params: {
+  type: string;
+  id: string;
+  index: number;
+  track: number;
+  start: number;
+  duration?: number;
+}): Promise<{ cues: AddonSubtitleCue[] }> {
+  return apiFetch(`/addons/playback/subtitles${qs(params)}`);
+}
+
+export function requestAddonPlayback(body: {
+  type: string;
+  id: string;
+  addonId?: string;
+  index: number;
+  startSeconds?: number;
+  audioTrack?: number;
+}): Promise<AddonPlaybackTicket> {
   return apiFetch('/addons/playback', { method: 'POST', body });
 }
 
 export function fetchAdminAddons(): Promise<{ items: AdminAddon[] }> {
   return apiFetch('/admin/addons');
+}
+
+export function fetchMyAddons(): Promise<{ items: AdminAddon[] }> {
+  return apiFetch('/me/addons');
+}
+
+export function installMyAddon(manifestUrl: string): Promise<AdminAddon> {
+  return apiFetch('/me/addons', { method: 'POST', body: { manifestUrl } });
+}
+
+export function updateMyAddon(id: string, body: { enabled?: boolean }): Promise<AdminAddon> {
+  return apiFetch(`/me/addons/${encodeURIComponent(id)}`, { method: 'PATCH', body });
+}
+
+export function refreshMyAddon(id: string): Promise<AdminAddon> {
+  return apiFetch(`/me/addons/${encodeURIComponent(id)}/refresh`, { method: 'POST', body: {} });
+}
+
+export function deleteMyAddon(id: string): Promise<{ ok: boolean }> {
+  return apiFetch(`/me/addons/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
 export function installAdminAddon(manifestUrl: string): Promise<AdminAddon> {

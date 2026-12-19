@@ -10,7 +10,7 @@ export function JosetevMark({ size = 48 }: MarkProps): React.JSX.Element {
   const tileId = `jvTile${uid}`;
   const playId = `jvPlay${uid}`;
   return (
-    <Svg width={size} height={size} viewBox="0 0 512 512" accessibilityElementsHidden>
+    <Svg width={size} height={size} viewBox="0 0 512 512">
       <Defs>
         <LinearGradient id={tileId} x1="0" y1="0" x2="1" y2="1">
           <Stop offset="0" stopColor="#6C4DFF" />

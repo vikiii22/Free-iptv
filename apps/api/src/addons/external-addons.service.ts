@@ -11,12 +11,17 @@ import type { EnvConfig } from '../config/env.js';
 import { ProxyTokenService } from '../proxy/proxy-token.service.js';
 import type { Addon, AddonManifest } from './addon.types.js';
 import { AddonRegistry } from './addon.registry.js';
+import { TorrentStreamService } from './torrent-stream.service.js';
 import type {
   AddonCatalogItemDto,
   AddonManifestPublicDto,
   AddonPlaybackDto,
+  AddonPlaybackMetadataDto,
+  AddonPlaybackMetadataQueryDto,
   AddonPlaybackTicketDto,
   AddonStreamDescriptorDto,
+  AddonSubtitleCuesDto,
+  AddonSubtitleQueryDto,
   AdminAddonDto,
 } from './dto/addon.dto.js';
 import { HttpAddon, normalizeBase, validateManifest } from './http.addon.js';
@@ -24,6 +29,7 @@ import { AddonRecord } from './schemas/addon.schema.js';
 
 interface AddonRecordLean {
   _id: unknown;
+  ownerId?: unknown | null;
   manifestId: string;
   manifestUrlEncrypted: string;
   baseUrlEncrypted: string;
@@ -48,6 +54,30 @@ function formatOf(url: string): 'hls' | 'file' {
   }
 }
 
+function buildMagnetUri(
+  infoHash: string | undefined,
+  title: string | undefined,
+  name: string | undefined,
+  filenameHint: unknown,
+): string | null {
+  if (!infoHash) return null;
+  const filename =
+    typeof filenameHint === 'string' && filenameHint.trim()
+      ? filenameHint.trim()
+      : (title ?? name ?? '').split(/\r?\n/)[0]?.trim() ?? '';
+  const dn = filename ? `&dn=${encodeURIComponent(filename.slice(0, 200))}` : '';
+  return `magnet:?xt=urn:btih:${infoHash.toLowerCase()}${dn}`;
+}
+
+function recordOwnerId(record: { ownerId?: unknown | null }): string | null {
+  return record.ownerId ? String(record.ownerId) : null;
+}
+
+function registrationId(record: { _id: unknown; manifestId: string; ownerId?: unknown | null }): string {
+  const ownerId = recordOwnerId(record);
+  return ownerId ? `${record.manifestId}~${String(record._id)}` : record.manifestId;
+}
+
 function iso(value: Date | string | null | undefined): string | null {
   if (!value) return null;
   const date = value instanceof Date ? value : new Date(value);
@@ -63,17 +93,32 @@ export class ExternalAddonsService implements OnApplicationBootstrap {
     private readonly encryption: EncryptionService,
     private readonly registry: AddonRegistry,
     private readonly proxyTokens: ProxyTokenService,
+    private readonly torrentStreams: TorrentStreamService,
     @Inject(ENV) private readonly env: EnvConfig,
   ) {}
 
+  private registerRecord(record: AddonRecordLean): void {
+    const baseManifest = validateManifest(record.manifest);
+    const publicId = registrationId(record);
+    const manifest = publicId === baseManifest.id ? baseManifest : { ...baseManifest, id: publicId };
+    const baseUrl = this.encryption.decrypt(record.baseUrlEncrypted);
+    this.registry.register(
+      new HttpAddon(manifest, baseUrl, this.env.allowPrivateUpstreams, recordOwnerId(record)),
+    );
+  }
+
   async onApplicationBootstrap(): Promise<void> {
+    try {
+      await this.addonModel.collection.dropIndex('manifestId_1').catch(() => undefined);
+      await this.addonModel.syncIndexes().catch(() => undefined);
+    } catch {
+      // Si falla la migración de índices no se impide el arranque.
+    }
     try {
       const records = (await this.addonModel.find({ enabled: true }).lean().exec()) as unknown as AddonRecordLean[];
       for (const record of records) {
         try {
-          const baseUrl = this.encryption.decrypt(record.baseUrlEncrypted);
-          const manifest = validateManifest(record.manifest);
-          this.registry.register(new HttpAddon(manifest, baseUrl, this.env.allowPrivateUpstreams));
+          this.registerRecord(record);
         } catch (error) {
           this.logger.warn(`No se pudo registrar el addon ${record.manifestId}: ${error instanceof Error ? error.message : String(error)}`);
         }
@@ -151,11 +196,13 @@ export class ExternalAddonsService implements OnApplicationBootstrap {
     return { manifest, baseUrl: normalizeBase(url), manifestUrl: url };
   }
 
-  async install(manifestUrl: string, actorId: string | null): Promise<AdminAddonDto> {
+  async install(manifestUrl: string, actorId: string | null, ownerId: string | null = null): Promise<AdminAddonDto> {
     const { manifest, baseUrl, manifestUrl: url } = await this.fetchManifest(manifestUrl, actorId ?? undefined);
-    const existing = await this.addonModel.findOne({ manifestId: manifest.id }).exec();
+    const ownerOid = ownerId && isValidObjectId(ownerId) ? new Types.ObjectId(ownerId) : null;
+    const existing = await this.addonModel.findOne({ manifestId: manifest.id, ownerId: ownerOid }).exec();
     if (existing) throw new AppException('ADDON_ALREADY_INSTALLED', 409, 'Ya hay un addon instalado con ese ID');
     const record = await this.addonModel.create({
+      ownerId: ownerOid,
       manifestId: manifest.id,
       manifestUrlEncrypted: this.encryption.encrypt(url),
       baseUrlEncrypted: this.encryption.encrypt(baseUrl),
@@ -169,41 +216,62 @@ export class ExternalAddonsService implements OnApplicationBootstrap {
       lastFetchedAt: new Date(),
       createdBy: actorId && isValidObjectId(actorId) ? new Types.ObjectId(actorId) : null,
     });
-    this.registry.register(new HttpAddon(manifest, baseUrl, this.env.allowPrivateUpstreams));
-    return this.toAdminDto(record.toObject() as unknown as AddonRecordLean);
+    const lean = record.toObject() as unknown as AddonRecordLean;
+    this.registerRecord(lean);
+    return this.toAdminDto(lean);
   }
 
   async listAdmin(): Promise<AdminAddonDto[]> {
-    const records = (await this.addonModel.find({}).sort({ createdAt: 1 }).lean().exec()) as unknown as AddonRecordLean[];
+    const records = (await this.addonModel.find({ ownerId: null }).sort({ createdAt: 1 }).lean().exec()) as unknown as AddonRecordLean[];
     return records.map((record) => this.toAdminDto(record));
   }
 
-  async listPublic(): Promise<AddonManifestPublicDto[]> {
+  async listForOwner(userId: string): Promise<AdminAddonDto[]> {
+    if (!isValidObjectId(userId)) return [];
+    const records = (await this.addonModel
+      .find({ ownerId: new Types.ObjectId(userId) })
+      .sort({ createdAt: 1 })
+      .lean()
+      .exec()) as unknown as AddonRecordLean[];
+    return records.map((record) => this.toAdminDto(record));
+  }
+
+  async listPublic(userId?: string): Promise<AddonManifestPublicDto[]> {
     const internalId = 'org.josetev.library';
+    const ownerOid = userId && isValidObjectId(userId) ? new Types.ObjectId(userId) : null;
     const records = (await this.addonModel.find({ enabled: true }).lean().exec()) as unknown as AddonRecordLean[];
-    const byManifestId = new Map(records.map((record) => [record.manifestId, record]));
+    const visibleIds = new Set(
+      records
+        .filter((record) => {
+          const ownerId = recordOwnerId(record);
+          return ownerId === null || (ownerOid !== null && ownerId === String(ownerOid));
+        })
+        .map((record) => registrationId(record)),
+    );
     return this.registry
       .list()
-      .filter((addon) => addon.manifest.id === internalId || byManifestId.has(addon.manifest.id))
+      .filter((addon) => addon.manifest.id === internalId || visibleIds.has(addon.manifest.id))
       .map((addon) => this.toPublicDto(addon, addon.manifest.id === internalId));
   }
 
-  private async loadRecord(id: string): Promise<AddonRecordLean> {
+  private async loadRecord(id: string, ownerId: string | null = null): Promise<AddonRecordLean> {
     if (!isValidObjectId(id)) throw new AppException('ADDON_NOT_FOUND', 404, 'Addon no encontrado');
-    const record = (await this.addonModel.findById(id).lean().exec()) as unknown as AddonRecordLean | null;
+    const ownerOid = ownerId && isValidObjectId(ownerId) ? new Types.ObjectId(ownerId) : null;
+    const record = (await this.addonModel
+      .findOne({ _id: new Types.ObjectId(id), ownerId: ownerOid })
+      .lean()
+      .exec()) as unknown as AddonRecordLean | null;
     if (!record) throw new AppException('ADDON_NOT_FOUND', 404, 'Addon no encontrado');
     return record;
   }
 
-  async update(id: string, input: { enabled?: boolean }): Promise<AdminAddonDto> {
-    const record = await this.loadRecord(id);
+  async update(id: string, input: { enabled?: boolean }, ownerId: string | null = null): Promise<AdminAddonDto> {
+    const record = await this.loadRecord(id, ownerId);
     const nextEnabled = input.enabled ?? record.enabled;
     if (!nextEnabled) {
-      this.registry.unregister(record.manifestId);
+      this.registry.unregister(registrationId(record));
     } else {
-      const baseUrl = this.encryption.decrypt(record.baseUrlEncrypted);
-      const manifest = validateManifest(record.manifest);
-      this.registry.register(new HttpAddon(manifest, baseUrl, this.env.allowPrivateUpstreams));
+      this.registerRecord(record);
     }
     const updated = (await this.addonModel
       .findOneAndUpdate({ _id: record._id }, { $set: { enabled: nextEnabled, lastError: null } }, { returnDocument: 'after' })
@@ -212,14 +280,14 @@ export class ExternalAddonsService implements OnApplicationBootstrap {
     return this.toAdminDto(updated);
   }
 
-  async remove(id: string): Promise<void> {
-    const record = await this.loadRecord(id);
-    this.registry.unregister(record.manifestId);
+  async remove(id: string, ownerId: string | null = null): Promise<void> {
+    const record = await this.loadRecord(id, ownerId);
+    this.registry.unregister(registrationId(record));
     await this.addonModel.deleteOne({ _id: record._id }).exec();
   }
 
-  async refresh(id: string): Promise<AdminAddonDto> {
-    const record = await this.loadRecord(id);
+  async refresh(id: string, ownerId: string | null = null): Promise<AdminAddonDto> {
+    const record = await this.loadRecord(id, ownerId);
     let manifestUrl: string;
     try {
       manifestUrl = this.encryption.decrypt(record.manifestUrlEncrypted);
@@ -247,7 +315,8 @@ export class ExternalAddonsService implements OnApplicationBootstrap {
         )
         .lean()
         .exec()) as unknown as AddonRecordLean;
-      if (updated.enabled) this.registry.register(new HttpAddon(manifest, baseUrl, this.env.allowPrivateUpstreams));
+      if (updated.enabled) this.registerRecord(updated);
+      else this.registry.unregister(registrationId(record));
       return this.toAdminDto(updated);
     } catch (error) {
       const message = error instanceof Error ? error.message.slice(0, 300) : 'Error desconocido';
@@ -257,7 +326,8 @@ export class ExternalAddonsService implements OnApplicationBootstrap {
   }
 
   async catalog(type: string, id: string, extra: { search?: string; skip?: number }, addonId?: string, userId?: string): Promise<AddonCatalogItemDto[]> {
-    const addons = addonId ? [this.registry.get(addonId)].filter((item): item is Addon => Boolean(item)) : this.registry.list();
+    const visible = (addon: Addon): boolean => !addon.ownerId || addon.ownerId === userId;
+    const addons = (addonId ? [this.registry.get(addonId)].filter((item): item is Addon => Boolean(item)) : this.registry.list()).filter(visible);
     const items: AddonCatalogItemDto[] = [];
     for (const addon of addons) {
       if (!addon.catalog) continue;
@@ -297,7 +367,9 @@ export class ExternalAddonsService implements OnApplicationBootstrap {
     let addon: Addon | undefined;
     if (addonId) {
       addon = this.registry.get(addonId);
-      if (!addon?.meta) throw new AppException('ADDON_META_NOT_FOUND', 404, 'No se encontró la ficha solicitada');
+      if (!addon || (addon.ownerId && addon.ownerId !== userId) || !addon.meta) {
+        throw new AppException('ADDON_META_NOT_FOUND', 404, 'No se encontró la ficha solicitada');
+      }
       const response = await addon.meta(type, id, { userId });
       return { addonId: addon.manifest.id, meta: response.meta as unknown as Record<string, unknown> };
     }
@@ -306,15 +378,74 @@ export class ExternalAddonsService implements OnApplicationBootstrap {
 
   async streams(type: string, id: string, userId?: string): Promise<AddonStreamDescriptorDto[]> {
     const resolved = await this.registry.stream(type, id, { userId });
-    return resolved.map((item, index) => ({
-      index,
-      addonId: item.addonId,
-      addonName: item.addonName,
-      name: item.stream.name ?? null,
-      title: item.stream.title ?? null,
-      description: item.stream.description ?? null,
-      format: item.stream.url ? formatOf(item.stream.url) : 'file',
-    }));
+    return resolved.map((item, index) => {
+      const infoHash = item.stream.infoHash?.trim().toLowerCase();
+      const isTorrent = Boolean(infoHash && /^[a-f0-9]{40}$/.test(infoHash));
+      const isPlayable = Boolean(item.stream.url || isTorrent);
+      return {
+        index,
+        addonId: item.addonId,
+        addonName: item.addonName,
+        name: item.stream.name ?? null,
+        title: item.stream.title ?? null,
+        description: item.stream.description ?? null,
+        format: isTorrent ? 'torrent' : item.stream.url ? formatOf(item.stream.url) : 'file',
+        playable: isPlayable,
+        ...(isPlayable ? {} : { reason: 'UNSUPPORTED_STREAM' }),
+        ...(isTorrent
+          ? {
+              magnetUri: buildMagnetUri(
+                infoHash,
+                item.stream.title,
+                item.stream.name,
+                item.stream.behaviorHints?.filename,
+              ),
+            }
+          : {}),
+      } satisfies AddonStreamDescriptorDto;
+    });
+  }
+
+  async playbackMetadata(user: AuthUser, dto: AddonPlaybackMetadataQueryDto): Promise<AddonPlaybackMetadataDto> {
+    const resolved = await this.registry.stream(dto.type, dto.id, { userId: user.id });
+    const candidate = resolved[dto.index];
+    if (!candidate) throw new AppException('ADDON_STREAM_NOT_FOUND', 404, 'El stream seleccionado no está disponible');
+    const infoHash = candidate.stream.infoHash?.trim().toLowerCase();
+    if (!candidate.stream.url && infoHash && /^[a-f0-9]{40}$/.test(infoHash)) {
+      const info = await this.torrentStreams.getStreamInfo({
+        infoHash,
+        fileIdx: candidate.stream.fileIdx,
+        trackers: candidate.stream.trackers,
+      });
+      if (info) {
+        return {
+          durationSeconds: info.durationSeconds,
+          audioTracks: info.audioTracks,
+          subtitles: info.subtitleTracks,
+          pending: info.metadataPending,
+        };
+      }
+    }
+    return { durationSeconds: null, audioTracks: [], subtitles: [], pending: false };
+  }
+
+  async playbackSubtitles(user: AuthUser, dto: AddonSubtitleQueryDto): Promise<AddonSubtitleCuesDto> {
+    const resolved = await this.registry.stream(dto.type, dto.id, { userId: user.id });
+    const candidate = resolved[dto.index];
+    if (!candidate) throw new AppException('ADDON_STREAM_NOT_FOUND', 404, 'El stream seleccionado no está disponible');
+    const infoHash = candidate.stream.infoHash?.trim().toLowerCase();
+    if (!candidate.stream.url && infoHash && /^[a-f0-9]{40}$/.test(infoHash)) {
+      const cues = await this.torrentStreams.extractSubtitleCues({
+        infoHash,
+        fileIdx: candidate.stream.fileIdx,
+        trackers: candidate.stream.trackers,
+        track: dto.track,
+        start: dto.start,
+        duration: dto.duration ?? 30,
+      });
+      if (cues) return { cues };
+    }
+    return { cues: [] };
   }
 
   async playback(user: AuthUser, dto: AddonPlaybackDto): Promise<AddonPlaybackTicketDto> {
@@ -322,7 +453,47 @@ export class ExternalAddonsService implements OnApplicationBootstrap {
       dto.addonId ? item.addonId === dto.addonId : true,
     );
     const candidate = resolved[dto.index];
-    if (!candidate?.stream.url) throw new AppException('ADDON_STREAM_NOT_FOUND', 404, 'El stream seleccionado no está disponible');
+    if (!candidate) throw new AppException('ADDON_STREAM_NOT_FOUND', 404, 'El stream seleccionado no está disponible');
+    const title = candidate.stream.title ?? candidate.stream.name ?? candidate.addonName;
+    if (!candidate.stream.url) {
+      const infoHash = candidate.stream.infoHash;
+      if (!infoHash || !/^[a-fA-F0-9]{40}$/.test(infoHash)) {
+        throw new AppException('UNSUPPORTED_STREAM', 409, 'El stream seleccionado no es reproducible');
+      }
+      const torrent = await this.torrentStreams.createStream({
+        infoHash,
+        fileIdx: candidate.stream.fileIdx,
+        trackers: candidate.stream.trackers,
+      });
+      const audioTrack =
+        dto.audioTrack !== undefined && dto.audioTrack < torrent.audioTracks.length ? dto.audioTrack : undefined;
+      const startSeconds =
+        dto.startSeconds !== undefined && Number.isFinite(dto.startSeconds) && dto.startSeconds > 0
+          ? dto.startSeconds
+          : undefined;
+      const ttlSeconds = Math.max(60, Math.min(this.env.streamChildTokenTtlSeconds, 4 * 60 * 60));
+      const { token, expiresAt } = this.proxyTokens.createToken({
+        url: torrent.url,
+        headers: {},
+        userId: user.id,
+        sessionId: user.sessionId,
+        ttlSeconds,
+        startSeconds,
+        audioTrack,
+      });
+      return {
+        proxyUrl: `${this.env.publicApiUrl}/proxy/transcode?t=${encodeURIComponent(token)}`,
+        expiresAt: expiresAt.toISOString(),
+        mode: 'addon',
+        title,
+        format: 'transcode',
+        addonId: candidate.addonId,
+        durationSeconds: torrent.durationSeconds,
+        audioTracks: torrent.audioTracks,
+        subtitles: torrent.subtitleTracks,
+        metadataPending: torrent.metadataPending,
+      };
+    }
     let url: string;
     try {
       const parsed = new URL(candidate.stream.url);
@@ -348,7 +519,7 @@ export class ExternalAddonsService implements OnApplicationBootstrap {
       proxyUrl: `${this.env.publicApiUrl}/proxy/stream?t=${encodeURIComponent(token)}`,
       expiresAt: expiresAt.toISOString(),
       mode: 'addon',
-      title: candidate.stream.title ?? candidate.stream.name ?? candidate.addonName,
+      title,
       format,
       addonId: candidate.addonId,
     };

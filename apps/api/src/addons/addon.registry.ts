@@ -53,6 +53,7 @@ export class AddonRegistry {
   async stream(type: string, id: string, context?: AddonContext): Promise<ResolvedAddonStream[]> {
     const results: ResolvedAddonStream[] = [];
     for (const addon of this.addons.values()) {
+      if (addon.ownerId && addon.ownerId !== context?.userId) continue;
       if (!addon.stream || !addonSupports(addon, 'stream', type, id)) continue;
       try {
         const response = await addon.stream(type, id, context);
@@ -68,6 +69,7 @@ export class AddonRegistry {
 
   async meta(type: string, id: string, context?: AddonContext): Promise<{ addonId: string; meta: unknown }> {
     for (const addon of this.addons.values()) {
+      if (addon.ownerId && addon.ownerId !== context?.userId) continue;
       if (!addon.meta || !addonSupports(addon, 'meta', type, id)) continue;
       try {
         const response = await addon.meta(type, id, context);

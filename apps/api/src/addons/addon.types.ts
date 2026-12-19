@@ -70,6 +70,8 @@ export interface AddonStream {
   ytId?: string;
   infoHash?: string;
   fileIdx?: number;
+  /** Trackers anunciados por el addon para construir el magnet del torrent. */
+  trackers?: string[];
   externalUrl?: string;
   behaviorHints?: {
     proxyHeaders?: { request?: Record<string, string>; response?: Record<string, string> };
@@ -84,6 +86,7 @@ export interface AddonContext {
 
 export interface Addon {
   readonly manifest: AddonManifest;
+  readonly ownerId?: string | null;
   catalog?(
     type: string,
     id: string,

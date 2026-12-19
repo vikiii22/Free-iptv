@@ -136,6 +136,7 @@ export class HttpAddon implements Addon {
     readonly manifest: AddonManifest,
     private readonly baseUrl: string,
     private readonly allowPrivate: boolean,
+    readonly ownerId: string | null = null,
   ) {}
 
   private async fetchJson(path: string): Promise<unknown> {
@@ -273,17 +274,39 @@ export class HttpAddon implements Addon {
       if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
       const item = entry as Record<string, unknown>;
       const url = safeHttpUrl(item.url);
-      if (!url) continue;
-      const stream: AddonStream = { url };
-      const name = sanitizeString(item.name, 120);
-      const title = sanitizeString(item.title, 200);
+      const rawHash = typeof item.infoHash === 'string' ? item.infoHash.trim() : '';
+      const infoHash = /^[a-fA-F0-9]{40}$/.test(rawHash) ? rawHash.toLowerCase() : null;
+      if (!url && !infoHash) continue;
+      const stream: AddonStream = url ? { url } : { infoHash: infoHash as string };
+      if (!url && infoHash && typeof item.fileIdx === 'number' && Number.isInteger(item.fileIdx) && item.fileIdx >= 0) {
+        stream.fileIdx = item.fileIdx;
+      }
+      if (Array.isArray(item.sources)) {
+        const trackers: string[] = [];
+        for (const rawSource of item.sources.slice(0, 30)) {
+          if (typeof rawSource !== 'string') continue;
+          const candidate = rawSource.startsWith('tracker:')
+            ? rawSource.slice('tracker:'.length)
+            : rawSource;
+          if (!/^(udp|https?|wss?):\/\//i.test(candidate)) continue;
+          trackers.push(candidate.slice(0, 500));
+          if (trackers.length >= 20) break;
+        }
+        if (trackers.length > 0) stream.trackers = trackers;
+      }
+      const name = sanitizeString(item.name, 160);
+      const title = sanitizeString(item.title, 500);
       const description = sanitizeString(item.description, 500);
       if (name) stream.name = name;
       if (title) stream.title = title;
       if (description) stream.description = description;
       const hints = item.behaviorHints;
       if (hints && typeof hints === 'object' && !Array.isArray(hints)) {
-        const requestHeaders = (hints as Record<string, unknown>).proxyHeaders;
+        const hintsRecord = hints as Record<string, unknown>;
+        const filename = sanitizeString(hintsRecord.filename, 300);
+        const requestHeaders = hintsRecord.proxyHeaders;
+        const behaviorHints: NonNullable<AddonStream['behaviorHints']> = {};
+        if (filename) behaviorHints.filename = filename;
         if (requestHeaders && typeof requestHeaders === 'object' && !Array.isArray(requestHeaders)) {
           const request = (requestHeaders as Record<string, unknown>).request;
           if (request && typeof request === 'object' && !Array.isArray(request)) {
@@ -293,9 +316,10 @@ export class HttpAddon implements Addon {
                 headers[key.toLowerCase()] = value.slice(0, 500);
               }
             }
-            if (Object.keys(headers).length > 0) stream.behaviorHints = { proxyHeaders: { request: headers } };
+            if (Object.keys(headers).length > 0) behaviorHints.proxyHeaders = { request: headers };
           }
         }
+        if (Object.keys(behaviorHints).length > 0) stream.behaviorHints = behaviorHints;
       }
       streams.push(stream);
     }

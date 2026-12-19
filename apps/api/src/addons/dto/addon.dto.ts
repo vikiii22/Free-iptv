@@ -4,8 +4,10 @@ import {
   IsBoolean,
   IsIn,
   IsInt,
+  IsNumber,
   IsOptional,
   IsString,
+  Max,
   MaxLength,
   Min,
   MinLength,
@@ -123,7 +125,11 @@ export class AddonStreamDescriptorDto {
   @ApiPropertyOptional({ nullable: true }) name: string | null;
   @ApiPropertyOptional({ nullable: true }) title: string | null;
   @ApiPropertyOptional({ nullable: true }) description: string | null;
-  @ApiProperty({ enum: ['hls', 'file'] }) format: 'hls' | 'file';
+  @ApiProperty({ enum: ['hls', 'file', 'torrent'] }) format: 'hls' | 'file' | 'torrent';
+  @ApiProperty({ description: 'Si el stream se puede reproducir directamente por el proxy' }) playable: boolean;
+  @ApiPropertyOptional({ nullable: true }) reason?: string | null;
+  @ApiPropertyOptional({ nullable: true, description: 'Magnet URI para abrir la opción torrent en un cliente externo' })
+  magnetUri?: string | null;
 }
 
 export class AddonStreamsResponseDto {
@@ -154,6 +160,104 @@ export class AddonPlaybackDto {
   @IsInt()
   @Min(0)
   index: number;
+
+  @ApiPropertyOptional({ minimum: 0, description: 'Segundo desde el que iniciar la reproducción (seek en transcode)' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  startSeconds?: number;
+
+  @ApiPropertyOptional({ minimum: 0, description: 'Índice de pista de audio para streams transcodificados' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  audioTrack?: number;
+}
+
+export class AddonSubtitleDto {
+  @ApiProperty() index: number;
+  @ApiProperty() lang: string;
+  @ApiProperty() label: string;
+}
+
+export class AddonSubtitleQueryDto {
+  @ApiProperty()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(40)
+  type: string;
+
+  @ApiProperty()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(300)
+  id: string;
+
+  @ApiProperty({ minimum: 0 })
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  index: number;
+
+  @ApiProperty({ minimum: 0, description: 'Índice de la pista de subtítulos dentro del archivo' })
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  track: number;
+
+  @ApiProperty({ minimum: 0, description: 'Segundo desde el que extraer subtítulos' })
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  start: number;
+
+  @ApiPropertyOptional({ minimum: 1, maximum: 120, default: 30 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(1)
+  @Max(120)
+  duration?: number;
+}
+
+export class AddonSubtitleCueDto {
+  @ApiProperty() start: number;
+  @ApiProperty() end: number;
+  @ApiProperty() text: string;
+}
+
+export class AddonSubtitleCuesDto {
+  @ApiProperty({ type: [AddonSubtitleCueDto] }) cues: AddonSubtitleCueDto[];
+}
+
+export class AddonPlaybackMetadataQueryDto {
+  @ApiProperty()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(40)
+  type: string;
+
+  @ApiProperty()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(300)
+  id: string;
+
+  @ApiProperty({ minimum: 0 })
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  index: number;
+}
+
+export class AddonPlaybackMetadataDto {
+  @ApiPropertyOptional({ nullable: true }) durationSeconds: number | null;
+  @ApiProperty({ type: [String] }) audioTracks: string[];
+  @ApiProperty({ type: [AddonSubtitleDto] }) subtitles: AddonSubtitleDto[];
+  @ApiProperty({ description: 'Indica si el servidor sigue analizando el torrent en segundo plano' })
+  pending: boolean;
 }
 
 export class AddonPlaybackTicketDto {
@@ -161,6 +265,10 @@ export class AddonPlaybackTicketDto {
   @ApiProperty({ format: 'date-time' }) expiresAt: string;
   @ApiProperty({ enum: ['addon'] }) mode: 'addon';
   @ApiProperty() title: string;
-  @ApiProperty({ enum: ['hls', 'file'] }) format: 'hls' | 'file';
+  @ApiProperty({ enum: ['hls', 'file', 'transcode'] }) format: 'hls' | 'file' | 'transcode';
   @ApiProperty() addonId: string;
+  @ApiPropertyOptional({ nullable: true }) durationSeconds?: number | null;
+  @ApiPropertyOptional({ type: [String] }) audioTracks?: string[];
+  @ApiPropertyOptional({ type: [AddonSubtitleDto] }) subtitles?: AddonSubtitleDto[];
+  @ApiPropertyOptional() metadataPending?: boolean;
 }

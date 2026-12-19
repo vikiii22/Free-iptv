@@ -3056,6 +3056,141 @@
         ]
       }
     },
+    "/api/v1/addons/playback/metadata": {
+      "get": {
+        "operationId": "AddonsController_playbackMetadata",
+        "parameters": [
+          {
+            "name": "type",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "index",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "minimum": 0,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddonPlaybackMetadataDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "addons"
+        ]
+      }
+    },
+    "/api/v1/addons/playback/subtitles": {
+      "get": {
+        "operationId": "AddonsController_playbackSubtitles",
+        "parameters": [
+          {
+            "name": "type",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "index",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          {
+            "name": "track",
+            "required": true,
+            "in": "query",
+            "description": "Índice de la pista de subtítulos dentro del archivo",
+            "schema": {
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          {
+            "name": "start",
+            "required": true,
+            "in": "query",
+            "description": "Segundo desde el que extraer subtítulos",
+            "schema": {
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          {
+            "name": "duration",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 120,
+              "default": 30,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddonSubtitleCuesDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "addons"
+        ]
+      }
+    },
     "/api/v1/addons/playback": {
       "post": {
         "operationId": "AddonsController_playback",
@@ -3255,6 +3390,172 @@
         ],
         "tags": [
           "admin"
+        ]
+      }
+    },
+    "/api/v1/me/addons": {
+      "get": {
+        "operationId": "MeAddonsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminAddonListDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "addons"
+        ]
+      },
+      "post": {
+        "operationId": "MeAddonsController_install",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstallAddonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminAddonDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "addons"
+        ]
+      }
+    },
+    "/api/v1/me/addons/{id}": {
+      "patch": {
+        "operationId": "MeAddonsController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAddonDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminAddonDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "addons"
+        ]
+      },
+      "delete": {
+        "operationId": "MeAddonsController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Addon personal desinstalado"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "addons"
+        ]
+      }
+    },
+    "/api/v1/me/addons/{id}/refresh": {
+      "post": {
+        "operationId": "MeAddonsController_refresh",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminAddonDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "addons"
         ]
       }
     },
@@ -8418,15 +8719,30 @@
             "type": "string",
             "enum": [
               "hls",
-              "file"
+              "file",
+              "torrent"
             ]
+          },
+          "playable": {
+            "type": "boolean",
+            "description": "Si el stream se puede reproducir directamente por el proxy"
+          },
+          "reason": {
+            "type": "object",
+            "nullable": true
+          },
+          "magnetUri": {
+            "type": "object",
+            "nullable": true,
+            "description": "Magnet URI para abrir la opción torrent en un cliente externo"
           }
         },
         "required": [
           "index",
           "addonId",
           "addonName",
-          "format"
+          "format",
+          "playable"
         ]
       },
       "AddonStreamsResponseDto": {
@@ -8441,6 +8757,88 @@
         },
         "required": [
           "items"
+        ]
+      },
+      "AddonSubtitleDto": {
+        "type": "object",
+        "properties": {
+          "index": {
+            "type": "number"
+          },
+          "lang": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "lang",
+          "label"
+        ]
+      },
+      "AddonPlaybackMetadataDto": {
+        "type": "object",
+        "properties": {
+          "durationSeconds": {
+            "type": "object",
+            "nullable": true
+          },
+          "audioTracks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "subtitles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AddonSubtitleDto"
+            }
+          },
+          "pending": {
+            "type": "boolean",
+            "description": "Indica si el servidor sigue analizando el torrent en segundo plano"
+          }
+        },
+        "required": [
+          "audioTracks",
+          "subtitles",
+          "pending"
+        ]
+      },
+      "AddonSubtitleCueDto": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "number"
+          },
+          "end": {
+            "type": "number"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "text"
+        ]
+      },
+      "AddonSubtitleCuesDto": {
+        "type": "object",
+        "properties": {
+          "cues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AddonSubtitleCueDto"
+            }
+          }
+        },
+        "required": [
+          "cues"
         ]
       },
       "AddonPlaybackDto": {
@@ -8458,6 +8856,16 @@
           "index": {
             "type": "number",
             "minimum": 0
+          },
+          "startSeconds": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Segundo desde el que iniciar la reproducción (seek en transcode)"
+          },
+          "audioTrack": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Índice de pista de audio para streams transcodificados"
           }
         },
         "required": [
@@ -8489,11 +8897,31 @@
             "type": "string",
             "enum": [
               "hls",
-              "file"
+              "file",
+              "transcode"
             ]
           },
           "addonId": {
             "type": "string"
+          },
+          "durationSeconds": {
+            "type": "object",
+            "nullable": true
+          },
+          "audioTracks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "subtitles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AddonSubtitleDto"
+            }
+          },
+          "metadataPending": {
+            "type": "boolean"
           }
         },
         "required": [

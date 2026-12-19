@@ -8,8 +8,12 @@ import {
   AddonListDto,
   AddonMetaQueryDto,
   AddonPlaybackDto,
+  AddonPlaybackMetadataDto,
+  AddonPlaybackMetadataQueryDto,
   AddonPlaybackTicketDto,
   AddonStreamsResponseDto,
+  AddonSubtitleCuesDto,
+  AddonSubtitleQueryDto,
 } from './dto/addon.dto.js';
 import { ExternalAddonsService } from './external-addons.service.js';
 
@@ -21,8 +25,8 @@ export class AddonsController {
 
   @Get()
   @ApiOkResponse({ type: AddonListDto })
-  async list(): Promise<AddonListDto> {
-    return { items: await this.addonsService.listPublic() };
+  async list(@CurrentUser() user: AuthUser): Promise<AddonListDto> {
+    return { items: await this.addonsService.listPublic(user.id) };
   }
 
   @Get('catalog')
@@ -61,6 +65,24 @@ export class AddonsController {
     @Param('id') id: string,
   ): Promise<AddonStreamsResponseDto> {
     return { items: await this.addonsService.streams(type, id, user.id) };
+  }
+
+  @Get('playback/metadata')
+  @ApiOkResponse({ type: AddonPlaybackMetadataDto })
+  playbackMetadata(
+    @CurrentUser() user: AuthUser,
+    @Query() query: AddonPlaybackMetadataQueryDto,
+  ): Promise<AddonPlaybackMetadataDto> {
+    return this.addonsService.playbackMetadata(user, query);
+  }
+
+  @Get('playback/subtitles')
+  @ApiOkResponse({ type: AddonSubtitleCuesDto })
+  playbackSubtitles(
+    @CurrentUser() user: AuthUser,
+    @Query() query: AddonSubtitleQueryDto,
+  ): Promise<AddonSubtitleCuesDto> {
+    return this.addonsService.playbackSubtitles(user, query);
   }
 
   @Post('playback')

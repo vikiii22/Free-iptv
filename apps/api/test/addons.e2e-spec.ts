@@ -78,6 +78,13 @@ describe('Addons HTTP externos: instalar, agregar catálogo/meta/streams, reprod
             { name: 'HLS local', title: 'Alpha HLS', url: `${streamBase}/hls/master.m3u8`, behaviorHints: { proxyHeaders: { request: { Referer: 'https://addon.example/' } } } },
             { name: 'No válido', url: 'ftp://bad.example/video.mp4' },
             { name: 'MP4 directo', title: 'Alpha MP4', url: `${streamBase}/hls/seg.ts` },
+            {
+              name: 'Torrentio\n1080p',
+              title: 'Alpha Torrent 1080p\n👤 42 💾 2.1 GB',
+              infoHash: '0123456789abcdef0123456789abcdef01234567',
+              fileIdx: 3,
+              behaviorHints: { filename: 'Alpha.1080p.mkv' },
+            },
           ],
         });
       }
@@ -176,11 +183,29 @@ describe('Addons HTTP externos: instalar, agregar catálogo/meta/streams, reprod
       .get(`${API}/addons/streams/movie/${encodeURIComponent('test:alpha')}`)
       .set(userAuth)
       .expect(200);
-    expect(streams.body.items).toHaveLength(2);
-    expect(streams.body.items[0]).toMatchObject({ addonId: 'org.example.testaddon', name: 'HLS local', title: 'Alpha HLS', format: 'hls' });
-    expect(streams.body.items[1]).toMatchObject({ format: 'file' });
+    expect(streams.body.items).toHaveLength(3);
+    expect(streams.body.items[0]).toMatchObject({ addonId: 'org.example.testaddon', name: 'HLS local', title: 'Alpha HLS', format: 'hls', playable: true });
+    expect(streams.body.items[1]).toMatchObject({ format: 'file', playable: true });
+    expect(streams.body.items[2]).toMatchObject({
+      format: 'torrent',
+      playable: true,
+      name: 'Torrentio\n1080p',
+    });
+    expect(streams.body.items[2].magnetUri).toContain('magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567');
+    expect(streams.body.items[2].magnetUri).toContain('Alpha.1080p.mkv');
+    expect(JSON.stringify(streams.body)).not.toContain('infoHash');
     expect(JSON.stringify(streams.body)).not.toContain('127.0.0.1');
     expect(JSON.stringify(streams.body)).not.toContain('http');
+    const metadata = await request(ctx.app.getHttpServer())
+      .get(`${API}/addons/playback/metadata?type=movie&id=test%3Aalpha&index=0`)
+      .set(userAuth)
+      .expect(200);
+    expect(metadata.body).toEqual({ durationSeconds: null, audioTracks: [], subtitles: [], pending: false });
+    const subtitleCues = await request(ctx.app.getHttpServer())
+      .get(`${API}/addons/playback/subtitles?type=movie&id=test%3Aalpha&index=0&track=0&start=0&duration=10`)
+      .set(userAuth)
+      .expect(200);
+    expect(subtitleCues.body).toEqual({ cues: [] });
   });
 
   it('reproduce el stream del addon solo a través del proxy firmado y revalida la sesión', async () => {
@@ -261,5 +286,61 @@ describe('Addons HTTP externos: instalar, agregar catálogo/meta/streams, reprod
     const auditDelete = await request(ctx.app.getHttpServer()).get(`${API}/admin/audit?action=addon.delete`).set(adminAuth).expect(200);
     expect(auditDelete.body.total).toBe(1);
     expect(adminAgent).toBeTruthy();
+  });
+
+  it('permite a cada usuario instalar y gestionar sus propios addons sin afectar al resto', async () => {
+    const installed = await request(ctx.app.getHttpServer())
+      .post(`${API}/me/addons`)
+      .set(userAuth)
+      .send({ manifestUrl: `${addonBase}/manifest.json` })
+      .expect(201);
+    expect(installed.body).toMatchObject({ id: 'org.example.testaddon', name: 'Addon de prueba', enabled: true });
+    const personalRecordId = installed.body.recordId as string;
+    expect(personalRecordId).toBeTruthy();
+
+    const myList = await request(ctx.app.getHttpServer()).get(`${API}/me/addons`).set(userAuth).expect(200);
+    expect(myList.body.items).toHaveLength(1);
+    const userPublic = await request(ctx.app.getHttpServer()).get(`${API}/addons`).set(userAuth).expect(200);
+    const personalPublic = userPublic.body.items.find((item: { id: string }) => item.id.startsWith('org.example.testaddon~'));
+    expect(personalPublic).toBeTruthy();
+    const personalPublicId = personalPublic.id as string;
+
+    const adminPublic = await request(ctx.app.getHttpServer()).get(`${API}/addons`).set(adminAuth).expect(200);
+    expect(adminPublic.body.items.some((item: { id: string }) => item.id.startsWith('org.example.testaddon'))).toBe(false);
+
+    const userCatalog = await request(ctx.app.getHttpServer())
+      .get(`${API}/addons/catalog?type=movie&id=test&addonId=${encodeURIComponent(personalPublicId)}`)
+      .set(userAuth)
+      .expect(200);
+    expect(userCatalog.body.items).toHaveLength(2);
+    expect(userCatalog.body.items[0].addonId).toBe(personalPublicId);
+    const adminCatalog = await request(ctx.app.getHttpServer())
+      .get(`${API}/addons/catalog?type=movie&id=test&addonId=${encodeURIComponent(personalPublicId)}`)
+      .set(adminAuth)
+      .expect(200);
+    expect(adminCatalog.body.items).toEqual([]);
+
+    await request(ctx.app.getHttpServer()).delete(`${API}/admin/addons/${personalRecordId}`).set(adminAuth).expect(404);
+    const disabled = await request(ctx.app.getHttpServer())
+      .patch(`${API}/me/addons/${personalRecordId}`)
+      .set(userAuth)
+      .send({ enabled: false })
+      .expect(200);
+    expect(disabled.body.enabled).toBe(false);
+    const afterDisable = await request(ctx.app.getHttpServer()).get(`${API}/addons`).set(userAuth).expect(200);
+    expect(afterDisable.body.items.some((item: { id: string }) => item.id === personalPublicId)).toBe(false);
+    await request(ctx.app.getHttpServer())
+      .patch(`${API}/me/addons/${personalRecordId}`)
+      .set(userAuth)
+      .send({ enabled: true })
+      .expect(200);
+    const refreshed = await request(ctx.app.getHttpServer()).post(`${API}/me/addons/${personalRecordId}/refresh`).set(userAuth).expect(200);
+    expect(refreshed.body.version).toBe('1.0.0');
+
+    const audit = await request(ctx.app.getHttpServer()).get(`${API}/admin/audit?action=user_addon.install`).set(adminAuth).expect(200);
+    expect(audit.body.total).toBe(1);
+    await request(ctx.app.getHttpServer()).delete(`${API}/me/addons/${personalRecordId}`).set(userAuth).expect(200);
+    const myListAfterDelete = await request(ctx.app.getHttpServer()).get(`${API}/me/addons`).set(userAuth).expect(200);
+    expect(myListAfterDelete.body.items).toEqual([]);
   });
 });

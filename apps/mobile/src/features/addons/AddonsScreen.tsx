@@ -1,13 +1,15 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Linking, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import {
   fetchAddonCatalog,
   fetchAddonMeta,
+  fetchAddonPlaybackMetadata,
   fetchAddons,
   fetchAddonStreams,
+  fetchAddonSubtitleCues,
   requestAddonPlayback,
   type AddonCatalogDescriptor,
   type AddonCatalogItem,
@@ -19,7 +21,8 @@ import { Button } from '@/components/ui/Button';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { Text } from '@/components/ui/Text';
 import { TextField } from '@/components/ui/TextField';
-import { LivePlayer } from '@/features/player/LivePlayer';
+import { PlayerVod } from '@/features/vod/PlayerVod';
+import type { VodReloadSourceOptions } from '@/features/vod/playerVod.types';
 import { useI18n } from '@/i18n';
 import { useTheme } from '@/theme/ThemeProvider';
 import { Chip, ChipRow, Panel } from '@/features/admin/adminShared';
@@ -93,15 +96,42 @@ export function AddonsScreen(): React.JSX.Element {
   const [ticket, setTicket] = useState<AddonPlaybackTicket | null>(null);
   const [streamError, setStreamError] = useState<string | null>(null);
   const [playBusy, setPlayBusy] = useState<number | null>(null);
+  const [playingIndex, setPlayingIndex] = useState<number | null>(null);
+  const [startPosition, setStartPosition] = useState(0);
+  const [selectedAudioTrack, setSelectedAudioTrack] = useState<number | null>(null);
+  const [selectedSubtitleTrack, setSelectedSubtitleTrack] = useState<number | null>(null);
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const playerPanelRef = useRef<React.ComponentRef<typeof View>>(null);
+  const playerYRef = useRef(0);
+  const pendingScrollRef = useRef(false);
+
+  const scrollToPlayer = useCallback((animated = true): void => {
+    pendingScrollRef.current = false;
+    if (Platform.OS === 'web') {
+      const node = playerPanelRef.current as unknown as {
+        scrollIntoView?: (options?: ScrollIntoViewOptions) => void;
+      } | null;
+      if (node && typeof node.scrollIntoView === 'function') {
+        node.scrollIntoView({ behavior: animated ? 'smooth' : 'auto', block: 'start' });
+        return;
+      }
+    }
+    scrollRef.current?.scrollTo({ y: Math.max(0, playerYRef.current - 12), animated });
+  }, []);
+
+  const handlePlayerLayout = useCallback(
+    (event: { nativeEvent: { layout: { y: number } } }): void => {
+      playerYRef.current = event.nativeEvent.layout.y;
+      if (pendingScrollRef.current) scrollToPlayer();
+    },
+    [scrollToPlayer],
+  );
   const selectedAddon = useMemo(
     () => addonsQuery.data?.items.find((addon) => addon.id === selectedItem?.addonId),
     [addonsQuery.data, selectedItem?.addonId],
   );
   const metaSupported = selectedAddon
     ? addonHasResource(selectedAddon.resources ?? [], 'meta')
-    : !fromVod;
-  const streamSupported = selectedAddon
-    ? addonHasResource(selectedAddon.resources ?? [], 'stream')
     : !fromVod;
 
   const choices = useMemo<CatalogChoice[]>(() => {
@@ -140,23 +170,81 @@ export function AddonsScreen(): React.JSX.Element {
   const streamsQuery = useQuery({
     queryKey: ['addons', 'streams', selectedItem?.type, selectedItem?.id],
     queryFn: () => fetchAddonStreams(selectedItem!.type, selectedItem!.id),
-    enabled: Boolean(selectedItem) && streamSupported,
+    enabled: Boolean(selectedItem),
     staleTime: 0,
     retry: 1,
   });
+  const streams = streamsQuery.data?.items ?? [];
+  const hasTorrentStreams = streams.some((stream) => stream.format === 'torrent');
+
+  useEffect(() => {
+    if (!ticket?.metadataPending || !selectedItem || playingIndex === null) return;
+    const ticketUrl = ticket.proxyUrl;
+    let cancelled = false;
+    let attempts = 0;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const poll = async (): Promise<void> => {
+      attempts += 1;
+      try {
+        const metadata = await fetchAddonPlaybackMetadata({
+          type: selectedItem.type,
+          id: selectedItem.id,
+          index: playingIndex,
+        });
+        if (cancelled) return;
+        setTicket((current) =>
+          current && current.proxyUrl === ticketUrl
+            ? {
+                ...current,
+                durationSeconds: metadata.durationSeconds,
+                audioTracks: metadata.audioTracks,
+                subtitles: metadata.subtitles,
+                metadataPending: metadata.pending,
+              }
+            : current,
+        );
+        if (metadata.pending && attempts < 30) timer = setTimeout(() => void poll(), 2000);
+      } catch {
+        if (!cancelled && attempts < 30) timer = setTimeout(() => void poll(), 3000);
+      }
+    };
+    timer = setTimeout(() => void poll(), 1200);
+    return () => {
+      cancelled = true;
+      if (timer !== null) clearTimeout(timer);
+    };
+  }, [ticket?.metadataPending, ticket?.proxyUrl, selectedItem, playingIndex]);
+
+  const closePlayer = (): void => {
+    setTicket(null);
+    setStreamError(null);
+    setPlayingIndex(null);
+    setStartPosition(0);
+    setSelectedAudioTrack(null);
+    setSelectedSubtitleTrack(null);
+  };
 
   const playStream = async (index: number): Promise<void> => {
     if (!selectedItem || playBusy !== null) return;
+    const target = streams[index];
+    if (target && target.playable === false) return;
     setPlayBusy(index);
     setStreamError(null);
     try {
       const created = await requestAddonPlayback({
         type: selectedItem.type,
         id: selectedItem.id,
-        addonId: selectedItem.addonId,
         index,
       });
       setTicket(created);
+      setPlayingIndex(index);
+      setStartPosition(0);
+      setSelectedAudioTrack(null);
+      setSelectedSubtitleTrack(null);
+      pendingScrollRef.current = true;
+      setTimeout(() => {
+        if (pendingScrollRef.current) scrollToPlayer();
+      }, 120);
     } catch (error) {
       setStreamError(translateApiError(error, t));
     } finally {
@@ -164,12 +252,49 @@ export function AddonsScreen(): React.JSX.Element {
     }
   };
 
+  const reloadSource = async (options: VodReloadSourceOptions): Promise<void> => {
+    if (!selectedItem || playingIndex === null) return;
+    setStreamError(null);
+    try {
+      const created = await requestAddonPlayback({
+        type: selectedItem.type,
+        id: selectedItem.id,
+        index: playingIndex,
+        ...(options.startSeconds > 0 ? { startSeconds: Math.round(options.startSeconds * 100) / 100 } : {}),
+        ...(options.audioTrack !== null && options.audioTrack !== undefined ? { audioTrack: options.audioTrack } : {}),
+      });
+      setTicket(created);
+      setStartPosition(options.startSeconds);
+      setSelectedAudioTrack(options.audioTrack ?? null);
+    } catch (error) {
+      setStreamError(translateApiError(error, t));
+      throw error;
+    }
+  };
+
+  const loadSubtitles = useCallback(
+    async (track: number, startSeconds: number, durationSeconds: number) => {
+      if (!selectedItem || playingIndex === null) return [];
+      const result = await fetchAddonSubtitleCues({
+        type: selectedItem.type,
+        id: selectedItem.id,
+        index: playingIndex,
+        track,
+        start: Math.max(0, Math.round(startSeconds * 100) / 100),
+        duration: durationSeconds,
+      });
+      return result.cues;
+    },
+    [playingIndex, selectedItem],
+  );
+
   const listError = catalogQuery.error ? translateApiError(catalogQuery.error, t) : null;
   const metaError = metaQuery.error ? translateApiError(metaQuery.error, t) : null;
   const meta = metaQuery.data?.meta;
 
   return (
     <ScrollView
+      ref={scrollRef}
       style={{ flex: 1, backgroundColor: colors.bg }}
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
@@ -200,7 +325,7 @@ export function AddonsScreen(): React.JSX.Element {
                   onPress={() => {
                     setSelectedChoice(key);
                     setSelectedItem(null);
-                    setTicket(null);
+                    closePlayer();
                   }}
                 />
               );
@@ -217,29 +342,38 @@ export function AddonsScreen(): React.JSX.Element {
       </Panel>
 
       {ticket ? (
-        <Panel testID="addon-player-section">
-          <View style={styles.headerRow}>
-            <Text variant="bodyStrong" style={{ flex: 1 }} numberOfLines={1}>{ticket.title}</Text>
-            <Button
-              testID="addon-player-close"
-              label={t('common.close')}
-              size="sm"
-              variant="secondary"
-              onPress={() => {
-                setTicket(null);
-                setStreamError(null);
-              }}
-            />
-          </View>
-          {ticket.format === 'hls' ? (
-            <View style={[styles.playerFrame, { borderColor: colors.border, borderRadius: radii.md }]}>
-              <LivePlayer key={ticket.proxyUrl} src={ticket.proxyUrl} title={ticket.title} live={false} />
+        <View ref={playerPanelRef} onLayout={handlePlayerLayout}>
+          <Panel testID="addon-player-section">
+            <View style={styles.headerRow}>
+              <Text variant="bodyStrong" style={{ flex: 1 }} numberOfLines={1}>{ticket.title}</Text>
+              <Button
+                testID="addon-player-close"
+                label={t('common.close')}
+                size="sm"
+                variant="secondary"
+                onPress={closePlayer}
+              />
             </View>
-          ) : (
-            <Banner kind="warning" message={t('addons.nonHlsNotice')} />
-          )}
-          {streamError ? <Banner kind="error" message={streamError} /> : null}
-        </Panel>
+            <View style={[styles.playerFrame, { borderColor: colors.border, borderRadius: radii.md }]}>
+              <PlayerVod
+                src={ticket.proxyUrl}
+                format={ticket.format}
+                title={ticket.title}
+                startPosition={startPosition}
+                durationSeconds={ticket.durationSeconds ?? null}
+                audioTracks={ticket.audioTracks ?? []}
+                subtitles={ticket.subtitles ?? []}
+                audioTrack={selectedAudioTrack}
+                subtitleTrack={selectedSubtitleTrack}
+                onReloadSource={reloadSource}
+                onSelectSubtitleTrack={setSelectedSubtitleTrack}
+                loadSubtitles={loadSubtitles}
+                onError={() => setStreamError(t('vod.playbackError'))}
+              />
+            </View>
+            {streamError ? <Banner kind="error" message={streamError} /> : null}
+          </Panel>
+        </View>
       ) : null}
 
       {selectedItem ? (
@@ -253,8 +387,7 @@ export function AddonsScreen(): React.JSX.Element {
               variant="secondary"
               onPress={() => {
                 setSelectedItem(null);
-                setTicket(null);
-                setStreamError(null);
+                closePlayer();
                 if (fromVod) router.back();
               }}
             />
@@ -277,36 +410,80 @@ export function AddonsScreen(): React.JSX.Element {
           <Text variant="h3">{t('addons.streams')}</Text>
           {streamsQuery.isLoading ? <Skeleton height={48} radius={10} /> : null}
           {streamsQuery.error ? <Banner kind="error" message={translateApiError(streamsQuery.error, t)} /> : null}
-          {!streamSupported ? (
-            <Text variant="caption" color="textMuted">{t('addons.catalogOnly')}</Text>
-          ) : (streamsQuery.data?.items ?? []).length === 0 && !streamsQuery.isLoading ? (
+          {hasTorrentStreams ? <Banner kind="warning" message={t('addons.torrentNotice')} /> : null}
+          {streams.length === 0 && !streamsQuery.isLoading ? (
             <Text variant="caption" color="textMuted">{t('addons.noStreams')}</Text>
           ) : null}
           <View style={{ gap: 8 }} testID="addon-streams">
-            {(streamsQuery.data?.items ?? []).map((stream) => (
-              <View
-                key={`${stream.addonId}-${stream.index}`}
-                testID={`addon-stream-${stream.index}`}
-                style={[styles.streamRow, { borderColor: colors.border, backgroundColor: colors.surface2, borderRadius: radii.md }]}
-              >
-                <Ionicons name={stream.format === 'hls' ? 'tv-outline' : 'film-outline'} size={20} color={colors.primaryText} />
-                <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                  <Text variant="bodyStrong" numberOfLines={1}>{stream.title ?? stream.name ?? t('addons.stream')}</Text>
-                  <Text variant="caption" color="textMuted" numberOfLines={1}>
-                    {stream.addonName} · {stream.format.toUpperCase()}{stream.description ? ` · ${stream.description}` : ''}
-                  </Text>
+            {streams.map((stream) => {
+              const isTorrent = stream.format === 'torrent';
+              const canPlay = stream.playable !== false;
+              return (
+                <View
+                  key={`${stream.addonId}-${stream.index}`}
+                  testID={`addon-stream-${stream.index}`}
+                  style={[styles.streamRow, { borderColor: colors.border, backgroundColor: colors.surface2, borderRadius: radii.md }]}
+                >
+                  <Ionicons
+                    name={isTorrent ? 'cloud-download-outline' : stream.format === 'hls' ? 'tv-outline' : 'film-outline'}
+                    size={20}
+                    color={colors.primaryText}
+                  />
+                  <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                    {isTorrent ? (
+                      <>
+                        {stream.name ? (
+                          <Text variant="caption" color="primaryText" numberOfLines={1}>
+                            {stream.name.replace(/\s+/g, ' ').trim()}
+                          </Text>
+                        ) : null}
+                        <Text variant="bodyStrong" numberOfLines={4}>
+                          {stream.title ?? stream.name ?? t('addons.stream')}
+                        </Text>
+                        <Text variant="caption" color="textMuted" numberOfLines={2}>
+                          {stream.addonName} · TORRENT{stream.description ? ` · ${stream.description}` : ''}
+                        </Text>
+                      </>
+                    ) : (
+                      <>
+                        <Text variant="bodyStrong" numberOfLines={2}>
+                          {stream.title ?? stream.name ?? t('addons.stream')}
+                        </Text>
+                        <Text variant="caption" color="textMuted" numberOfLines={2}>
+                          {stream.addonName} · {stream.format.toUpperCase()}
+                          {stream.description ? ` · ${stream.description}` : ''}
+                        </Text>
+                      </>
+                    )}
+                  </View>
+                  {canPlay ? (
+                    <Button
+                      testID={`addon-stream-play-${stream.index}`}
+                      label={t('vod.watch')}
+                      icon="play"
+                      size="sm"
+                      loading={playBusy === stream.index}
+                      disabled={playBusy !== null}
+                      onPress={() => void playStream(stream.index)}
+                    />
+                  ) : null}
+                  {isTorrent && stream.magnetUri ? (
+                    <Button
+                      testID={`addon-stream-magnet-${stream.index}`}
+                      label={t('addons.openMagnet')}
+                      icon="link-outline"
+                      size="sm"
+                      variant="secondary"
+                      disabled={playBusy !== null}
+                      onPress={() => void Linking.openURL(stream.magnetUri as string).catch(() => undefined)}
+                    />
+                  ) : null}
+                  {!canPlay && !stream.magnetUri ? (
+                    <Text variant="caption" color="textMuted">{t('addons.notPlayable')}</Text>
+                  ) : null}
                 </View>
-                <Button
-                  testID={`addon-stream-play-${stream.index}`}
-                  label={t('vod.watch')}
-                  icon="play"
-                  size="sm"
-                  loading={playBusy === stream.index}
-                  disabled={playBusy !== null}
-                  onPress={() => void playStream(stream.index)}
-                />
-              </View>
-            ))}
+              );
+            })}
           </View>
         </Panel>
       ) : (
@@ -333,8 +510,7 @@ export function AddonsScreen(): React.JSX.Element {
                   accessibilityRole="button"
                   onPress={() => {
                     setSelectedItem(item);
-                    setTicket(null);
-                    setStreamError(null);
+                    closePlayer();
                   }}
                   style={({ pressed }) => [
                     styles.metaCard,

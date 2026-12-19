@@ -12,6 +12,22 @@ function service(): ProxyTokenService {
 }
 
 describe('ProxyTokenService', () => {
+  it('firma el desplazamiento y la pista de audio para transcode', () => {
+    const tokens = service();
+    const { token } = tokens.createToken({
+      url: 'http://127.0.0.1:1234/torrent/abc',
+      headers: {},
+      userId: 'user-1',
+      sessionId: 'session-1',
+      ttlSeconds: 60,
+      startSeconds: 120.5,
+      audioTrack: 2,
+    });
+    const payload = tokens.verifyToken(token);
+    expect(payload.ss).toBe(120.5);
+    expect(payload.a).toBe(2);
+  });
+
   it('cifra la URL y las cabeceras, y las recupera al verificar', () => {
     const tokens = service();
     const { token, expiresAt } = tokens.createToken({

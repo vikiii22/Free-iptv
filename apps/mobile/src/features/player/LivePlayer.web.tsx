@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState, type CSSPrope
 import { useI18n } from '@/i18n';
 import { useTheme } from '@/theme/ThemeProvider';
 import { withAlpha } from '@/theme/color';
+import { trackLabel } from './trackLabel';
 import type { LivePlayerProps } from './player.types';
 
 interface QualityLevel {
@@ -13,7 +14,7 @@ interface QualityLevel {
 
 const KEYFRAMES = `@keyframes jv-spin { to { transform: rotate(360deg); } }`;
 
-export function LivePlayer({ src, fallbackSrc, title, live = true, onPlaying, onError }: LivePlayerProps): React.JSX.Element {
+export function LivePlayer({ src, fallbackSrc, transport = 'hls', title, live = true, onPlaying, onError }: LivePlayerProps): React.JSX.Element {
   const { colors, radii } = useTheme();
   const { t } = useI18n();
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -32,13 +33,19 @@ export function LivePlayer({ src, fallbackSrc, title, live = true, onPlaying, on
   const [levels, setLevels] = useState<QualityLevel[]>([]);
   const [quality, setQuality] = useState(-1);
   const [showQuality, setShowQuality] = useState(false);
+  const [audioTracks, setAudioTracks] = useState<QualityLevel[]>([]);
+  const [audioTrack, setAudioTrack] = useState(-1);
+  const [showAudio, setShowAudio] = useState(false);
+  const [subtitleTracks, setSubtitleTracks] = useState<QualityLevel[]>([]);
+  const [subtitleTrack, setSubtitleTrack] = useState(-1);
+  const [showSubtitles, setShowSubtitles] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [needsInteraction, setNeedsInteraction] = useState(false);
   const [transcoding, setTranscoding] = useState(false);
 
   useEffect(() => {
     setTranscoding(false);
-  }, [src, fallbackSrc]);
+  }, [src, fallbackSrc, transport]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -50,6 +57,12 @@ export function LivePlayer({ src, fallbackSrc, title, live = true, onPlaying, on
     setLevels([]);
     setQuality(-1);
     setShowQuality(false);
+    setAudioTracks([]);
+    setAudioTrack(-1);
+    setShowAudio(false);
+    setSubtitleTracks([]);
+    setSubtitleTrack(-1);
+    setShowSubtitles(false);
     userPausedRef.current = false;
 
     let cancelled = false;
@@ -136,9 +149,13 @@ export function LivePlayer({ src, fallbackSrc, title, live = true, onPlaying, on
         window.clearInterval(fallbackWatch);
         fallbackWatch = null;
       }
+      if (hlsRef.current === hls) hlsRef.current = null;
       hls?.destroy();
       hls = null;
-      if (hlsRef.current === hls) hlsRef.current = null;
+      setAudioTracks([]);
+      setSubtitleTracks([]);
+      setShowAudio(false);
+      setShowSubtitles(false);
       setTranscoding(true);
       return true;
     };
@@ -155,14 +172,22 @@ export function LivePlayer({ src, fallbackSrc, title, live = true, onPlaying, on
     video.addEventListener('error', handleVideoError);
     video.addEventListener('ended', handleEnded);
 
-    if (transcoding && fallbackSrc) {
+    const mpegtsUrl = transport === 'mpegts' ? src : transcoding && fallbackSrc ? fallbackSrc : null;
+    if (mpegtsUrl) {
       void (async () => {
         try {
           const mod = await import('mpegts.js');
           if (cancelled) return;
           const mpegts = mod.default;
+          mpegts.LoggingControl.applyConfig({
+            enableVerbose: false,
+            enableDebug: false,
+            enableInfo: false,
+            enableWarn: false,
+            enableError: false,
+          });
           mpegPlayer = mpegts.createPlayer(
-            { type: 'mpegts', isLive: true, url: fallbackSrc },
+            { type: 'mpegts', isLive: true, url: mpegtsUrl },
             {
               enableWorker: false,
               enableStashBuffer: true,
@@ -204,6 +229,20 @@ export function LivePlayer({ src, fallbackSrc, title, live = true, onPlaying, on
           }
         }, 700);
       }
+      const syncTracks = (instance: Hls): void => {
+        setAudioTracks(
+          (instance.audioTracks ?? []).map((track, index) => ({
+            index,
+            label: trackLabel(track.name, track.lang, `${t('vod.audio')} ${index + 1}`),
+          })),
+        );
+        setSubtitleTracks(
+          (instance.subtitleTracks ?? []).map((track, index) => ({
+            index,
+            label: trackLabel(track.name, track.lang, `${t('vod.subtitles')} ${index + 1}`),
+          })),
+        );
+      };
       hls.on(Hls.Events.MANIFEST_PARSED, (_event, data) => {
         if (cancelled) return;
         const mapped: QualityLevel[] = data.levels.map((level, index) => ({
@@ -211,8 +250,19 @@ export function LivePlayer({ src, fallbackSrc, title, live = true, onPlaying, on
           label: level.height ? `${level.height}p` : `${Math.round((level.bitrate ?? 0) / 1000)} kbps`,
         }));
         setLevels(mapped);
+        if (hls) {
+          syncTracks(hls);
+          hls.subtitleDisplay = true;
+          hls.subtitleTrack = -1;
+        }
         setLoading(false);
         attemptPlay();
+      });
+      hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, () => {
+        if (!cancelled && hls) syncTracks(hls);
+      });
+      hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, () => {
+        if (!cancelled && hls) syncTracks(hls);
       });
       hls.on(Hls.Events.LEVEL_SWITCHED, (_event, data) => {
         if (!cancelled && hls) setQuality(hls.autoLevelEnabled ? -1 : data.level);
@@ -291,7 +341,7 @@ export function LivePlayer({ src, fallbackSrc, title, live = true, onPlaying, on
         mpegPlayer = null;
       }
     };
-  }, [src, fallbackSrc, transcoding]);
+  }, [src, fallbackSrc, transcoding, transport]);
 
   useEffect(() => {
     const onFullscreenChange = (): void => setFullscreen(Boolean(document.fullscreenElement));
@@ -342,6 +392,23 @@ export function LivePlayer({ src, fallbackSrc, title, live = true, onPlaying, on
     setShowQuality(false);
   }, []);
 
+  const selectAudio = useCallback((index: number): void => {
+    const hls = hlsRef.current;
+    if (hls) hls.audioTrack = index;
+    setAudioTrack(index);
+    setShowAudio(false);
+  }, []);
+
+  const selectSubtitle = useCallback((index: number): void => {
+    const hls = hlsRef.current;
+    if (hls) {
+      hls.subtitleDisplay = true;
+      hls.subtitleTrack = index;
+    }
+    setSubtitleTrack(index);
+    setShowSubtitles(false);
+  }, []);
+
   const togglePictureInPicture = useCallback(async (): Promise<void> => {
     const video = videoRef.current as (HTMLVideoElement & { requestPictureInPicture?: () => Promise<unknown> }) | null;
     if (!video?.requestPictureInPicture) return;
@@ -374,6 +441,44 @@ export function LivePlayer({ src, fallbackSrc, title, live = true, onPlaying, on
 
   const qualityLabel = quality < 0 ? t('player.auto') : levels.find((level) => level.index === quality)?.label ?? t('player.auto');
   const selectedLevel = quality < 0 ? -1 : quality;
+  const audioLabel =
+    audioTrack < 0 ? t('player.auto') : audioTracks.find((track) => track.index === audioTrack)?.label ?? t('player.auto');
+  const subtitleLabel =
+    subtitleTrack < 0
+      ? t('vod.subtitlesOff')
+      : subtitleTracks.find((track) => track.index === subtitleTrack)?.label ?? t('vod.subtitlesOff');
+  const dropdownMenuStyle: CSSProperties = {
+    position: 'absolute',
+    right: 0,
+    bottom: 44,
+    minWidth: 148,
+    maxHeight: 220,
+    overflowY: 'auto',
+    padding: 6,
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 2,
+    borderRadius: radii.md,
+    border: `1px solid ${colors.border}`,
+    backgroundColor: colors.surface,
+    boxShadow: '0 12px 30px rgba(0,0,0,0.45)',
+    zIndex: 5,
+  };
+  const dropdownItemStyle = (selected: boolean): CSSProperties => ({
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    padding: '8px 10px',
+    borderRadius: 8,
+    border: 'none',
+    cursor: 'pointer',
+    textAlign: 'left',
+    fontSize: 13,
+    fontWeight: 600,
+    color: selected ? colors.primaryText : colors.text,
+    backgroundColor: selected ? withAlpha(colors.primary, 0.16) : 'transparent',
+  });
 
   const containerStyle: CSSProperties = {
     position: 'relative',
@@ -561,12 +666,113 @@ export function LivePlayer({ src, fallbackSrc, title, live = true, onPlaying, on
           style={{ width: 76, accentColor: colors.accent, cursor: 'pointer' }}
         />
         <div style={{ flex: 1 }} />
+        {audioTracks.length > 1 ? (
+          <div style={{ position: 'relative' }}>
+            <button
+              type="button"
+              data-testid="player-audio-button"
+              onClick={() => {
+                setShowAudio((current) => !current);
+                setShowQuality(false);
+                setShowSubtitles(false);
+              }}
+              style={{
+                ...iconButton,
+                width: 'auto',
+                padding: '0 10px',
+                gap: 4,
+                backgroundColor: 'rgba(255,255,255,0.1)',
+              }}
+              aria-label={t('vod.audio')}
+              aria-expanded={showAudio}
+            >
+              <span style={{ ...overlayText, fontSize: 12, maxWidth: 110, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{audioLabel}</span>
+              <Ionicons name="chevron-up" size={14} color="#FFFFFF" />
+            </button>
+            {showAudio ? (
+              <div role="menu" style={dropdownMenuStyle}>
+                {[{ index: -1, label: t('player.auto') }, ...audioTracks].map((track) => (
+                  <button
+                    key={track.index}
+                    type="button"
+                    role="menuitemradio"
+                    data-testid={`player-audio-option-${track.index}`}
+                    aria-checked={audioTrack === track.index}
+                    onClick={() => selectAudio(track.index)}
+                    style={dropdownItemStyle(audioTrack === track.index)}
+                  >
+                    {track.label}
+                    {audioTrack === track.index ? <Ionicons name="checkmark" size={15} color={colors.primaryText} /> : null}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+        {subtitleTracks.length > 0 ? (
+          <div style={{ position: 'relative' }}>
+            <button
+              type="button"
+              data-testid="player-subtitle-button"
+              onClick={() => {
+                setShowSubtitles((current) => !current);
+                setShowQuality(false);
+                setShowAudio(false);
+              }}
+              style={{
+                ...iconButton,
+                width: 'auto',
+                padding: '0 10px',
+                gap: 4,
+                backgroundColor: 'rgba(255,255,255,0.1)',
+              }}
+              aria-label={t('vod.subtitles')}
+              aria-expanded={showSubtitles}
+            >
+              <span style={{ ...overlayText, fontSize: 12, maxWidth: 110, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{subtitleLabel}</span>
+              <Ionicons name="chevron-up" size={14} color="#FFFFFF" />
+            </button>
+            {showSubtitles ? (
+              <div role="menu" style={dropdownMenuStyle}>
+                <button
+                  type="button"
+                  role="menuitemradio"
+                  data-testid="player-subtitle-option-off"
+                  aria-checked={subtitleTrack < 0}
+                  onClick={() => selectSubtitle(-1)}
+                  style={dropdownItemStyle(subtitleTrack < 0)}
+                >
+                  {t('vod.subtitlesOff')}
+                  {subtitleTrack < 0 ? <Ionicons name="checkmark" size={15} color={colors.primaryText} /> : null}
+                </button>
+                {subtitleTracks.map((track) => (
+                  <button
+                    key={track.index}
+                    type="button"
+                    role="menuitemradio"
+                    data-testid={`player-subtitle-option-${track.index}`}
+                    aria-checked={subtitleTrack === track.index}
+                    onClick={() => selectSubtitle(track.index)}
+                    style={dropdownItemStyle(subtitleTrack === track.index)}
+                  >
+                    {track.label}
+                    {subtitleTrack === track.index ? <Ionicons name="checkmark" size={15} color={colors.primaryText} /> : null}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
         {levels.length > 1 ? (
           <div style={{ position: 'relative' }}>
             <button
               type="button"
               data-testid="player-quality-button"
-              onClick={() => setShowQuality((current) => !current)}
+              onClick={() => {
+                setShowQuality((current) => !current);
+                setShowAudio(false);
+                setShowSubtitles(false);
+              }}
               style={{
                 ...iconButton,
                 width: 'auto',
@@ -581,24 +787,7 @@ export function LivePlayer({ src, fallbackSrc, title, live = true, onPlaying, on
               <Ionicons name="chevron-up" size={14} color="#FFFFFF" />
             </button>
             {showQuality ? (
-              <div
-                role="menu"
-                style={{
-                  position: 'absolute',
-                  right: 0,
-                  bottom: 44,
-                  minWidth: 138,
-                  padding: 6,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 2,
-                  borderRadius: radii.md,
-                  border: `1px solid ${colors.border}`,
-                  backgroundColor: colors.surface,
-                  boxShadow: '0 12px 30px rgba(0,0,0,0.45)',
-                  zIndex: 5,
-                }}
-              >
+              <div role="menu" style={dropdownMenuStyle}>
                 {[{ index: -1, label: t('player.auto') }, ...levels].map((level) => (
                   <button
                     key={level.index}
@@ -606,21 +795,7 @@ export function LivePlayer({ src, fallbackSrc, title, live = true, onPlaying, on
                     role="menuitemradio"
                     aria-checked={selectedLevel === level.index}
                     onClick={() => selectQuality(level.index)}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: 10,
-                      padding: '8px 10px',
-                      borderRadius: 8,
-                      border: 'none',
-                      cursor: 'pointer',
-                      textAlign: 'left',
-                      fontSize: 13,
-                      fontWeight: 600,
-                      color: selectedLevel === level.index ? colors.primaryText : colors.text,
-                      backgroundColor: selectedLevel === level.index ? withAlpha(colors.primary, 0.16) : 'transparent',
-                    }}
+                    style={dropdownItemStyle(selectedLevel === level.index)}
                   >
                     {level.label}
                     {selectedLevel === level.index ? <Ionicons name="checkmark" size={15} color={colors.primaryText} /> : null}

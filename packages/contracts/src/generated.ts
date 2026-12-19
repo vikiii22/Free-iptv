@@ -1076,6 +1076,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/addons/playback/metadata": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AddonsController_playbackMetadata"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/addons/playback/subtitles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AddonsController_playbackSubtitles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/addons/playback": {
         parameters: {
             query?: never;
@@ -1134,6 +1166,54 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["AdminAddonsController_refresh"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/addons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MeAddonsController_list"];
+        put?: never;
+        post: operations["MeAddonsController_install"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/addons/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["MeAddonsController_remove"];
+        options?: never;
+        head?: never;
+        patch: operations["MeAddonsController_update"];
+        trace?: never;
+    };
+    "/api/v1/me/addons/{id}/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["MeAddonsController_refresh"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2622,16 +2702,45 @@ export interface components {
             title?: Record<string, never> | null;
             description?: Record<string, never> | null;
             /** @enum {string} */
-            format: "hls" | "file";
+            format: "hls" | "file" | "torrent";
+            /** @description Si el stream se puede reproducir directamente por el proxy */
+            playable: boolean;
+            reason?: Record<string, never> | null;
+            /** @description Magnet URI para abrir la opción torrent en un cliente externo */
+            magnetUri?: Record<string, never> | null;
         };
         AddonStreamsResponseDto: {
             items: components["schemas"]["AddonStreamDescriptorDto"][];
+        };
+        AddonSubtitleDto: {
+            index: number;
+            lang: string;
+            label: string;
+        };
+        AddonPlaybackMetadataDto: {
+            durationSeconds?: Record<string, never> | null;
+            audioTracks: string[];
+            subtitles: components["schemas"]["AddonSubtitleDto"][];
+            /** @description Indica si el servidor sigue analizando el torrent en segundo plano */
+            pending: boolean;
+        };
+        AddonSubtitleCueDto: {
+            start: number;
+            end: number;
+            text: string;
+        };
+        AddonSubtitleCuesDto: {
+            cues: components["schemas"]["AddonSubtitleCueDto"][];
         };
         AddonPlaybackDto: {
             type: string;
             id: string;
             addonId?: string;
             index: number;
+            /** @description Segundo desde el que iniciar la reproducción (seek en transcode) */
+            startSeconds?: number;
+            /** @description Índice de pista de audio para streams transcodificados */
+            audioTrack?: number;
         };
         AddonPlaybackTicketDto: {
             proxyUrl: string;
@@ -2641,8 +2750,12 @@ export interface components {
             mode: "addon";
             title: string;
             /** @enum {string} */
-            format: "hls" | "file";
+            format: "hls" | "file" | "transcode";
             addonId: string;
+            durationSeconds?: Record<string, never> | null;
+            audioTracks?: string[];
+            subtitles?: components["schemas"]["AddonSubtitleDto"][];
+            metadataPending?: boolean;
         };
         AdminAddonDto: {
             id: string;
@@ -4890,6 +5003,57 @@ export interface operations {
             };
         };
     };
+    AddonsController_playbackMetadata: {
+        parameters: {
+            query: {
+                type: string;
+                id: string;
+                index: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddonPlaybackMetadataDto"];
+                };
+            };
+        };
+    };
+    AddonsController_playbackSubtitles: {
+        parameters: {
+            query: {
+                type: string;
+                id: string;
+                index: number;
+                /** @description Índice de la pista de subtítulos dentro del archivo */
+                track: number;
+                /** @description Segundo desde el que extraer subtítulos */
+                start: number;
+                duration?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddonSubtitleCuesDto"];
+                };
+            };
+        };
+    };
     AddonsController_playback: {
         parameters: {
             query?: never;
@@ -5001,6 +5165,114 @@ export interface operations {
         };
     };
     AdminAddonsController_refresh: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminAddonDto"];
+                };
+            };
+        };
+    };
+    MeAddonsController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminAddonListDto"];
+                };
+            };
+        };
+    };
+    MeAddonsController_install: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InstallAddonDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminAddonDto"];
+                };
+            };
+        };
+    };
+    MeAddonsController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Addon personal desinstalado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    MeAddonsController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAddonDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminAddonDto"];
+                };
+            };
+        };
+    };
+    MeAddonsController_refresh: {
         parameters: {
             query?: never;
             header?: never;
