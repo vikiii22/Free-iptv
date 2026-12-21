@@ -17,6 +17,7 @@ import type {
 import type { ContinueWatchingDto, HistoryItemDto, VodProgressDto } from './dto/vod.dto.js';
 import { MediaItem } from './schemas/media-item.schema.js';
 import { PlaybackSession } from './schemas/playback-session.schema.js';
+import { PersonalDataService } from '../users/personal-data.service.js';
 import {
   buildProgress,
   findEpisode,
@@ -73,6 +74,7 @@ export class PlaybackSessionsService {
     @InjectModel(Channel.name) private readonly channelModel: Model<Channel>,
     private readonly favoritesService: FavoritesService,
     private readonly plansService: PlansService,
+    private readonly personalData: PersonalDataService,
   ) {}
 
   private async resolveMedia(
@@ -392,11 +394,19 @@ export class PlaybackSessionsService {
 
   async liveHeartbeat(user: AuthUser, channelId: string): Promise<LiveHeartbeatResponseDto> {
     if (!isValidObjectId(channelId)) throw new AppException('CHANNEL_UNAVAILABLE', 404, 'El canal no está disponible');
-    const channel = await this.channelModel
-      .findOne({ _id: new Types.ObjectId(channelId), available: true, isVisible: true })
+    let channel = (await this.channelModel
+      .findOne({ _id: new Types.ObjectId(channelId), ownerId: null, available: true, isVisible: true })
       .select('_id categoryId')
       .lean()
-      .exec();
+      .exec()) as { _id: unknown; categoryId?: unknown } | null;
+    if (!channel) {
+      const personal = await this.personalData.getPersonal(user.id);
+      const embedded = personal.channels.find(
+        (item) =>
+          String(item._id) === channelId && Boolean(item.available) && Boolean(item.isVisible),
+      );
+      if (embedded) channel = { _id: embedded._id, categoryId: embedded.categoryId };
+    }
     if (!channel) throw new AppException('CHANNEL_UNAVAILABLE', 404, 'El canal no está disponible');
     const plan = await this.plansService.resolveForUser(user.id);
     if (

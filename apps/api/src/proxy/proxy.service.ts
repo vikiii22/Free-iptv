@@ -16,6 +16,7 @@ import type { EnvConfig } from '../config/env.js';
 import { MediaItem } from '../vod/schemas/media-item.schema.js';
 import { rewriteHlsManifest } from './hls-rewrite.js';
 import { ProxyTokenService, type ProxyTokenPayload } from './proxy-token.service.js';
+import { PersonalDataService } from '../users/personal-data.service.js';
 
 export type ProxyResult =
   | {
@@ -54,6 +55,7 @@ export class ProxyService {
     @InjectModel(User.name) private readonly userModel: Model<User>,
     @InjectModel(Channel.name) private readonly channelModel: Model<Channel>,
     @InjectModel(MediaItem.name) private readonly mediaModel: Model<MediaItem>,
+    private readonly personalData: PersonalDataService,
   ) {}
 
   /** Caché en memoria de segmentos HLS para absorber reintentos de hls.js sin castigar al upstream. */
@@ -130,11 +132,18 @@ export class ProxyService {
     }
     if (payload.ch) {
       if (!isValidObjectId(payload.ch)) throw this.invalidToken();
-      const channel = await this.channelModel
-        .findById(payload.ch)
+      let channel = (await this.channelModel
+        .findOne({ _id: payload.ch, ownerId: null })
         .select('available isVisible')
         .lean()
-        .exec();
+        .exec()) as { available?: boolean; isVisible?: boolean } | null;
+      if (!channel) {
+        const personal = await this.personalData.getPersonal(payload.uid);
+        const embedded = personal.channels.find((item) => String(item._id) === payload.ch);
+        if (embedded) {
+          channel = { available: Boolean(embedded.available), isVisible: Boolean(embedded.isVisible) };
+        }
+      }
       if (!channel || !channel.available || !channel.isVisible) throw this.invalidToken();
     }
     if (payload.mid) {

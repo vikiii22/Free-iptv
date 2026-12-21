@@ -7,6 +7,7 @@ import type { AuthUser, Locale, UserRole, UserStatus } from '../auth/auth.types.
 import { Session } from '../auth/schemas/session.schema.js';
 import { User, type ParentalControl } from '../auth/schemas/user.schema.js';
 import { Channel } from '../channels/schemas/channel.schema.js';
+import { PersonalDataService } from '../users/personal-data.service.js';
 import { AppException } from '../common/app-exception.js';
 import { ENV } from '../config/config.module.js';
 import type { EnvConfig } from '../config/env.js';
@@ -109,6 +110,7 @@ export class AdminUsersService {
     private readonly mailService: MailService,
     private readonly themeService: ThemeService,
     private readonly plansService: PlansService,
+    private readonly personalData: PersonalDataService,
     @Inject(ENV) private readonly env: EnvConfig,
   ) {}
 
@@ -262,10 +264,15 @@ export class AdminUsersService {
     const historyMediaIds = [
       ...new Set(history.map((item) => (item.mediaId ? String(item.mediaId) : '')).filter((value) => isValidObjectId(value))),
     ];
-    const [channels, media, historyMedia] = await Promise.all([
+    const [globalChannels, personal, media, historyMedia] = await Promise.all([
       channelIds.length
-        ? this.channelModel.find({ _id: { $in: channelIds } }).select('_id number name logo').lean().exec()
+        ? this.channelModel
+            .find({ _id: { $in: channelIds }, ownerId: null })
+            .select('_id number name logo')
+            .lean()
+            .exec()
         : Promise.resolve([]),
+      channelIds.length ? this.personalData.getPersonal(id) : Promise.resolve(null),
       mediaIds.length
         ? this.mediaModel.find({ _id: { $in: mediaIds } }).select('_id title kind poster').lean().exec()
         : Promise.resolve([]),
@@ -273,6 +280,18 @@ export class AdminUsersService {
         ? this.mediaModel.find({ _id: { $in: historyMediaIds.map((id) => new Types.ObjectId(id)) } }).select('_id title').lean().exec()
         : Promise.resolve([]),
     ]);
+    const wantedChannelIds = new Set(channelIds.map((channelId) => String(channelId)));
+    const personalChannels = (personal?.channels ?? [])
+      .filter((channel) => wantedChannelIds.has(String(channel._id)))
+      .map((channel) => ({
+        _id: channel._id,
+        number: channel.number,
+        name: channel.name,
+        logo: channel.logo ?? null,
+      }));
+    const channels = [...globalChannels, ...personalChannels].sort(
+      (first, second) => (Number(first.number) || 0) - (Number(second.number) || 0),
+    );
     const mediaTitleMap = new Map(historyMedia.map((item) => [String(item._id), item.title as string]));
     const plan = user.planId ? plans.find((item) => item.id === String(user.planId)) ?? null : null;
     return {

@@ -5,8 +5,6 @@ import { AddonRegistry } from '../addons/addon.registry.js';
 import { channelAddonId } from '../addons/library.addon.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { ChannelsService } from '../channels/channels.service.js';
-import { Channel } from '../channels/schemas/channel.schema.js';
-import { Types } from 'mongoose';
 import { AppException } from '../common/app-exception.js';
 import { ENV } from '../config/config.module.js';
 import type { EnvConfig } from '../config/env.js';
@@ -17,7 +15,6 @@ import type { PlaybackTicketDto } from './playback.dto.js';
 @Injectable()
 export class PlaybackService {
   constructor(
-    @InjectModel(Channel.name) private readonly channelModel: Model<Channel>,
     private readonly addonRegistry: AddonRegistry,
     private readonly proxyTokens: ProxyTokenService,
     private readonly plansService: PlansService,
@@ -33,16 +30,12 @@ export class PlaybackService {
     if (allowedIds.size === 0) {
       throw new AppException('CHANNEL_UNAVAILABLE', 404, 'El canal no está disponible');
     }
-    const channel = await this.channelModel
-      .findOne({
-        _id: channelId,
-        isVisible: true,
-        available: true,
-        'offers.sourceId': { $in: [...allowedIds].map((id) => new Types.ObjectId(id)) },
-      })
-      .select('_id name number categoryId')
-      .lean()
-      .exec();
+    const channel = await this.channelsService.findChannelForUser(user.id, channelId, {
+      isVisible: true,
+      available: true,
+      applyPlan: true,
+      sourceIds: allowedIds,
+    });
     if (!channel) {
       throw new AppException('CHANNEL_UNAVAILABLE', 404, 'El canal no está disponible');
     }

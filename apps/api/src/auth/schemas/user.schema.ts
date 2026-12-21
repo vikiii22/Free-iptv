@@ -1,6 +1,9 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import type { HydratedDocument, Types } from 'mongoose';
 import { SchemaTypes } from 'mongoose';
+import { Category, EmbeddedCategorySchema } from '../../categories/schemas/category.schema.js';
+import { Channel, EmbeddedChannelSchema } from '../../channels/schemas/channel.schema.js';
+import { Source, EmbeddedSourceSchema } from '../../sources/schemas/source.schema.js';
 import { USER_ROLES, USER_STATUSES } from '../auth.types.js';
 import type { Locale, UserRole, UserStatus } from '../auth.types.js';
 
@@ -81,9 +84,21 @@ export class User {
   @Prop({ type: SchemaTypes.ObjectId, ref: 'User', default: null })
   createdBy: Types.ObjectId | null;
 
+  /** Datos propios del usuario: listas M3U, categorías y canales personales. */
+  @Prop({ type: [EmbeddedSourceSchema], default: [], select: false })
+  sources: Source[];
+
+  @Prop({ type: [EmbeddedCategorySchema], default: [], select: false })
+  categories: Category[];
+
+  @Prop({ type: [EmbeddedChannelSchema], default: [], select: false })
+  channels: Channel[];
+
   createdAt?: Date;
   updatedAt?: Date;
 }
 
 export type UserDocument = HydratedDocument<User>;
 export const UserSchema = SchemaFactory.createForClass(User);
+UserSchema.index({ 'sources._id': 1 });
+UserSchema.index({ 'channels._id': 1 });

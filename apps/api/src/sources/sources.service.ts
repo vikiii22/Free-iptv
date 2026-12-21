@@ -18,8 +18,10 @@ import { SourceOperationLock } from './source-operation-lock.service.js';
 import { Source, emptySyncStats } from './schemas/source.schema.js';
 import { DEFAULT_SYNC_CRON, computeNextSyncAt } from './source-cron.js';
 import { deriveXtreamEpgUrl } from './xtream-url.js';
+import { PersonalDataService, type PersonalDoc } from '../users/personal-data.service.js';
 
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+const GLOBAL_OWNER_FILTER = { $or: [{ ownerId: null }, { ownerId: { $exists: false } }] };
 
 function iso(value: Date | string | null | undefined): string | null {
   if (!value) return null;
@@ -57,6 +59,7 @@ export class SourcesService implements OnModuleInit {
     @Inject(ENV) private readonly env: EnvConfig,
     private readonly sourceLock: SourceOperationLock,
     private readonly epgSyncService: EpgSyncService,
+    private readonly personalData: PersonalDataService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -72,27 +75,34 @@ export class SourcesService implements OnModuleInit {
     }
   }
 
-  private toDto(doc: SourceLike): SourceDto {
+  private toDto(doc: SourceLike | PersonalDoc, ownerOverride?: string | null): SourceDto {
+    const raw = doc as PersonalDoc;
+    const ownerId =
+      ownerOverride !== undefined
+        ? ownerOverride
+        : raw.ownerId
+          ? String(raw.ownerId)
+          : null;
     return {
-      id: String(doc._id),
-      name: doc.name,
-      ownerId: doc.ownerId ? String(doc.ownerId) : null,
+      id: String(raw._id),
+      name: String(raw.name ?? ''),
+      ownerId,
       ownerEmail: null,
       ownerUsername: null,
-      isPersonal: Boolean(doc.ownerId),
-      type: doc.type,
-      enabled: doc.enabled,
-      priority: doc.priority,
-      syncCron: doc.syncCron,
-      hasUrl: Boolean(doc.urlEncrypted),
-      hasFile: Boolean(doc.filePath),
-      lastSyncStatus: doc.lastSyncStatus ?? 'never',
-      lastSyncError: doc.lastSyncError ?? null,
-      lastSyncAt: iso(doc.lastSyncAt),
-      nextSyncAt: iso(doc.nextSyncAt),
-      stats: { ...emptySyncStats(), ...(doc.lastSyncStats ?? {}) },
-      createdAt: iso(doc.createdAt) ?? new Date().toISOString(),
-      updatedAt: iso(doc.updatedAt) ?? new Date().toISOString(),
+      isPersonal: Boolean(ownerId),
+      type: raw.type === 'upload' ? 'upload' : 'url',
+      enabled: raw.enabled !== false,
+      priority: Number(raw.priority) || 0,
+      syncCron: String(raw.syncCron ?? DEFAULT_SYNC_CRON),
+      hasUrl: Boolean(raw.urlEncrypted),
+      hasFile: Boolean(raw.filePath),
+      lastSyncStatus: raw.lastSyncStatus ?? 'never',
+      lastSyncError: raw.lastSyncError ?? null,
+      lastSyncAt: iso(raw.lastSyncAt),
+      nextSyncAt: iso(raw.nextSyncAt),
+      stats: { ...emptySyncStats(), ...(raw.lastSyncStats ?? {}) },
+      createdAt: iso(raw.createdAt) ?? new Date().toISOString(),
+      updatedAt: iso(raw.updatedAt) ?? new Date().toISOString(),
     };
   }
 
@@ -102,8 +112,21 @@ export class SourcesService implements OnModuleInit {
     return value;
   }
 
+  private assertNameFreeOrThrow(existingNames: string[], name: string, exceptId?: string): void {
+    if (existingNames.some((existing) => existing === name)) {
+      throw new AppException('SOURCE_NAME_TAKEN', 409, 'Ya existe una fuente con ese nombre');
+    }
+  }
+
   private async assertNameFree(name: string, exceptId?: string, ownerId?: Types.ObjectId | null): Promise<void> {
-    const filter: Record<string, unknown> = { name, ownerId: ownerId ?? null };
+    if (ownerId) {
+      const personal = await this.personalData.getPersonal(String(ownerId));
+      if (personal.sources.some((source) => String(source._id) !== exceptId && String(source.name) === name)) {
+        throw new AppException('SOURCE_NAME_TAKEN', 409, 'Ya existe una fuente con ese nombre');
+      }
+      return;
+    }
+    const filter: Record<string, unknown> = { name, ...GLOBAL_OWNER_FILTER };
     if (exceptId && isValidObjectId(exceptId)) filter._id = { $ne: new Types.ObjectId(exceptId) };
     const existing = await this.sourceModel.findOne(filter).select('_id').lean().exec();
     if (existing) throw new AppException('SOURCE_NAME_TAKEN', 409, 'Ya existe una fuente con ese nombre');
@@ -132,34 +155,108 @@ export class SourcesService implements OnModuleInit {
   }
 
   async list(): Promise<SourceDto[]> {
-    const docs = (await this.sourceModel.find({}).sort({ priority: 1, createdAt: 1 }).lean().exec()) as unknown as SourceLike[];
-    return this.withOwners(docs);
+    const docs = (await this.sourceModel
+      .find(GLOBAL_OWNER_FILTER)
+      .sort({ priority: 1, createdAt: 1 })
+      .lean()
+      .exec()) as unknown as SourceLike[];
+    const [globalDtos, users] = await Promise.all([
+      this.withOwners(docs),
+      this.personalData.listUsersWithPersonal(),
+    ]);
+    const personalDtos: SourceDto[] = [];
+    for (const user of users) {
+      for (const source of user.sources) {
+        const dto = this.toDto(source, user.userId);
+        dto.ownerEmail = user.email;
+        dto.ownerUsername = user.username;
+        personalDtos.push(dto);
+      }
+    }
+    return [...globalDtos, ...personalDtos].sort(
+      (first, second) =>
+        first.priority - second.priority ||
+        new Date(first.createdAt).getTime() - new Date(second.createdAt).getTime(),
+    );
   }
 
   async listForOwner(userId: string): Promise<SourceDto[]> {
     if (!isValidObjectId(userId)) return [];
-    const docs = (await this.sourceModel
-      .find({ ownerId: new Types.ObjectId(userId) })
-      .sort({ priority: 1, createdAt: 1 })
-      .lean()
-      .exec()) as unknown as SourceLike[];
-    return docs.map((doc) => this.toDto(doc));
+    const personal = await this.personalData.getPersonal(userId);
+    return personal.sources
+      .map((source) => this.toDto(source, userId))
+      .sort(
+        (first, second) =>
+          first.priority - second.priority ||
+          new Date(first.createdAt).getTime() - new Date(second.createdAt).getTime(),
+      );
   }
 
   async countForOwner(userId: string): Promise<number> {
     if (!isValidObjectId(userId)) return 0;
-    return this.sourceModel.countDocuments({ ownerId: new Types.ObjectId(userId) }).exec();
+    const personal = await this.personalData.getPersonal(userId);
+    return personal.sources.length;
   }
 
   async getDocument(id: string): Promise<SourceLike> {
     const oid = await this.toObjectId(id, 'SOURCE_NOT_FOUND');
-    const doc = await this.sourceModel.findById(oid).lean().exec();
-    if (!doc) throw new AppException('SOURCE_NOT_FOUND', 404, 'Fuente no encontrada');
-    return doc as unknown as SourceLike;
+    const doc = await this.sourceModel.findOne({ _id: oid, ...GLOBAL_OWNER_FILTER }).lean().exec();
+    if (doc) return doc as unknown as SourceLike;
+    const owner = await this.personalData.findUserBySourceId(id);
+    const personalSource = owner?.sources.find((source) => String(source._id) === id);
+    if (!owner || !personalSource) {
+      throw new AppException('SOURCE_NOT_FOUND', 404, 'Fuente no encontrada');
+    }
+    return { ...personalSource, ownerId: new Types.ObjectId(owner.userId) } as unknown as SourceLike;
   }
 
   async getDto(id: string): Promise<SourceDto> {
-    return this.toDto(await this.getDocument(id));
+    const doc = await this.getDocument(id);
+    const dto = this.toDto(doc);
+    if (dto.ownerId) {
+      const owner = await this.userModel
+        .findById(dto.ownerId)
+        .select('email username')
+        .lean()
+        .exec();
+      if (owner) {
+        dto.ownerEmail = owner.email;
+        dto.ownerUsername = owner.username;
+      }
+    }
+    return dto;
+  }
+
+  private buildEmbeddedSource(input: {
+    name: string;
+    type: 'url' | 'upload';
+    urlEncrypted: string | null;
+    filePath: string | null;
+    enabled?: boolean;
+    priority?: number;
+    syncCron: string;
+    nextSyncAt: Date | null;
+    actorId: string | null;
+  }): PersonalDoc {
+    const now = new Date();
+    return {
+      _id: new Types.ObjectId(),
+      name: input.name,
+      type: input.type,
+      urlEncrypted: input.urlEncrypted,
+      filePath: input.filePath,
+      enabled: input.enabled ?? true,
+      priority: input.priority ?? 100,
+      syncCron: input.syncCron,
+      nextSyncAt: input.nextSyncAt,
+      lastSyncStatus: 'never',
+      lastSyncError: null,
+      lastSyncAt: null,
+      lastSyncStats: emptySyncStats(),
+      createdBy: input.actorId && isValidObjectId(input.actorId) ? new Types.ObjectId(input.actorId) : null,
+      createdAt: now,
+      updatedAt: now,
+    };
   }
 
   async createUrl(
@@ -174,9 +271,31 @@ export class SourcesService implements OnModuleInit {
     const url = await this.assertHttpUrl(dto.url);
     const syncCron = dto.syncCron?.trim() || DEFAULT_SYNC_CRON;
     const nextSyncAt = computeNextSyncAt(syncCron);
+    if (ownerOid) {
+      const created = this.buildEmbeddedSource({
+        name,
+        type: 'url',
+        urlEncrypted: this.encryption.encrypt(url),
+        filePath: null,
+        enabled: dto.enabled ?? true,
+        priority: forcePriority ?? dto.priority ?? 100,
+        syncCron,
+        nextSyncAt,
+        actorId,
+      });
+      const result = await this.personalData.mutatePersonal(String(ownerOid), (personal) => {
+        this.assertNameFreeOrThrow(
+          personal.sources.map((source) => String(source.name)),
+          name,
+        );
+        personal.sources.push(created);
+        return created;
+      });
+      return this.toDto(result, String(ownerOid));
+    }
     const doc = await this.sourceModel.create({
       name,
-      ownerId: ownerOid,
+      ownerId: null,
       type: 'url',
       urlEncrypted: this.encryption.encrypt(url),
       filePath: null,
@@ -225,9 +344,31 @@ export class SourcesService implements OnModuleInit {
     const filePath = join(dir, `${randomUUID()}.m3u`);
     await writeFile(filePath, input.content);
     try {
+      if (ownerOid) {
+        const created = this.buildEmbeddedSource({
+          name,
+          type: 'upload',
+          urlEncrypted: null,
+          filePath,
+          enabled: input.enabled ?? true,
+          priority: forcePriority ?? input.priority ?? 100,
+          syncCron,
+          nextSyncAt,
+          actorId,
+        });
+        const result = await this.personalData.mutatePersonal(String(ownerOid), (personal) => {
+          this.assertNameFreeOrThrow(
+            personal.sources.map((source) => String(source.name)),
+            name,
+          );
+          personal.sources.push(created);
+          return created;
+        });
+        return this.toDto(result, String(ownerOid));
+      }
       const doc = await this.sourceModel.create({
         name,
-        ownerId: ownerOid,
+        ownerId: null,
         type: 'upload',
         urlEncrypted: null,
         filePath,
@@ -248,11 +389,15 @@ export class SourcesService implements OnModuleInit {
   }
 
   private async enabledSourceIds(): Promise<Set<string>> {
-    const docs = await this.sourceModel.find({ enabled: true }).select('_id').lean().exec();
+    const docs = await this.sourceModel
+      .find({ enabled: true, ...GLOBAL_OWNER_FILTER })
+      .select('_id')
+      .lean()
+      .exec();
     return new Set(docs.map((doc) => String(doc._id)));
   }
 
-  private async recomputeChannelsAvailability(channelIds: unknown[]): Promise<void> {
+  private async recomputeGlobalChannelsAvailability(channelIds: unknown[]): Promise<void> {
     if (channelIds.length === 0) return;
     const [channels, enabledIds] = await Promise.all([
       this.channelModel.find({ _id: { $in: channelIds } }).select('_id offers').lean().exec(),
@@ -271,6 +416,21 @@ export class SourcesService implements OnModuleInit {
         },
       })),
     );
+  }
+
+  private async recomputePersonalChannelsAvailability(userId: string): Promise<void> {
+    const globalEnabled = await this.enabledSourceIds();
+    await this.personalData.mutatePersonal(userId, (personal) => {
+      const enabled = new Set(globalEnabled);
+      for (const source of personal.sources) {
+        if (source.enabled !== false) enabled.add(String(source._id));
+      }
+      for (const channel of personal.channels) {
+        channel.available = (channel.offers ?? []).some((offer: PersonalDoc) =>
+          enabled.has(String(offer.sourceId)),
+        );
+      }
+    });
   }
 
   private async recomputeVodAvailability(): Promise<void> {
@@ -328,51 +488,87 @@ export class SourcesService implements OnModuleInit {
   async update(id: string, dto: UpdateSourceDto): Promise<SourceDto> {
     const oid = await this.toObjectId(id, 'SOURCE_NOT_FOUND');
     return this.sourceLock.runExclusive(id, async () => {
-      const source = await this.sourceModel.findById(oid).exec();
-      if (!source) throw new AppException('SOURCE_NOT_FOUND', 404, 'Fuente no encontrada');
-
-      if (dto.name !== undefined) {
-        const name = dto.name.trim();
-        await this.assertNameFree(name, id, source.ownerId ?? null);
-        source.name = name;
-      }
-      if (dto.url !== undefined) {
-        if (source.type !== 'url') {
-          throw new AppException('INVALID_SOURCE_UPDATE', 400, 'Solo las fuentes de tipo URL pueden cambiar de URL');
+      const source = await this.sourceModel.findOne({ _id: oid, ...GLOBAL_OWNER_FILTER }).exec();
+      if (source) {
+        if (dto.name !== undefined) {
+          const name = dto.name.trim();
+          await this.assertNameFree(name, id, null);
+          source.name = name;
         }
-        source.urlEncrypted = this.encryption.encrypt(await this.assertHttpUrl(dto.url));
-      }
-      if (dto.syncCron !== undefined) {
-        const cron = dto.syncCron.trim();
-        source.syncCron = cron;
-        source.nextSyncAt = computeNextSyncAt(cron);
-      }
-      if (dto.priority !== undefined) source.priority = dto.priority;
-      const enabledChanged = dto.enabled !== undefined && dto.enabled !== source.enabled;
-      if (dto.enabled !== undefined) source.enabled = dto.enabled;
-      await source.save();
-
-      if (source.ownerId) {
-        if (dto.url !== undefined && !deriveXtreamEpgUrl(dto.url)) {
-          await this.epgSyncService.removePersonalSource(String(oid));
-        } else {
-          await this.epgSyncService.setLinkedSourceState(String(oid), {
-            enabled: source.enabled,
-            syncCron: source.syncCron,
-          });
+        if (dto.url !== undefined) {
+          if (source.type !== 'url') {
+            throw new AppException('INVALID_SOURCE_UPDATE', 400, 'Solo las fuentes de tipo URL pueden cambiar de URL');
+          }
+          source.urlEncrypted = this.encryption.encrypt(await this.assertHttpUrl(dto.url));
         }
+        if (dto.syncCron !== undefined) {
+          const cron = dto.syncCron.trim();
+          source.syncCron = cron;
+          source.nextSyncAt = computeNextSyncAt(cron);
+        }
+        if (dto.priority !== undefined) source.priority = dto.priority;
+        const enabledChanged = dto.enabled !== undefined && dto.enabled !== source.enabled;
+        if (dto.enabled !== undefined) source.enabled = dto.enabled;
+        await source.save();
+        if (enabledChanged) {
+          const affected = await this.channelModel
+            .find({ 'offers.sourceId': oid, ...GLOBAL_OWNER_FILTER })
+            .select('_id')
+            .lean()
+            .exec();
+          await this.recomputeGlobalChannelsAvailability(affected.map((channel) => channel._id));
+          await this.recomputeVodAvailability();
+        }
+        return this.toDto(source.toObject() as unknown as SourceLike);
       }
 
-      if (enabledChanged) {
-        const affected = await this.channelModel
-          .find({ 'offers.sourceId': oid })
-          .select('_id')
-          .lean()
-          .exec();
-        await this.recomputeChannelsAvailability(affected.map((channel) => channel._id));
-        await this.recomputeVodAvailability();
+      const owner = await this.personalData.findUserBySourceId(id);
+      if (!owner) throw new AppException('SOURCE_NOT_FOUND', 404, 'Fuente no encontrada');
+      let updatedSnapshot: PersonalDoc | null = null;
+      let enabledChanged = false;
+      await this.personalData.mutatePersonal(owner.userId, async (personal) => {
+        const personalSource = personal.sources.find((item) => String(item._id) === id);
+        if (!personalSource) throw new AppException('SOURCE_NOT_FOUND', 404, 'Fuente no encontrada');
+        if (dto.name !== undefined) {
+          const name = dto.name.trim();
+          this.assertNameFreeOrThrow(
+            personal.sources
+              .filter((item) => String(item._id) !== id)
+              .map((item) => String(item.name)),
+            name,
+          );
+          personalSource.name = name;
+        }
+        if (dto.url !== undefined) {
+          if (personalSource.type !== 'url') {
+            throw new AppException('INVALID_SOURCE_UPDATE', 400, 'Solo las fuentes de tipo URL pueden cambiar de URL');
+          }
+          personalSource.urlEncrypted = this.encryption.encrypt(await this.assertHttpUrl(dto.url));
+        }
+        if (dto.syncCron !== undefined) {
+          const cron = dto.syncCron.trim();
+          personalSource.syncCron = cron;
+          personalSource.nextSyncAt = computeNextSyncAt(cron);
+        }
+        if (dto.priority !== undefined) personalSource.priority = dto.priority;
+        if (dto.enabled !== undefined) {
+          enabledChanged = dto.enabled !== personalSource.enabled;
+          personalSource.enabled = dto.enabled;
+        }
+        personalSource.updatedAt = new Date();
+        updatedSnapshot = { ...personalSource };
+      });
+      const snapshot = updatedSnapshot as PersonalDoc | null;
+      if (dto.url !== undefined && !deriveXtreamEpgUrl(dto.url)) {
+        await this.epgSyncService.removePersonalSource(id);
+      } else if (snapshot) {
+        await this.epgSyncService.setLinkedSourceState(id, {
+          enabled: snapshot.enabled !== false,
+          syncCron: String(snapshot.syncCron ?? DEFAULT_SYNC_CRON),
+        });
       }
-      return this.toDto(source.toObject() as unknown as SourceLike);
+      if (enabledChanged) await this.recomputePersonalChannelsAvailability(owner.userId);
+      return this.getDto(id);
     });
   }
 
@@ -386,58 +582,128 @@ export class SourcesService implements OnModuleInit {
     }
     const oid = await this.toObjectId(id, 'SOURCE_NOT_FOUND');
     return this.sourceLock.runExclusive(id, async () => {
-      const source = await this.sourceModel.findById(oid).exec();
-      if (!source) throw new AppException('SOURCE_NOT_FOUND', 404, 'Fuente no encontrada');
+      const source = await this.sourceModel.findOne({ _id: oid, ...GLOBAL_OWNER_FILTER }).exec();
+      if (source) {
+        const dir = resolve(this.env.uploadDir, 'sources');
+        await mkdir(dir, { recursive: true });
+        const filePath = join(dir, `${randomUUID()}.m3u`);
+        await writeFile(filePath, content);
+        const previousPath = source.filePath;
+        source.type = 'upload';
+        source.urlEncrypted = null;
+        source.filePath = filePath;
+        await source.save();
+        if (previousPath && previousPath !== filePath) {
+          const uploadRoot = resolve(this.env.uploadDir);
+          if (resolve(previousPath).startsWith(uploadRoot)) {
+            await unlink(previousPath).catch(() => undefined);
+          }
+        }
+        return this.toDto(source.toObject() as unknown as SourceLike);
+      }
+
+      const owner = await this.personalData.findUserBySourceId(id);
+      if (!owner) throw new AppException('SOURCE_NOT_FOUND', 404, 'Fuente no encontrada');
       const dir = resolve(this.env.uploadDir, 'sources');
       await mkdir(dir, { recursive: true });
       const filePath = join(dir, `${randomUUID()}.m3u`);
       await writeFile(filePath, content);
-      const previousPath = source.filePath;
-      source.type = 'upload';
-      source.urlEncrypted = null;
-      source.filePath = filePath;
-      await source.save();
-      if (source.ownerId) {
-        await this.epgSyncService.removePersonalSource(String(oid));
+      let previousPath: string | null = null;
+      try {
+        await this.personalData.mutatePersonal(owner.userId, (personal) => {
+          const personalSource = personal.sources.find((item) => String(item._id) === id);
+          if (!personalSource) throw new AppException('SOURCE_NOT_FOUND', 404, 'Fuente no encontrada');
+          previousPath = (personalSource.filePath as string | null) ?? null;
+          personalSource.type = 'upload';
+          personalSource.urlEncrypted = null;
+          personalSource.filePath = filePath;
+          personalSource.updatedAt = new Date();
+        });
+      } catch (error) {
+        await unlink(filePath).catch(() => undefined);
+        throw error;
       }
+      await this.epgSyncService.removePersonalSource(id);
       if (previousPath && previousPath !== filePath) {
         const uploadRoot = resolve(this.env.uploadDir);
         if (resolve(previousPath).startsWith(uploadRoot)) {
           await unlink(previousPath).catch(() => undefined);
         }
       }
-      return this.toDto(source.toObject() as unknown as SourceLike);
+      return this.getDto(id);
     });
   }
 
   async remove(id: string): Promise<void> {
     const oid = await this.toObjectId(id, 'SOURCE_NOT_FOUND');
     await this.sourceLock.runExclusive(id, async () => {
-      const source = await this.sourceModel.findById(oid).exec();
-      if (!source) throw new AppException('SOURCE_NOT_FOUND', 404, 'Fuente no encontrada');
-
-      await this.sourceModel.deleteOne({ _id: oid }).exec();
-      if (source.ownerId) {
-        await this.epgSyncService.removePersonalSource(String(oid));
-      }
-      const affected = await this.channelModel
-        .find({ 'offers.sourceId': oid })
-        .select('_id')
-        .lean()
-        .exec();
-      const channelIds = affected.map((channel) => channel._id);
-      if (channelIds.length > 0) {
-        await this.channelModel
-          .updateMany({ _id: { $in: channelIds } }, { $pull: { offers: { sourceId: oid } } })
+      const source = await this.sourceModel.findOne({ _id: oid, ...GLOBAL_OWNER_FILTER }).exec();
+      if (source) {
+        await this.sourceModel.deleteOne({ _id: oid }).exec();
+        const affected = await this.channelModel
+          .find({ 'offers.sourceId': oid, ...GLOBAL_OWNER_FILTER })
+          .select('_id')
+          .lean()
           .exec();
-        await this.recomputeChannelsAvailability(channelIds);
+        const channelIds = affected.map((channel) => channel._id);
+        if (channelIds.length > 0) {
+          await this.channelModel
+            .updateMany({ _id: { $in: channelIds } }, { $pull: { offers: { sourceId: oid } } })
+            .exec();
+          await this.recomputeGlobalChannelsAvailability(channelIds);
+        }
+        await this.removeVodOffers(oid);
+        if (source.type === 'upload' && source.filePath) {
+          const uploadRoot = resolve(this.env.uploadDir);
+          if (resolve(source.filePath).startsWith(uploadRoot)) {
+            await unlink(source.filePath).catch(() => undefined);
+          }
+        }
+        return;
       }
-      await this.removeVodOffers(oid);
 
-      if (source.type === 'upload' && source.filePath) {
+      const owner = await this.personalData.findUserBySourceId(id);
+      if (!owner) throw new AppException('SOURCE_NOT_FOUND', 404, 'Fuente no encontrada');
+      const globalEnabled = await this.enabledSourceIds();
+      let removedFile: { type: string; filePath: string | null } | null = null;
+      await this.personalData.mutatePersonal(owner.userId, (personal) => {
+        const index = personal.sources.findIndex((item) => String(item._id) === id);
+        if (index < 0) throw new AppException('SOURCE_NOT_FOUND', 404, 'Fuente no encontrada');
+        const [removed] = personal.sources.splice(index, 1);
+        removedFile = {
+          type: String(removed?.type ?? 'url'),
+          filePath: (removed?.filePath as string | null) ?? null,
+        };
+        const enabled = new Set(globalEnabled);
+        for (const remaining of personal.sources) {
+          if (remaining.enabled !== false) enabled.add(String(remaining._id));
+        }
+        const keptChannels: PersonalDoc[] = [];
+        for (const channel of personal.channels) {
+          const offers = (channel.offers ?? []).filter(
+            (offer: PersonalDoc) => String(offer.sourceId) !== id,
+          );
+          if (offers.length === 0) continue;
+          channel.offers = offers;
+          channel.available = offers.some((offer: PersonalDoc) => enabled.has(String(offer.sourceId)));
+          keptChannels.push(channel);
+        }
+        personal.channels = keptChannels;
+        const usedCategories = new Set(
+          keptChannels
+            .map((channel) => (channel.categoryId ? String(channel.categoryId) : ''))
+            .filter(Boolean),
+        );
+        personal.categories = personal.categories.filter((category) =>
+          usedCategories.has(String(category._id)),
+        );
+      });
+      await this.epgSyncService.removePersonalSource(id);
+      const fileInfo = removedFile as { type: string; filePath: string | null } | null;
+      if (fileInfo?.type === 'upload' && fileInfo.filePath) {
         const uploadRoot = resolve(this.env.uploadDir);
-        if (resolve(source.filePath).startsWith(uploadRoot)) {
-          await unlink(source.filePath).catch(() => undefined);
+        if (resolve(fileInfo.filePath).startsWith(uploadRoot)) {
+          await unlink(fileInfo.filePath).catch(() => undefined);
         }
       }
     });

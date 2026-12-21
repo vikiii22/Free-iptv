@@ -1,8 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Types, type Model } from 'mongoose';
 import { ChannelsService } from '../channels/channels.service.js';
-import { Channel } from '../channels/schemas/channel.schema.js';
 import { AppException } from '../common/app-exception.js';
 import type { Addon, AddonContext, AddonManifest, AddonMeta, AddonMetaPreview, AddonStream } from './addon.types.js';
 
@@ -11,10 +8,6 @@ export const LIBRARY_ID_PREFIX = 'josetev:';
 
 export function channelAddonId(channelId: string): string {
   return `${LIBRARY_ID_PREFIX}channel:${channelId}`;
-}
-
-function escapeRegex(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 /**
@@ -38,10 +31,7 @@ export class LibraryAddon implements Addon {
     idPrefixes: [LIBRARY_ID_PREFIX],
   };
 
-  constructor(
-    @InjectModel(Channel.name) private readonly channelModel: Model<Channel>,
-    private readonly channelsService: ChannelsService,
-  ) {}
+  constructor(private readonly channelsService: ChannelsService) {}
 
   private channelId(id: string): string | null {
     if (!id.startsWith(`${LIBRARY_ID_PREFIX}channel:`)) return null;
@@ -55,24 +45,18 @@ export class LibraryAddon implements Addon {
     context?: AddonContext,
   ): Promise<{ metas: AddonMetaPreview[] }> {
     if (type !== 'channel') return { metas: [] };
-    const allowed = await this.channelsService.getAllowedSourceIds(context?.userId);
-    if (allowed.size === 0) return { metas: [] };
-    const filter: Record<string, unknown> = {
+    const channels = await this.channelsService.getAccessibleChannels(context?.userId, {
       available: true,
       isVisible: true,
-      'offers.sourceId': { $in: [...allowed].map((id) => new Types.ObjectId(id)) },
-    };
-    if (extra.search?.trim()) {
-      filter.name = { $regex: escapeRegex(extra.search.trim()), $options: 'i' };
-    }
-    const channels = await this.channelModel.find(filter).sort({ number: 1 }).limit(200).lean().exec();
+      search: extra.search,
+    });
     return {
-      metas: channels.map((channel) => ({
+      metas: channels.slice(0, 200).map((channel) => ({
         id: channelAddonId(String(channel._id)),
         type: 'channel',
-        name: channel.name,
+        name: String(channel.name ?? ''),
         poster: channel.logo ?? undefined,
-        description: `Canal ${channel.number}`,
+        description: `Canal ${Number(channel.number) || 0}`,
       })),
     };
   }
@@ -80,24 +64,17 @@ export class LibraryAddon implements Addon {
   async meta(type: string, id: string, context?: AddonContext): Promise<{ meta: AddonMeta }> {
     const channelId = type === 'channel' ? this.channelId(id) : null;
     if (!channelId) throw new AppException('ADDON_META_NOT_FOUND', 404, 'Elemento no encontrado en la biblioteca');
-    const allowed = await this.channelsService.getAllowedSourceIds(context?.userId);
-    if (allowed.size === 0) throw new AppException('ADDON_META_NOT_FOUND', 404, 'Elemento no encontrado en la biblioteca');
-    const channel = await this.channelModel
-      .findOne({
-        _id: channelId,
-        isVisible: true,
-        'offers.sourceId': { $in: [...allowed].map((value) => new Types.ObjectId(value)) },
-      })
-      .lean()
-      .exec();
+    const channel = await this.channelsService.findChannelForUser(context?.userId, channelId, {
+      isVisible: true,
+    });
     if (!channel) throw new AppException('ADDON_META_NOT_FOUND', 404, 'Elemento no encontrado en la biblioteca');
     return {
       meta: {
         id: channelAddonId(String(channel._id)),
         type: 'channel',
-        name: channel.name,
+        name: String(channel.name ?? ''),
         poster: channel.logo ?? undefined,
-        description: `Canal ${channel.number} · ${channel.groupTitle || 'Sin categoría'}`,
+        description: `Canal ${Number(channel.number) || 0} · ${channel.groupTitle || 'Sin categoría'}`,
       },
     };
   }

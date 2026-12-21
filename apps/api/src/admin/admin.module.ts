@@ -13,6 +13,7 @@ import { PlansModule } from '../plans/plans.module.js';
 import { Source, SourceSchema } from '../sources/schemas/source.schema.js';
 import { MediaItem, MediaItemSchema } from '../vod/schemas/media-item.schema.js';
 import { PlaybackSession, PlaybackSessionSchema } from '../vod/schemas/playback-session.schema.js';
+import { PersonalDataService } from '../users/personal-data.service.js';
 import { VodModule } from '../vod/vod.module.js';
 import { AdminAppearanceController } from './admin-appearance.controller.js';
 import { AdminAuditController } from './admin-audit.controller.js';

@@ -53,13 +53,13 @@ export class AdminCategoriesController {
   @Get()
   @ApiOkResponse({ type: AdminCategoryListDto })
   async list(@Query('type') type?: string): Promise<AdminCategoryListDto> {
-    const filter: Record<string, unknown> = {};
+    const filter: Record<string, unknown> = { ownerId: null };
     if (type && ['live', 'vod', 'genre'].includes(type)) filter.type = type;
     const [docs, counts] = await Promise.all([
       this.categoryModel.find(filter).sort({ type: 1, sort: 1, name: 1 }).lean().exec(),
       this.channelModel
         .aggregate<{ _id: unknown; count: number }>([
-          { $match: { categoryId: { $ne: null } } },
+          { $match: { ownerId: null, categoryId: { $ne: null } } },
           { $group: { _id: '$categoryId', count: { $sum: 1 } } },
         ])
         .exec(),
@@ -81,9 +81,10 @@ export class AdminCategoriesController {
   ): Promise<AdminCategoryDto> {
     const name = dto.name.trim();
     const slug = slugify(name) || 'sin-categoria';
-    const existing = await this.categoryModel.findOne({ type: dto.type, slug }).lean().exec();
+    const existing = await this.categoryModel.findOne({ ownerId: null, type: dto.type, slug }).lean().exec();
     if (existing) throw new AppException('CATEGORY_EXISTS', 409, 'Ya existe una categoría con ese nombre y tipo');
     const created = await this.categoryModel.create({
+      ownerId: null,
       type: dto.type,
       name,
       slug,
@@ -109,13 +110,13 @@ export class AdminCategoriesController {
     @Req() req: FastifyRequest,
   ): Promise<AdminCategoryDto> {
     if (!isValidObjectId(id)) throw new AppException('CATEGORY_NOT_FOUND', 404, 'Categoría no encontrada');
-    const category = await this.categoryModel.findById(id).exec();
+    const category = await this.categoryModel.findOne({ _id: id, ownerId: null }).exec();
     if (!category) throw new AppException('CATEGORY_NOT_FOUND', 404, 'Categoría no encontrada');
     if (dto.name !== undefined) {
       const name = dto.name.trim();
       const slug = slugify(name) || 'sin-categoria';
       const conflict = await this.categoryModel
-        .findOne({ type: category.type, slug, _id: { $ne: new Types.ObjectId(id) } })
+        .findOne({ ownerId: null, type: category.type, slug, _id: { $ne: new Types.ObjectId(id) } })
         .select('_id')
         .lean()
         .exec();
@@ -145,7 +146,7 @@ export class AdminCategoriesController {
     @Req() req: FastifyRequest,
   ): Promise<{ ok: boolean }> {
     if (!isValidObjectId(id)) throw new AppException('CATEGORY_NOT_FOUND', 404, 'Categoría no encontrada');
-    const category = await this.categoryModel.findById(id).select('_id').lean().exec();
+    const category = await this.categoryModel.findOne({ _id: id, ownerId: null }).select('_id').lean().exec();
     if (!category) throw new AppException('CATEGORY_NOT_FOUND', 404, 'Categoría no encontrada');
     const inUse = await this.channelModel.countDocuments({ categoryId: new Types.ObjectId(id) }).exec();
     if (inUse > 0) throw new AppException('CATEGORY_IN_USE', 409, 'La categoría tiene canales asignados');

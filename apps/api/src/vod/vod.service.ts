@@ -23,6 +23,7 @@ import type {
 import { ParentalService } from './parental.service.js';
 import { PlaybackSessionsService } from './playback-sessions.service.js';
 import { MediaItem } from './schemas/media-item.schema.js';
+import { PersonalDataService } from '../users/personal-data.service.js';
 import { slugify } from '../sources/m3u/m3u.classifier.js';
 import {
   episodeKey,
@@ -59,6 +60,7 @@ export class VodService {
     private readonly favoritesService: FavoritesService,
     private readonly playbackSessions: PlaybackSessionsService,
     private readonly parental: ParentalService,
+    private readonly personalData: PersonalDataService,
   ) {}
 
   private async sourceInfoMap(): Promise<Map<string, SourcePriorityLike>> {
@@ -229,14 +231,36 @@ export class VodService {
       this.favoritesService.getFavoriteIds(user.id, 'media'),
     ]);
     const channelOids = [...channelFavoriteIds].filter((id) => isValidObjectId(id)).map((id) => new Types.ObjectId(id));
-    const channels = channelOids.length
-      ? await this.channelModel
-          .find({ _id: { $in: channelOids }, available: true, isVisible: true })
-          .sort({ number: 1, _id: 1 })
+    let channels = channelOids.length
+      ? ((await this.channelModel
+          .find({ _id: { $in: channelOids }, ownerId: null, available: true, isVisible: true })
           .select('_id number name logo')
           .lean()
-          .exec()
+          .exec()) as unknown as Array<Record<string, any>>)
       : [];
+    if (channelOids.length > 0) {
+      const personal = await this.personalData.getPersonal(user.id);
+      const wanted = new Set(channelOids.map((id) => String(id)));
+      const embedded = personal.channels
+        .filter(
+          (channel) =>
+            wanted.has(String(channel._id)) &&
+            Boolean(channel.available) &&
+            Boolean(channel.isVisible),
+        )
+        .map((channel) => ({
+          _id: channel._id,
+          number: channel.number,
+          name: channel.name,
+          logo: channel.logo ?? null,
+        }));
+      channels = [...channels, ...embedded];
+    }
+    channels.sort(
+      (first, second) =>
+        (Number(first.number) || 0) - (Number(second.number) || 0) ||
+        String(first._id).localeCompare(String(second._id)),
+    );
     const mediaOids = [...mediaFavoriteIds].filter((id) => isValidObjectId(id)).map((id) => new Types.ObjectId(id));
     const mediaDocs = mediaOids.length
       ? ((await this.mediaModel

@@ -10,6 +10,7 @@ import { safeFetch } from '../common/url-safety.js';
 import { ENV } from '../config/config.module.js';
 import type { EnvConfig } from '../config/env.js';
 import { normalizeName } from '../sources/m3u/m3u.classifier.js';
+import { PersonalDataService } from '../users/personal-data.service.js';
 import { deriveXtreamEpgUrl } from '../sources/xtream-url.js';
 import { computeNextSyncAt } from '../sources/source-cron.js';
 import { SourceOperationLock } from '../sources/source-operation-lock.service.js';
@@ -50,6 +51,7 @@ export class EpgSyncService {
     private readonly encryption: EncryptionService,
     @Inject(ENV) private readonly env: EnvConfig,
     private readonly sourceLock: SourceOperationLock,
+    private readonly personalData: PersonalDataService,
   ) {}
 
   private async readXml(source: EpgSource & { _id: unknown }, now: Date): Promise<string> {
@@ -250,39 +252,82 @@ export class EpgSyncService {
 
         // Vinculación automática: nunca se pisa un epgId existente (mapeo manual o sync anterior).
         // Las EPG personales solo pueden vincular canales de la fuente M3U del mismo dueño.
-        const channelFilter: Record<string, unknown> = source.linkedSourceId
-          ? { 'offers.sourceId': source.linkedSourceId }
-          : {};
-        const channels = (await this.channelModel
-          .find(channelFilter)
-          .select('_id name epgId')
-          .lean()
-          .exec()) as unknown as Array<ChannelLink & { _id: unknown }>;
-        const byEpgId = new Map<string, ChannelLink & { _id: unknown }>();
-        for (const channel of channels) {
-          if (channel.epgId) byEpgId.set(channel.epgId, channel);
-        }
-        let linked = 0;
-        for (const xmlChannel of parsed.channels) {
-          if (byEpgId.has(xmlChannel.id)) {
-            linked += 1;
-            continue;
+        if (source.linkedSourceId && source.ownerId) {
+          const linkedSourceId = String(source.linkedSourceId);
+          const userId = String(source.ownerId);
+          stats.linked = await this.personalData.mutatePersonal(userId, (personal) => {
+            const channels = personal.channels
+              .filter((channel) =>
+                (channel.offers ?? []).some(
+                  (offer: { sourceId?: unknown }) => String(offer.sourceId) === linkedSourceId,
+                ),
+              )
+              .map((channel) => ({
+                ref: channel,
+                id: String(channel._id),
+                name: String(channel.name ?? ''),
+                epgId: (channel.epgId as string | null) ?? null,
+              }));
+            const byEpgId = new Map<string, (typeof channels)[number]>();
+            for (const channel of channels) {
+              if (channel.epgId) byEpgId.set(channel.epgId, channel);
+            }
+            let linked = 0;
+            for (const xmlChannel of parsed.channels) {
+              if (byEpgId.has(xmlChannel.id)) {
+                linked += 1;
+                continue;
+              }
+              if (!xmlChannel.displayName) continue;
+              const normalized = normalizeName(xmlChannel.displayName);
+              const candidates = channels.filter(
+                (channel) => !channel.epgId && normalizeName(channel.name) === normalized,
+              );
+              if (candidates.length !== 1) continue;
+              const candidate = candidates[0]!;
+              candidate.ref.epgId = xmlChannel.id;
+              candidate.epgId = xmlChannel.id;
+              candidate.ref.updatedAt = now;
+              byEpgId.set(xmlChannel.id, candidate);
+              linked += 1;
+            }
+            return linked;
+          });
+        } else {
+          const channelFilter: Record<string, unknown> = source.linkedSourceId
+            ? { 'offers.sourceId': source.linkedSourceId }
+            : {};
+          const channels = (await this.channelModel
+            .find(channelFilter)
+            .select('_id name epgId')
+            .lean()
+            .exec()) as unknown as Array<ChannelLink & { _id: unknown }>;
+          const byEpgId = new Map<string, ChannelLink & { _id: unknown }>();
+          for (const channel of channels) {
+            if (channel.epgId) byEpgId.set(channel.epgId, channel);
           }
-          if (!xmlChannel.displayName) continue;
-          const normalized = normalizeName(xmlChannel.displayName);
-          const candidates = channels.filter(
-            (channel) => !channel.epgId && normalizeName(channel.name) === normalized,
-          );
-          if (candidates.length !== 1) continue;
-          const candidate = candidates[0]!;
-          await this.channelModel
-            .updateOne({ _id: candidate._id, epgId: null }, { $set: { epgId: xmlChannel.id } })
-            .exec();
-          candidate.epgId = xmlChannel.id;
-          byEpgId.set(xmlChannel.id, candidate);
-          linked += 1;
+          let linked = 0;
+          for (const xmlChannel of parsed.channels) {
+            if (byEpgId.has(xmlChannel.id)) {
+              linked += 1;
+              continue;
+            }
+            if (!xmlChannel.displayName) continue;
+            const normalized = normalizeName(xmlChannel.displayName);
+            const candidates = channels.filter(
+              (channel) => !channel.epgId && normalizeName(channel.name) === normalized,
+            );
+            if (candidates.length !== 1) continue;
+            const candidate = candidates[0]!;
+            await this.channelModel
+              .updateOne({ _id: candidate._id, epgId: null }, { $set: { epgId: xmlChannel.id } })
+              .exec();
+            candidate.epgId = xmlChannel.id;
+            byEpgId.set(xmlChannel.id, candidate);
+            linked += 1;
+          }
+          stats.linked = linked;
         }
-        stats.linked = linked;
 
         const nextSyncAt = computeNextSyncAt(source.syncCron, now);
         await this.sourceModel

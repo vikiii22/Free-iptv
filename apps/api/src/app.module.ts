@@ -23,6 +23,7 @@ import { SeedModule } from './seed/seed.module.js';
 import { SettingsModule } from './settings/settings.module.js';
 import { SourcesModule } from './sources/sources.module.js';
 import { ThemeModule } from './theme/theme.module.js';
+import { PersonalDataModule } from './users/personal-data.module.js';
 import { VodModule } from './vod/vod.module.js';
 
 @Module({
@@ -30,6 +31,7 @@ import { VodModule } from './vod/vod.module.js';
     AppConfigModule,
     CommonModule,
     DatabaseModule,
+    PersonalDataModule,
     ThrottlerModule.forRoot({
       throttlers: [{ name: 'default', ttl: 60_000, limit: 120 }],
       skipIf: () => process.env.THROTTLE_DISABLED === 'true',

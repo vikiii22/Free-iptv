@@ -12,4 +12,9 @@ export function setTestEnv(mongoUri: string): void {
   process.env.THROTTLE_DISABLED = 'true';
   process.env.ALLOW_PRIVATE_UPSTREAMS = 'true';
   process.env.TMDB_API_KEY = '';
+  process.env.FEATURE_TMDB = 'false';
+  process.env.FEATURE_ADDONS = 'false';
+  process.env.FEATURE_LIVE = 'false';
+  process.env.FEATURE_EPG = 'false';
+  process.env.FEATURE_VOD = 'false';
 }

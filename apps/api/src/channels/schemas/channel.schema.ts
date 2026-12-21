@@ -58,8 +58,12 @@ export const EMPTY_CHANNEL_HEALTH: ChannelHealth = {
 
 @Schema({ collection: 'channels', timestamps: true, versionKey: false })
 export class Channel {
-  /** `tvg:<id>|name:<nombre>` si hay tvg-id; si no `name:<nombre normalizado>`. */
-  @Prop({ type: String, required: true, unique: true })
+  /** Propietario del canal; null = canal de fuente global visible para todos. */
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'User', default: null, index: true })
+  ownerId: Types.ObjectId | null;
+
+  /** `tvg:<id>|name:<nombre>` si hay tvg-id; si no `name:<nombre normalizado>`. Único por propietario. */
+  @Prop({ type: String, required: true })
   dedupeKey: string;
 
   @Prop({ type: String, required: true, trim: true })
@@ -106,4 +110,11 @@ export class Channel {
 
 export type ChannelDocument = HydratedDocument<Channel>;
 export const ChannelSchema = SchemaFactory.createForClass(Channel);
+ChannelSchema.index({ ownerId: 1, dedupeKey: 1 }, { unique: true });
+ChannelSchema.index({ ownerId: 1, available: 1, isVisible: 1, number: 1 });
+ChannelSchema.index({ ownerId: 1, categoryId: 1 });
 ChannelSchema.index({ available: 1, isVisible: 1, number: 1 });
+
+/** Esquema embebido en users.channels: sin índices propios. */
+export const EmbeddedChannelSchema = SchemaFactory.createForClass(Channel);
+EmbeddedChannelSchema.clearIndexes();

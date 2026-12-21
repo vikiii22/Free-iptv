@@ -10,6 +10,7 @@ import { EpgSource } from '../epg/schemas/epg-source.schema.js';
 import { Source } from '../sources/schemas/source.schema.js';
 import { MediaItem } from '../vod/schemas/media-item.schema.js';
 import { PlaybackSession } from '../vod/schemas/playback-session.schema.js';
+import { PersonalDataService } from '../users/personal-data.service.js';
 import {
   DashboardErrorDto,
   DashboardResponseDto,
@@ -42,6 +43,7 @@ export class AdminDashboardController {
     @InjectModel(Source.name) private readonly sourceModel: Model<Source>,
     @InjectModel(EpgSource.name) private readonly epgSourceModel: Model<EpgSource>,
     @InjectModel(PlaybackSession.name) private readonly playbackModel: Model<PlaybackSession>,
+    private readonly personalData: PersonalDataService,
   ) {}
 
   @Get()
@@ -50,6 +52,9 @@ export class AdminDashboardController {
     const now = new Date();
     const activeSince = new Date(now.getTime() - 5 * 60_000);
     const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60_000);
+    const usersWithPersonal = await this.personalData.listUsersWithPersonal();
+    const personalChannels = usersWithPersonal.reduce((sum, user) => sum + user.channels.length, 0);
+    const personalSources = usersWithPersonal.reduce((sum, user) => sum + user.sources.length, 0);
     const [totals, activeUserIds, activeLiveStreams, topAgg, sources, epgSources, offlineChannels] =
       await Promise.all([
         Promise.all([
@@ -138,9 +143,9 @@ export class AdminDashboardController {
     return {
       totals: {
         users: totals[0] ?? 0,
-        channels: totals[1] ?? 0,
+        channels: (totals[1] ?? 0) + personalChannels,
         media: totals[2] ?? 0,
-        sources: totals[3] ?? 0,
+        sources: (totals[3] ?? 0) + personalSources,
         epgSources: totals[4] ?? 0,
       },
       activeUsersNow: activeUserIds.length,

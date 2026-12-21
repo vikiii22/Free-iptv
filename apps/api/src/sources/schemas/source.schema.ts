@@ -86,3 +86,7 @@ export class Source {
 export type SourceDocument = HydratedDocument<Source>;
 export const SourceSchema = SchemaFactory.createForClass(Source);
 SourceSchema.index({ ownerId: 1, name: 1 }, { unique: true });
+
+/** Esquema embebido en users.sources: sin índices propios. */
+export const EmbeddedSourceSchema = SchemaFactory.createForClass(Source);
+EmbeddedSourceSchema.clearIndexes();

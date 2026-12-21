@@ -20,6 +20,9 @@ import { SourceOperationLock } from './source-operation-lock.service.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { computeNextSyncAt } from './source-cron.js';
 import { normalizeXtreamM3uUrl } from './xtream-url.js';
+import { PersonalDataService, type PersonalData, type PersonalDoc } from '../users/personal-data.service.js';
+
+const GLOBAL_OWNER_FILTER = { $or: [{ ownerId: null }, { ownerId: { $exists: false } }] };
 
 const MAX_CONTENT_BYTES = 10 * 1024 * 1024;
 
@@ -77,6 +80,7 @@ export class SourcesSyncService {
     private readonly sourceLock: SourceOperationLock,
     private readonly settingsService: SettingsService,
     private readonly epgSyncService: EpgSyncService,
+    private readonly personalData: PersonalDataService,
   ) {}
 
   private async readText(text: string, origin: string): Promise<string> {
@@ -148,6 +152,240 @@ export class SourcesSyncService {
     };
   }
 
+  private ensureEmbeddedCategory(
+    personal: PersonalData,
+    type: 'live' | 'vod' | 'genre',
+    rawName: string,
+  ): string {
+    const fallback = type === 'live' ? 'Sin categoría' : 'General';
+    const name = rawName.trim() || fallback;
+    const slug = slugify(name) || 'sin-categoria';
+    const existing = personal.categories.find(
+      (category) => category.type === type && category.slug === slug,
+    );
+    if (existing) return String(existing._id);
+    const now = new Date();
+    const id = new Types.ObjectId();
+    personal.categories.push({
+      _id: id,
+      type,
+      name,
+      slug,
+      sort: 0,
+      visible: true,
+      createdAt: now,
+      updatedAt: now,
+    });
+    return String(id);
+  }
+
+  private async syncPersonalSource(sourceId: string): Promise<SourceSyncStats> {
+    const owner = await this.personalData.findUserBySourceId(sourceId);
+    const sourceDoc = owner?.sources.find((item) => String(item._id) === sourceId);
+    if (!owner || !sourceDoc) {
+      throw new AppException('SOURCE_NOT_FOUND', 404, 'Fuente no encontrada');
+    }
+    const ownerOid = new Types.ObjectId(owner.userId);
+    const sourceOid = new Types.ObjectId(sourceId);
+    const sourceForRead = {
+      ...sourceDoc,
+      ownerId: ownerOid,
+    } as unknown as Source & { _id: unknown };
+    const now = new Date();
+    try {
+      const content = await this.readContent(sourceForRead);
+      const settings = await this.settingsService.getGlobal();
+      const parsed = parseM3u(content, { patterns: settings.classification });
+      if (parsed.entries.length === 0 && parsed.errors.length > 0) {
+        throw new Error(`La lista no contiene entradas válidas: ${parsed.errors[0]}`);
+      }
+      const enabledGlobalDocs = await this.sourceModel
+        .find({ enabled: true, ...GLOBAL_OWNER_FILTER })
+        .select('_id')
+        .lean()
+        .exec();
+      const enabledGlobal = new Set(enabledGlobalDocs.map((item) => String(item._id)));
+      const stats = emptySyncStats();
+      stats.errors = parsed.errors.length;
+      const globalChannelNumbers = await this.channelModel
+        .find(GLOBAL_OWNER_FILTER)
+        .select('number')
+        .lean()
+        .exec();
+      await this.personalData.mutatePersonal(owner.userId, (personal) => {
+        const source = personal.sources.find((item) => String(item._id) === sourceId);
+        if (!source) throw new AppException('SOURCE_NOT_FOUND', 404, 'Fuente no encontrada');
+        const enabledIds = new Set(enabledGlobal);
+        for (const item of personal.sources) {
+          if (item.enabled !== false) enabledIds.add(String(item._id));
+        }
+        const usedNumbers = new Set<number>();
+        for (const channel of globalChannelNumbers) usedNumbers.add(Number(channel.number) || 0);
+        for (const channel of personal.channels) usedNumbers.add(Number(channel.number) || 0);
+        let nextNumber = usedNumbers.size
+          ? Math.max(100, ...usedNumbers) + 1
+          : 100;
+
+        const categoryCache = new Map<string, string>();
+        const getLiveCategoryId = (group: string): string => {
+          const key = group.trim().toLowerCase() || '__none__';
+          const cached = categoryCache.get(key);
+          if (cached) return cached;
+          const id = this.ensureEmbeddedCategory(personal, 'live', group);
+          categoryCache.set(key, id);
+          return id;
+        };
+
+        const byKey = new Map<string, PersonalDoc>();
+        for (const channel of personal.channels) {
+          if (channel.dedupeKey) byKey.set(String(channel.dedupeKey), channel);
+        }
+        const seenChannelIds = new Set<string>();
+        const seenKeys = new Set<string>();
+
+        for (const entry of parsed.entries) {
+          if (entry.kind !== 'live') {
+            stats.skipped += 1;
+            continue;
+          }
+          const dedupeKey = channelDedupeKey(entry);
+          const offer = this.buildOffer(sourceOid, entry, now);
+          const existing = byKey.get(dedupeKey);
+          if (existing) {
+            const otherEnabledOffer = (existing.offers ?? []).some(
+              (item: PersonalDoc) =>
+                String(item.sourceId) !== String(sourceOid) &&
+                enabledIds.has(String(item.sourceId)),
+            );
+            if (!existing.logo && entry.tvgLogo) existing.logo = entry.tvgLogo;
+            if (!existing.epgId && entry.tvgId) existing.epgId = entry.tvgId;
+            if (!existing.tvgId && entry.tvgId) existing.tvgId = entry.tvgId;
+            if (!existing.language && entry.language) existing.language = entry.language;
+            if (!existing.groupTitle && entry.rawGroup) {
+              existing.groupTitle = entry.rawGroup;
+              existing.categoryId = new Types.ObjectId(getLiveCategoryId(entry.rawGroup));
+            }
+            existing.offers = [
+              ...(existing.offers ?? []).filter(
+                (item: PersonalDoc) => String(item.sourceId) !== String(sourceOid),
+              ),
+              offer,
+            ];
+            existing.available = source.enabled !== false || otherEnabledOffer;
+            existing.updatedAt = now;
+            seenChannelIds.add(String(existing._id));
+            seenKeys.add(dedupeKey);
+            stats.channelsUpdated += 1;
+          } else {
+            let number =
+              entry.tvgChno && entry.tvgChno > 0 && !usedNumbers.has(entry.tvgChno)
+                ? entry.tvgChno
+                : nextNumber;
+            while (usedNumbers.has(number)) number = nextNumber++;
+            usedNumbers.add(number);
+            const categoryId = getLiveCategoryId(entry.rawGroup);
+            const created: PersonalDoc = {
+              _id: new Types.ObjectId(),
+              dedupeKey,
+              name: entry.name,
+              number,
+              logo: entry.tvgLogo,
+              categoryId: new Types.ObjectId(categoryId),
+              tvgId: entry.tvgId,
+              epgId: entry.tvgId,
+              language: entry.language,
+              groupTitle: entry.rawGroup,
+              isVisible: true,
+              available: source.enabled !== false,
+              offers: [offer],
+              health: { ...EMPTY_CHANNEL_HEALTH },
+              createdAt: now,
+              updatedAt: now,
+            };
+            personal.channels.push(created);
+            byKey.set(dedupeKey, created);
+            seenChannelIds.add(String(created._id));
+            seenKeys.add(dedupeKey);
+            stats.channelsNew += 1;
+          }
+          stats.channels += 1;
+        }
+
+        let staleCount = 0;
+        const keptChannels: PersonalDoc[] = [];
+        for (const channel of personal.channels) {
+          const offers: PersonalDoc[] = channel.offers ?? [];
+          if (!offers.some((offer) => String(offer.sourceId) === String(sourceOid))) {
+            keptChannels.push(channel);
+            continue;
+          }
+          if (seenKeys.has(String(channel.dedupeKey)) && seenChannelIds.has(String(channel._id))) {
+            keptChannels.push(channel);
+            continue;
+          }
+          staleCount += 1;
+          const remaining = offers.filter((offer) => String(offer.sourceId) !== String(sourceOid));
+          if (remaining.length === 0) continue;
+          channel.offers = remaining;
+          channel.available = remaining.some((offer) => enabledIds.has(String(offer.sourceId)));
+          channel.updatedAt = now;
+          keptChannels.push(channel);
+        }
+        personal.channels = keptChannels;
+        stats.channelsRemoved = staleCount;
+
+        source.lastSyncStatus = 'ok';
+        source.lastSyncError = null;
+        source.lastSyncAt = now;
+        source.nextSyncAt = computeNextSyncAt(String(source.syncCron ?? '0 4 * * *'), now);
+        source.lastSyncStats = { ...stats };
+        source.updatedAt = now;
+      });
+
+      try {
+        const updatedOwner = await this.personalData.findUserBySourceId(sourceId);
+        const updatedSource = updatedOwner?.sources.find((item) => String(item._id) === sourceId);
+        if (updatedOwner && updatedSource) {
+          await this.epgSyncService.syncPersonalSource({
+            _id: sourceOid,
+            name: String(updatedSource.name ?? ''),
+            ownerId: ownerOid,
+            type: String(updatedSource.type ?? 'url'),
+            urlEncrypted: (updatedSource.urlEncrypted as string | null) ?? null,
+            enabled: updatedSource.enabled !== false,
+            syncCron: String(updatedSource.syncCron ?? '0 4 * * *'),
+          });
+        }
+      } catch (error) {
+        this.logger.warn(
+          `EPG personal no sincronizada para ${String(sourceDoc.name ?? sourceId)}: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+      return stats;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Error desconocido';
+      this.logger.warn(`Sync fallido para ${String(sourceDoc.name ?? sourceId)}: ${message}`);
+      await this.personalData
+        .mutatePersonal(owner.userId, (personal) => {
+          const source = personal.sources.find((item) => String(item._id) === sourceId);
+          if (!source) return;
+          source.lastSyncStatus = 'error';
+          source.lastSyncError = message.slice(0, 300);
+          source.lastSyncAt = now;
+          source.updatedAt = now;
+          try {
+            source.nextSyncAt = computeNextSyncAt(String(source.syncCron ?? '0 4 * * *'), now);
+          } catch {
+            source.nextSyncAt = null;
+          }
+        })
+        .catch(() => undefined);
+      throw new AppException('SOURCE_SYNC_FAILED', 502, 'No se pudo sincronizar la fuente', {
+        reason: message.slice(0, 300),
+      });
+    }
+  }
+
   async syncSource(sourceId: string): Promise<SourceSyncStats> {
     if (!isValidObjectId(sourceId)) throw new AppException('SOURCE_NOT_FOUND', 404, 'Fuente no encontrada');
     if (this.sourceLock.isSyncRunning(sourceId)) {
@@ -157,9 +395,15 @@ export class SourcesSyncService {
 
     try {
       return await this.sourceLock.runExclusive(sourceId, async () => {
-      const source = await this.sourceModel.findById(sourceId).exec();
-      if (!source) throw new AppException('SOURCE_NOT_FOUND', 404, 'Fuente no encontrada');
+      const source = await this.sourceModel.findOne({
+        _id: new Types.ObjectId(sourceId),
+        ...GLOBAL_OWNER_FILTER,
+      }).exec();
+      if (!source) {
+        return this.syncPersonalSource(sourceId);
+      }
       const sourceOid = source._id as Types.ObjectId;
+      const ownerOid = source.ownerId ? new Types.ObjectId(String(source.ownerId)) : null;
       const stats = emptySyncStats();
       const now = new Date();
 
@@ -172,10 +416,17 @@ export class SourcesSyncService {
           throw new Error(`La lista no contiene entradas válidas: ${parsed.errors[0]}`);
         }
 
-        const enabledSources = await this.sourceModel.find({ enabled: true }).select('_id').lean().exec();
+        const enabledSources = await this.sourceModel
+          .find({ enabled: true, ...GLOBAL_OWNER_FILTER })
+          .select('_id')
+          .lean()
+          .exec();
         const enabledIds = new Set(enabledSources.map((item) => String(item._id)));
 
-        const existingChannels = await this.channelModel.find({}).select('number').lean().exec();
+        const numberFilter = ownerOid
+          ? { $or: [{ ownerId: null }, { ownerId: ownerOid }] }
+          : { ownerId: null };
+        const existingChannels = await this.channelModel.find(numberFilter).select('number').lean().exec();
         const usedNumbers = new Set(existingChannels.map((channel) => channel.number));
         let nextNumber = existingChannels.length
           ? Math.max(100, ...existingChannels.map((channel) => channel.number)) + 1
@@ -186,7 +437,7 @@ export class SourcesSyncService {
           const key = group.trim().toLowerCase() || '__none__';
           const cached = categoryCache.get(key);
           if (cached) return cached;
-          const category = await this.categories.ensureCategory('live', group);
+          const category = await this.categories.ensureCategory('live', group, ownerOid);
           categoryCache.set(key, category.id);
           return category.id;
         };
@@ -205,7 +456,7 @@ export class SourcesSyncService {
             const dedupeKey = channelDedupeKey(entry);
             const offer = this.buildOffer(sourceOid, entry, now);
             const existing = await this.channelModel
-              .findOne({ dedupeKey })
+              .findOne({ ownerId: ownerOid, dedupeKey })
               .select('_id logo epgId tvgId language offers groupTitle categoryId')
               .lean()
               .exec();
@@ -246,6 +497,7 @@ export class SourcesSyncService {
               usedNumbers.add(number);
               const categoryId = await getLiveCategoryId(entry.rawGroup);
               const created = await this.channelModel.create({
+                ownerId: ownerOid,
                 dedupeKey,
                 name: entry.name,
                 number,
@@ -378,7 +630,7 @@ export class SourcesSyncService {
 
         // Canales que ya no aparecen en esta fuente: se quita su oferta y se conserva el documento.
         const staleChannels = await this.channelModel
-          .find({ 'offers.sourceId': sourceOid, _id: { $nin: seenChannelIds } })
+          .find({ ownerId: ownerOid, 'offers.sourceId': sourceOid, _id: { $nin: seenChannelIds } })
           .select('_id offers')
           .lean()
           .exec();
@@ -404,6 +656,11 @@ export class SourcesSyncService {
               };
             }),
           );
+          if (ownerOid) {
+            await this.channelModel
+              .deleteMany({ ownerId: ownerOid, _id: { $in: staleIds }, offers: { $size: 0 } })
+              .exec();
+          }
           stats.channelsRemoved = staleChannels.length;
         }
 
