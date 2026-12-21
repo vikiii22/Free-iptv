@@ -22,8 +22,10 @@ import {
 import {
   MAX_LIVE_BUFFER_SECONDS,
   MIN_LIVE_BUFFER_SECONDS,
+  PLAYER_ENGINE_VALUES,
 } from '../schemas/user.schema.js';
 import type { DeviceType, Locale } from '../auth.types.js';
+import type { PlayerEngine } from '../schemas/user.schema.js';
 
 const trim = ({ value }: { value: unknown }): unknown =>
   typeof value === 'string' ? value.trim() : value;
@@ -211,6 +213,35 @@ export class PlayerSettingsDto {
   @Min(MIN_LIVE_BUFFER_SECONDS)
   @Max(MAX_LIVE_BUFFER_SECONDS)
   liveBufferSeconds: number;
+
+  @ApiProperty({
+    enum: PLAYER_ENGINE_VALUES,
+    description: 'Motor de reproducción nativo: auto (nativo → VLC), native (ExoPlayer) o vlc',
+    example: 'auto',
+  })
+  @IsIn(PLAYER_ENGINE_VALUES)
+  playerEngine: PlayerEngine;
+}
+
+export class UpdatePlayerSettingsDto {
+  @ApiPropertyOptional({
+    minimum: MIN_LIVE_BUFFER_SECONDS,
+    maximum: MAX_LIVE_BUFFER_SECONDS,
+    description: 'Buffer objetivo del directo en segundos',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(MIN_LIVE_BUFFER_SECONDS)
+  @Max(MAX_LIVE_BUFFER_SECONDS)
+  liveBufferSeconds?: number;
+
+  @ApiPropertyOptional({
+    enum: PLAYER_ENGINE_VALUES,
+    description: 'Motor de reproducción nativo: auto (nativo → VLC), native (ExoPlayer) o vlc',
+  })
+  @IsOptional()
+  @IsIn(PLAYER_ENGINE_VALUES)
+  playerEngine?: PlayerEngine;
 }
 
 export class UpdateMeDto {
@@ -228,9 +259,9 @@ export class UpdateMeDto {
   @IsIn(['es', 'en'])
   locale?: Locale;
 
-  @ApiPropertyOptional({ type: PlayerSettingsDto })
+  @ApiPropertyOptional({ type: UpdatePlayerSettingsDto })
   @IsOptional()
   @ValidateNested()
-  @Type(() => PlayerSettingsDto)
-  playerSettings?: PlayerSettingsDto;
+  @Type(() => UpdatePlayerSettingsDto)
+  playerSettings?: UpdatePlayerSettingsDto;
 }

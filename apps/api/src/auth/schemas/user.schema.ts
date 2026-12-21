@@ -18,8 +18,13 @@ export interface ParentalControl {
   pinVersion?: number;
 }
 
+export const PLAYER_ENGINE_VALUES = ['auto', 'native', 'vlc'] as const;
+export type PlayerEngine = (typeof PLAYER_ENGINE_VALUES)[number];
+export const DEFAULT_PLAYER_ENGINE: PlayerEngine = 'auto';
+
 export interface PlayerSettings {
   liveBufferSeconds: number;
+  playerEngine: PlayerEngine;
 }
 
 export const DEFAULT_LIVE_BUFFER_SECONDS = 30;
@@ -64,6 +69,10 @@ export class User {
   @Prop({ type: Boolean, default: false })
   approvalRequired: boolean;
 
+  /** Permite usar FFmpeg del servidor (transcode y metadatos/subtítulos de torrents). */
+  @Prop({ type: Boolean, default: false })
+  flagFfmpeg: boolean;
+
   @Prop({ type: Date, default: null })
   expiresAt: Date | null;
 
@@ -84,7 +93,10 @@ export class User {
 
   @Prop({
     type: Object,
-    default: () => ({ liveBufferSeconds: DEFAULT_LIVE_BUFFER_SECONDS }),
+    default: () => ({
+      liveBufferSeconds: DEFAULT_LIVE_BUFFER_SECONDS,
+      playerEngine: DEFAULT_PLAYER_ENGINE,
+    }),
   })
   playerSettings: PlayerSettings;
 

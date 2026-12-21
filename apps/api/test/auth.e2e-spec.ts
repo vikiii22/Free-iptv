@@ -449,7 +449,10 @@ describe('Auth core (e2e)', () => {
       .get(`${API}/auth/me`)
       .set('Authorization', `Bearer ${newLogin.body.accessToken as string}`)
       .expect(200);
-    expect(meWithSettings.body.playerSettings).toEqual({ liveBufferSeconds: 45 });
+    expect(meWithSettings.body.playerSettings).toEqual({
+      liveBufferSeconds: 45,
+      playerEngine: 'auto',
+    });
     const invalidBuffer = await client
       .patch(`${API}/auth/me`)
       .set('Authorization', `Bearer ${newLogin.body.accessToken as string}`)
@@ -462,6 +465,49 @@ describe('Auth core (e2e)', () => {
       .send({ token: 'inventado', password: 'debil' })
       .expect(400);
     expect(weak.body.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('persiste playerEngine por defecto y permite parches parciales de ajustes', async () => {
+    const agent = request.agent(app.getHttpServer());
+    await registerVerifiedUser(agent, 'player-settings@example.com', 'playersettings');
+    const login = await agent
+      .post(`${API}/auth/login`)
+      .send({ identifier: 'player-settings@example.com', password: 'Password1' })
+      .expect(200);
+    const auth = { Authorization: `Bearer ${login.body.accessToken as string}` };
+
+    const initial = await agent.get(`${API}/auth/me`).set(auth).expect(200);
+    expect(initial.body.playerSettings).toEqual({
+      liveBufferSeconds: 30,
+      playerEngine: 'auto',
+    });
+
+    const engineOnly = await agent
+      .patch(`${API}/auth/me`)
+      .set(auth)
+      .send({ playerSettings: { playerEngine: 'vlc' } })
+      .expect(200);
+    expect(engineOnly.body.playerSettings).toEqual({
+      liveBufferSeconds: 30,
+      playerEngine: 'vlc',
+    });
+
+    const bufferOnly = await agent
+      .patch(`${API}/auth/me`)
+      .set(auth)
+      .send({ playerSettings: { liveBufferSeconds: 45 } })
+      .expect(200);
+    expect(bufferOnly.body.playerSettings).toEqual({
+      liveBufferSeconds: 45,
+      playerEngine: 'vlc',
+    });
+
+    const invalid = await agent
+      .patch(`${API}/auth/me`)
+      .set(auth)
+      .send({ playerSettings: { playerEngine: 'invalid' } })
+      .expect(400);
+    expect(invalid.body.code).toBe('VALIDATION_ERROR');
   });
 
   it('protege endpoints sin token', async () => {

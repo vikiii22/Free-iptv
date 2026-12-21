@@ -2118,6 +2118,12 @@ export interface components {
              * @example 30
              */
             liveBufferSeconds: number;
+            /**
+             * @description Motor de reproducción nativo: auto (nativo → VLC), native (ExoPlayer) o vlc
+             * @example auto
+             * @enum {string}
+             */
+            playerEngine: "auto" | "native" | "vlc";
         };
         PublicUserDto: {
             id: string;
@@ -2225,11 +2231,20 @@ export interface components {
             /** @description Refresh token original del administrador (clientes nativos) */
             adminRefreshToken?: string;
         };
+        UpdatePlayerSettingsDto: {
+            /** @description Buffer objetivo del directo en segundos */
+            liveBufferSeconds?: number;
+            /**
+             * @description Motor de reproducción nativo: auto (nativo → VLC), native (ExoPlayer) o vlc
+             * @enum {string}
+             */
+            playerEngine?: "auto" | "native" | "vlc";
+        };
         UpdateMeDto: {
             username?: string;
             /** @enum {string} */
             locale?: "es" | "en";
-            playerSettings?: components["schemas"]["PlayerSettingsDto"];
+            playerSettings?: components["schemas"]["UpdatePlayerSettingsDto"];
         };
         ChangePasswordDto: {
             currentPassword: string;
@@ -2636,6 +2651,8 @@ export interface components {
             /** Format: date-time */
             emailVerifiedAt?: Record<string, never> | null;
             mustChangePassword: boolean;
+            /** @description Permite usar FFmpeg del servidor para transcodificación y metadatos */
+            flagFfmpeg: boolean;
             maxDevices?: Record<string, never> | null;
             planId?: Record<string, never> | null;
             /** Format: date-time */
@@ -2670,6 +2687,11 @@ export interface components {
              */
             status: "pending_verification" | "pending_approval" | "active" | "suspended" | "banned";
             mustChangePassword?: boolean;
+            /**
+             * @description Solo un administrador puede activarlo
+             * @default false
+             */
+            flagFfmpeg: boolean;
             maxDevices?: Record<string, never> | null;
             planId?: Record<string, never> | null;
             /** Format: date-time */
@@ -2714,6 +2736,8 @@ export interface components {
             /** Format: date-time */
             emailVerifiedAt?: Record<string, never> | null;
             mustChangePassword: boolean;
+            /** @description Permite usar FFmpeg del servidor para transcodificación y metadatos */
+            flagFfmpeg: boolean;
             maxDevices?: Record<string, never> | null;
             planId?: Record<string, never> | null;
             /** Format: date-time */
@@ -2740,6 +2764,8 @@ export interface components {
             /** @enum {string} */
             status?: "pending_verification" | "pending_approval" | "active" | "suspended" | "banned";
             mustChangePassword?: boolean;
+            /** @description Solo un administrador puede cambiarlo */
+            flagFfmpeg?: boolean;
             maxDevices?: Record<string, never> | null;
             planId?: Record<string, never> | null;
             /** Format: date-time */
@@ -2957,6 +2983,8 @@ export interface components {
         };
         AddonPlaybackTicketDto: {
             proxyUrl: string;
+            /** @description URL directa firmada del archivo original para reproducción nativa sin transcodificar; si falla, usar proxyUrl como fallback */
+            directProxyUrl?: string | null;
             /** Format: date-time */
             expiresAt: string;
             /** @enum {string} */
@@ -3008,8 +3036,10 @@ export interface components {
         PlaybackTicketDto: {
             /** @description URL del proxy HLS con token cifrado de corta duración; nunca es la URL original */
             proxyUrl: string;
-            /** @description URL del proxy de transcodificación MPEG-TS H.264/AAC para fallback del reproductor web */
-            transcodeProxyUrl: string;
+            /** @description URL del proxy del stream TS continuo (canales Xtream) para reproducción nativa directa sin FFmpeg */
+            directProxyUrl?: string | null;
+            /** @description URL del proxy de transcodificación MPEG-TS H.264/AAC para fallback del reproductor web; solo si el usuario tiene flagFfmpeg */
+            transcodeProxyUrl?: string | null;
             /** Format: date-time */
             expiresAt: string;
             /** @enum {string} */

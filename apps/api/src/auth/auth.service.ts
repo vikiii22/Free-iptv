@@ -9,7 +9,7 @@ import type { EnvConfig } from '../config/env.js';
 import { MailService } from '../mail/mail.service.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { ThemeService } from '../theme/theme.service.js';
-import { toPublicUser } from './auth.mapper.js';
+import { normalizeLiveBuffer, normalizePlayerEngine, toPublicUser } from './auth.mapper.js';
 import type { ClientMode, RequestMeta, UserRole } from './auth.types.js';
 import { generateCsrfToken } from './csrf.js';
 import { ChangePasswordDto, LoginDto, RegisterDto, UpdateMeDto } from './dto/auth.dto.js';
@@ -705,7 +705,20 @@ export class AuthService {
     }
     if (dto.locale !== undefined) update.locale = dto.locale;
     if (dto.playerSettings !== undefined) {
-      update.playerSettings = { liveBufferSeconds: dto.playerSettings.liveBufferSeconds };
+      const current = await this.userModel
+        .findById(userId)
+        .select('playerSettings')
+        .lean()
+        .exec();
+      if (!current) throw new AppException('USER_NOT_FOUND', 404, 'Usuario no encontrado');
+      update.playerSettings = {
+        liveBufferSeconds:
+          dto.playerSettings.liveBufferSeconds ??
+          normalizeLiveBuffer(current.playerSettings?.liveBufferSeconds),
+        playerEngine:
+          dto.playerSettings.playerEngine ??
+          normalizePlayerEngine(current.playerSettings?.playerEngine),
+      };
     }
     const user = await this.userModel
       .findByIdAndUpdate(userId, { $set: update }, { returnDocument: 'after' })

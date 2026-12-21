@@ -6580,10 +6580,21 @@
             "maximum": 120,
             "description": "Buffer objetivo del directo en segundos",
             "example": 30
+          },
+          "playerEngine": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "native",
+              "vlc"
+            ],
+            "description": "Motor de reproducción nativo: auto (nativo → VLC), native (ExoPlayer) o vlc",
+            "example": "auto"
           }
         },
         "required": [
-          "liveBufferSeconds"
+          "liveBufferSeconds",
+          "playerEngine"
         ]
       },
       "PublicUserDto": {
@@ -6903,6 +6914,26 @@
           }
         }
       },
+      "UpdatePlayerSettingsDto": {
+        "type": "object",
+        "properties": {
+          "liveBufferSeconds": {
+            "type": "number",
+            "minimum": 5,
+            "maximum": 120,
+            "description": "Buffer objetivo del directo en segundos"
+          },
+          "playerEngine": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "native",
+              "vlc"
+            ],
+            "description": "Motor de reproducción nativo: auto (nativo → VLC), native (ExoPlayer) o vlc"
+          }
+        }
+      },
       "UpdateMeDto": {
         "type": "object",
         "properties": {
@@ -6919,7 +6950,7 @@
             ]
           },
           "playerSettings": {
-            "$ref": "#/components/schemas/PlayerSettingsDto"
+            "$ref": "#/components/schemas/UpdatePlayerSettingsDto"
           }
         }
       },
@@ -8426,6 +8457,10 @@
           "mustChangePassword": {
             "type": "boolean"
           },
+          "flagFfmpeg": {
+            "type": "boolean",
+            "description": "Permite usar FFmpeg del servidor para transcodificación y metadatos"
+          },
           "maxDevices": {
             "type": "object",
             "nullable": true
@@ -8469,6 +8504,7 @@
           "role",
           "status",
           "mustChangePassword",
+          "flagFfmpeg",
           "locale",
           "parentalEnabled",
           "createdAt",
@@ -8539,6 +8575,11 @@
           },
           "mustChangePassword": {
             "type": "boolean"
+          },
+          "flagFfmpeg": {
+            "type": "boolean",
+            "default": false,
+            "description": "Solo un administrador puede activarlo"
           },
           "maxDevices": {
             "type": "object",
@@ -8699,6 +8740,10 @@
           "mustChangePassword": {
             "type": "boolean"
           },
+          "flagFfmpeg": {
+            "type": "boolean",
+            "description": "Permite usar FFmpeg del servidor para transcodificación y metadatos"
+          },
           "maxDevices": {
             "type": "object",
             "nullable": true
@@ -8761,6 +8806,7 @@
           "role",
           "status",
           "mustChangePassword",
+          "flagFfmpeg",
           "locale",
           "parentalEnabled",
           "createdAt",
@@ -8804,6 +8850,10 @@
           },
           "mustChangePassword": {
             "type": "boolean"
+          },
+          "flagFfmpeg": {
+            "type": "boolean",
+            "description": "Solo un administrador puede cambiarlo"
           },
           "maxDevices": {
             "type": "object",
@@ -9665,6 +9715,11 @@
           "proxyUrl": {
             "type": "string"
           },
+          "directProxyUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "URL directa firmada del archivo original para reproducción nativa sin transcodificar; si falla, usar proxyUrl como fallback"
+          },
           "expiresAt": {
             "type": "string",
             "format": "date-time"
@@ -9857,9 +9912,15 @@
             "type": "string",
             "description": "URL del proxy HLS con token cifrado de corta duración; nunca es la URL original"
           },
+          "directProxyUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "URL del proxy del stream TS continuo (canales Xtream) para reproducción nativa directa sin FFmpeg"
+          },
           "transcodeProxyUrl": {
             "type": "string",
-            "description": "URL del proxy de transcodificación MPEG-TS H.264/AAC para fallback del reproductor web"
+            "nullable": true,
+            "description": "URL del proxy de transcodificación MPEG-TS H.264/AAC para fallback del reproductor web; solo si el usuario tiene flagFfmpeg"
           },
           "expiresAt": {
             "type": "string",
@@ -9877,7 +9938,6 @@
         },
         "required": [
           "proxyUrl",
-          "transcodeProxyUrl",
           "expiresAt",
           "mode",
           "channel"
