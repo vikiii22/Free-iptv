@@ -288,6 +288,7 @@ export const es = {
   'player.videoArea': 'Reproductor de vídeo',
   'player.seek': 'Barra de progreso',
   'player.settings': 'Ajustes del reproductor',
+  'player.showControls': 'Mostrar controles',
   'player.buffer': 'Buffer del directo',
   'player.bufferDecrease': 'Reducir buffer',
   'player.bufferIncrease': 'Aumentar buffer',

@@ -9,3 +9,22 @@ export function clampSeekSeconds(positionSeconds: number, durationSeconds: numbe
   }
   return Math.min(durationSeconds, Math.max(0, position));
 }
+
+export type TvSeekAction = 'increment' | 'decrement' | 'commit';
+
+export function tvSeekAction(eventType: string): TvSeekAction | null {
+  if (eventType === 'left') return 'decrement';
+  if (eventType === 'right') return 'increment';
+  if (eventType === 'select') return 'commit';
+  return null;
+}
+
+export function previewSeekSeconds(
+  positionSeconds: number,
+  direction: -1 | 1,
+  durationSeconds: number,
+  previewSeconds?: number | null,
+): number {
+  const base = previewSeconds ?? positionSeconds;
+  return clampSeekSeconds(base + direction * seekStepSeconds(durationSeconds), durationSeconds);
+}

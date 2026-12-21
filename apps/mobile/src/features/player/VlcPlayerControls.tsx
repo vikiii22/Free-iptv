@@ -64,6 +64,7 @@ export function VlcPlayerControls({
   const [controlsVisible, setControlsVisible] = useState(true);
   const [picker, setPicker] = useState<'audio' | 'subtitle' | null>(null);
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const focusWithinRef = useRef(false);
   const loading = status === 'opening' || status === 'buffering';
   const activeAudio = audioTracks.find((track) => track.id === selectedAudioId);
   const activeSubtitle = subtitleTracks.find((track) => track.id === selectedSubtitleId);
@@ -80,9 +81,10 @@ export function VlcPlayerControls({
 
   const scheduleHide = useCallback((): void => {
     clearHideTimer();
-    if (!playing || picker !== null) return;
+    if (!playing || picker !== null || focusWithinRef.current) return;
     hideTimerRef.current = setTimeout(() => {
       hideTimerRef.current = null;
+      if (focusWithinRef.current) return;
       setControlsVisible(false);
     }, 3000);
   }, [clearHideTimer, picker, playing]);
@@ -129,13 +131,42 @@ export function VlcPlayerControls({
     },
   ];
 
+  const trackButtonStyle = (focused: boolean) => [
+    styles.trackButton,
+    {
+      borderRadius: radii.pill,
+      borderColor: focused ? colors.focus : 'rgba(255,255,255,0.3)',
+      borderWidth: focused ? 2 : 1,
+    },
+  ];
+
+  const centerButtonStyle = (focused: boolean) => [
+    styles.centerButton,
+    {
+      backgroundColor: 'rgba(7,11,24,0.72)',
+      borderColor: focused ? colors.focus : 'rgba(255,255,255,0.35)',
+      borderWidth: focused ? 2 : 1,
+    },
+  ];
+
   return (
-    <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
+    <View
+      style={StyleSheet.absoluteFill}
+      pointerEvents="box-none"
+      onFocusCapture={() => {
+        focusWithinRef.current = true;
+        clearHideTimer();
+      }}
+      onBlurCapture={() => {
+        focusWithinRef.current = false;
+        scheduleHide();
+      }}
+    >
       {!controlsVisible ? (
         <Pressable
           testID={`${testIDPrefix}-controls-reveal`}
           accessibilityRole="button"
-          accessibilityLabel={t('player.settings')}
+          accessibilityLabel={t('player.showControls')}
           onPress={reveal}
           style={StyleSheet.absoluteFill}
         />
@@ -144,6 +175,9 @@ export function VlcPlayerControls({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={t('player.videoArea')}
+            accessibilityElementsHidden
+            importantForAccessibility="no"
+            focusable={false}
             onPress={toggleControls}
             style={StyleSheet.absoluteFill}
           />
@@ -177,7 +211,7 @@ export function VlcPlayerControls({
                 accessibilityRole="button"
                 accessibilityLabel={t('vod.audio')}
                 onPress={() => action(() => setPicker('audio'))}
-                style={[styles.trackButton, { borderRadius: radii.pill, borderColor: 'rgba(255,255,255,0.3)' }]}
+                style={({ focused }) => trackButtonStyle(focused)}
               >
                 <Ionicons name="volume-high-outline" size={14} color="#FFFFFF" />
                 <Text variant="caption" style={styles.trackText} numberOfLines={1}>
@@ -192,7 +226,7 @@ export function VlcPlayerControls({
                 accessibilityRole="button"
                 accessibilityLabel={t('vod.subtitles')}
                 onPress={() => action(() => setPicker('subtitle'))}
-                style={[styles.trackButton, { borderRadius: radii.pill, borderColor: 'rgba(255,255,255,0.3)' }]}
+                style={({ focused }) => trackButtonStyle(focused)}
               >
                 <Ionicons name="text-outline" size={14} color="#FFFFFF" />
                 <Text variant="caption" style={styles.trackText} numberOfLines={1}>
@@ -211,10 +245,7 @@ export function VlcPlayerControls({
                 accessibilityRole="button"
                 accessibilityLabel={t('player.play')}
                 onPress={() => action(onTogglePlay)}
-                style={[
-                  styles.centerButton,
-                  { backgroundColor: 'rgba(7,11,24,0.72)', borderColor: 'rgba(255,255,255,0.35)' },
-                ]}
+                style={({ focused }) => centerButtonStyle(focused)}
               >
                 <Ionicons name="play" size={30} color="#FFFFFF" />
               </Pressable>
@@ -238,6 +269,7 @@ export function VlcPlayerControls({
                 testID={`${testIDPrefix}-play-pause`}
                 accessibilityRole="button"
                 accessibilityLabel={playing ? t('player.pause') : t('player.play')}
+                hasTVPreferredFocus={fullscreen}
                 onPress={() => action(onTogglePlay)}
                 style={({ focused }) => buttonStyle(focused)}
               >

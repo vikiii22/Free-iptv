@@ -4,6 +4,7 @@ import {
   PanResponder,
   Pressable,
   StyleSheet,
+  TVFocusGuideView,
   useTVEventHandler,
   View,
   type LayoutChangeEvent,
@@ -11,7 +12,7 @@ import {
 import { Text } from '@/components/ui/Text';
 import { useI18n } from '@/i18n';
 import { useTheme } from '@/theme/ThemeProvider';
-import { clampSeekSeconds, seekStepSeconds } from './vlcSeek';
+import { clampSeekSeconds, previewSeekSeconds, seekStepSeconds, tvSeekAction } from './vlcSeek';
 
 interface VlcSeekBarProps {
   positionSeconds: number;
@@ -30,13 +31,18 @@ export function VlcSeekBar({
   const { colors, radii } = useTheme();
   const [focused, setFocused] = useState(false);
   const [dragSeconds, setDragSeconds] = useState<number | null>(null);
+  const [tvPreviewSeconds, setTvPreviewSeconds] = useState<number | null>(null);
   const widthRef = useRef(1);
   const focusedRef = useRef(false);
   const durationRef = useRef(durationSeconds);
   durationRef.current = durationSeconds;
+  const positionRef = useRef(positionSeconds);
+  positionRef.current = positionSeconds;
+  const tvPreviewRef = useRef<number | null>(null);
+  tvPreviewRef.current = tvPreviewSeconds;
   const onSeekRef = useRef(onSeek);
   onSeekRef.current = onSeek;
-  const previewSeconds = dragSeconds ?? positionSeconds;
+  const previewSeconds = dragSeconds ?? tvPreviewSeconds ?? positionSeconds;
   const previewRef = useRef(previewSeconds);
   previewRef.current = previewSeconds;
 
@@ -53,6 +59,8 @@ export function VlcSeekBar({
 
   const commitSeek = useCallback((seconds: number): void => {
     const clamped = clampSeekSeconds(seconds, durationRef.current);
+    setTvPreviewSeconds(null);
+    tvPreviewRef.current = null;
     setDragSeconds(clamped);
     onSeekRef.current(clamped);
   }, []);
@@ -63,6 +71,8 @@ export function VlcSeekBar({
         onStartShouldSetPanResponder: () => true,
         onMoveShouldSetPanResponder: () => true,
         onPanResponderGrant: (event) => {
+          setTvPreviewSeconds(null);
+          tvPreviewRef.current = null;
           setDragSeconds(secondsFromX(event.nativeEvent.locationX));
         },
         onPanResponderMove: (event) => {
@@ -82,11 +92,23 @@ export function VlcSeekBar({
     if (!focusedRef.current) return;
     const duration = durationRef.current;
     if (!Number.isFinite(duration) || duration <= 0) return;
-    if (event.eventType === 'left' || event.eventType === 'right') {
-      const direction = event.eventType === 'left' ? -1 : 1;
-      const step = seekStepSeconds(duration);
-      commitSeek(previewRef.current + direction * step);
+    const action = tvSeekAction(event.eventType);
+    if (!action) return;
+    if (action === 'commit') {
+      if (tvPreviewRef.current !== null) {
+        const seconds = clampSeekSeconds(tvPreviewRef.current, duration);
+        commitSeek(seconds);
+      }
+      return;
     }
+    const next = previewSeekSeconds(
+      positionRef.current,
+      action === 'increment' ? 1 : -1,
+      duration,
+      tvPreviewRef.current,
+    );
+    tvPreviewRef.current = next;
+    setTvPreviewSeconds(next);
   });
 
   const onLayout = (event: LayoutChangeEvent): void => {
@@ -99,7 +121,7 @@ export function VlcSeekBar({
   const step = seekStepSeconds(duration);
 
   return (
-    <View style={styles.root}>
+    <TVFocusGuideView trapFocusLeft trapFocusRight style={styles.root}>
       <Pressable
         testID={testID}
         accessible
@@ -124,6 +146,8 @@ export function VlcSeekBar({
         onBlur={() => {
           focusedRef.current = false;
           setFocused(false);
+          setTvPreviewSeconds(null);
+          tvPreviewRef.current = null;
           setDragSeconds(null);
         }}
         onLayout={onLayout}
@@ -166,7 +190,7 @@ export function VlcSeekBar({
           {formatVlcTime(duration * 1000)}
         </Text>
       </View>
-    </View>
+    </TVFocusGuideView>
   );
 }
 

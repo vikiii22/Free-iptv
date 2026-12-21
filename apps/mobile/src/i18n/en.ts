@@ -290,6 +290,7 @@ export const en: Record<TranslationKey, string> = {
   'player.videoArea': 'Video player',
   'player.seek': 'Seek bar',
   'player.settings': 'Player settings',
+  'player.showControls': 'Show controls',
   'player.buffer': 'Live buffer',
   'player.bufferDecrease': 'Decrease buffer',
   'player.bufferIncrease': 'Increase buffer',
