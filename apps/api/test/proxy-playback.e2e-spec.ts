@@ -123,6 +123,13 @@ describe('Proxy HLS, playback y addon interno (e2e)', () => {
     expect(ticket.body.proxyUrl).not.toContain('127.0.0.1');
     expect(ticket.body.proxyUrl).not.toContain('header-check');
     expect(JSON.stringify(ticket.body)).not.toContain('CustomAgent');
+    // Un usuario sin flagFfmpeg no recibe URL de transcodificación ni puede invocar el endpoint.
+    expect(ticket.body.transcodeProxyUrl).toBeUndefined();
+    const proxyToken = new URL(ticket.body.proxyUrl as string).searchParams.get('t') ?? '';
+    const forbidden = await request(ctx.app.getHttpServer())
+      .get(`${API}/proxy/transcode?t=${encodeURIComponent(proxyToken)}`)
+      .expect(403);
+    expect(forbidden.body.code).toBe('FFMPEG_FORBIDDEN');
   });
 
   it('reescribe master y media playlist, aplica cabeceras del canal y sirve el segmento con Range', async () => {

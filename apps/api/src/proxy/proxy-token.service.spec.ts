@@ -28,6 +28,19 @@ describe('ProxyTokenService', () => {
     expect(payload.a).toBe(2);
   });
 
+  it('marca los tokens de stream local para permitir el archivo torrent interno', () => {
+    const tokens = service();
+    const { token } = tokens.createToken({
+      url: 'http://127.0.0.1:4321/torrent/abc',
+      headers: {},
+      userId: 'user-1',
+      sessionId: 'session-1',
+      ttlSeconds: 60,
+      localStream: true,
+    });
+    expect(tokens.verifyToken(token).l).toBe(true);
+  });
+
   it('cifra la URL y las cabeceras, y las recupera al verificar', () => {
     const tokens = service();
     const { token, expiresAt } = tokens.createToken({

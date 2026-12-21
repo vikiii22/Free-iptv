@@ -71,6 +71,7 @@ export class AuthGuard implements CanActivate {
       role: user.role,
       sessionId: session._id.toString(),
       impersonatedBy: session.impersonatedBy ? session.impersonatedBy.toString() : null,
+      flagFfmpeg: Boolean(user.flagFfmpeg),
     };
 
     void this.sessionModel

@@ -35,6 +35,7 @@ export interface AuthUser {
   role: UserRole;
   sessionId: string;
   impersonatedBy: string | null;
+  flagFfmpeg: boolean;
 }
 
 export interface AccessPayload {

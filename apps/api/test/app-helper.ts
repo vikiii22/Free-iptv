@@ -66,6 +66,7 @@ export async function createActiveUser(
     password?: string;
     role?: 'user' | 'support' | 'admin';
     maxDevices?: number;
+    flagFfmpeg?: boolean;
   },
 ): Promise<User & { _id: unknown }> {
   const passwordHash = await hash(input.password ?? 'Password1', {
@@ -82,6 +83,7 @@ export async function createActiveUser(
     status: 'active',
     emailVerifiedAt: new Date(),
     locale: 'es',
+    flagFfmpeg: input.flagFfmpeg ?? false,
     maxDevices: input.maxDevices ?? null,
     parentalControl: { enabled: false, pinHash: null, maxRating: 12 },
   });

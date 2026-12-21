@@ -42,6 +42,7 @@ interface UserLean {
   passwordResetExpiresAt?: Date | null;
   mustChangePassword?: boolean;
   approvalRequired?: boolean;
+  flagFfmpeg?: boolean;
   expiresAt?: Date | null;
   maxDevices?: number | null;
   locale?: Locale;
@@ -125,6 +126,7 @@ export class AdminUsersService {
       status: user.status,
       emailVerifiedAt: iso(user.emailVerifiedAt),
       mustChangePassword: Boolean(user.mustChangePassword),
+      flagFfmpeg: Boolean(user.flagFfmpeg),
       maxDevices: user.maxDevices ?? null,
       planId: user.planId ? String(user.planId) : null,
       expiresAt: iso(user.expiresAt),
@@ -343,6 +345,9 @@ export class AdminUsersService {
     if (role !== 'user' && actor.role !== 'admin') {
       throw new AppException('FORBIDDEN', 403, 'Solo un administrador puede crear cuentas con privilegios');
     }
+    if (dto.flagFfmpeg === true && actor.role !== 'admin') {
+      throw new AppException('FORBIDDEN', 403, 'Solo un administrador puede activar FFmpeg');
+    }
     const email = dto.email.trim().toLowerCase();
     const username = dto.username.trim().toLowerCase();
     await this.assertUnique(email, username);
@@ -359,6 +364,7 @@ export class AdminUsersService {
         status,
         emailVerifiedAt: status === 'active' || status === 'suspended' || status === 'banned' ? new Date() : null,
         mustChangePassword: dto.mustChangePassword ?? false,
+        flagFfmpeg: dto.flagFfmpeg ?? false,
         maxDevices: dto.maxDevices ?? null,
         planId: planId ?? null,
         expiresAt,
@@ -386,6 +392,13 @@ export class AdminUsersService {
     if (actor.role !== 'admin' && dto.role !== undefined && dto.role !== 'user') {
       throw new AppException('FORBIDDEN', 403, 'Solo un administrador puede cambiar roles privilegiados');
     }
+    if (
+      actor.role !== 'admin' &&
+      dto.flagFfmpeg !== undefined &&
+      dto.flagFfmpeg !== Boolean(target.flagFfmpeg)
+    ) {
+      throw new AppException('FORBIDDEN', 403, 'Solo un administrador puede cambiar el permiso de FFmpeg');
+    }
     const nextRole = dto.role ?? target.role;
     const nextStatus = dto.status ?? target.status;
     const remainsActiveAdmin = nextRole === 'admin' && nextStatus === 'active';
@@ -402,6 +415,7 @@ export class AdminUsersService {
     if (dto.role !== undefined) user.role = dto.role;
     if (dto.status !== undefined) user.status = dto.status;
     if (dto.mustChangePassword !== undefined) user.mustChangePassword = dto.mustChangePassword;
+    if (dto.flagFfmpeg !== undefined) user.flagFfmpeg = dto.flagFfmpeg;
     if (dto.maxDevices !== undefined) user.maxDevices = dto.maxDevices;
     if (dto.planId !== undefined) {
       const planId = await this.validatePlanId(dto.planId);

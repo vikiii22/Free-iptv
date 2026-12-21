@@ -306,6 +306,7 @@ export class AuthController {
         role: result.user.role,
         sessionId: '',
         impersonatedBy: null,
+        flagFfmpeg: false,
       }),
       action: 'user.stop_impersonate',
       entityType: 'user',

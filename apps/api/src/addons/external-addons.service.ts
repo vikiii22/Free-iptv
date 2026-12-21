@@ -587,6 +587,9 @@ export class ExternalAddonsService implements OnApplicationBootstrap {
   }
 
   async playbackMetadata(user: AuthUser, dto: AddonPlaybackMetadataQueryDto): Promise<AddonPlaybackMetadataDto> {
+    if (!user.flagFfmpeg) {
+      throw new AppException('FFMPEG_FORBIDDEN', 403, 'La transcodificación no está habilitada para este usuario');
+    }
     const resolved = await this.registry.stream(dto.type, dto.id, { userId: user.id });
     const candidate = resolved[dto.index];
     if (!candidate) throw new AppException('ADDON_STREAM_NOT_FOUND', 404, 'El stream seleccionado no está disponible');
@@ -610,6 +613,9 @@ export class ExternalAddonsService implements OnApplicationBootstrap {
   }
 
   async playbackSubtitles(user: AuthUser, dto: AddonSubtitleQueryDto): Promise<AddonSubtitleCuesDto> {
+    if (!user.flagFfmpeg) {
+      throw new AppException('FFMPEG_FORBIDDEN', 403, 'La transcodificación no está habilitada para este usuario');
+    }
     const resolved = await this.registry.stream(dto.type, dto.id, { userId: user.id });
     const candidate = resolved[dto.index];
     if (!candidate) throw new AppException('ADDON_STREAM_NOT_FOUND', 404, 'El stream seleccionado no está disponible');
@@ -660,9 +666,24 @@ export class ExternalAddonsService implements OnApplicationBootstrap {
         ttlSeconds,
         startSeconds,
         audioTrack,
+        localStream: true,
       });
+      const encodedToken = encodeURIComponent(token);
+      const directProxyUrl = `${this.env.publicApiUrl}/proxy/stream?t=${encodedToken}`;
+      if (!user.flagFfmpeg) {
+        // Usuarios sin FFmpeg solo reciben el archivo directo (pensado para reproducción nativa).
+        return {
+          proxyUrl: directProxyUrl,
+          expiresAt: expiresAt.toISOString(),
+          mode: 'addon',
+          title,
+          format: 'file',
+          addonId: candidate.addonId,
+        };
+      }
       return {
-        proxyUrl: `${this.env.publicApiUrl}/proxy/transcode?t=${encodeURIComponent(token)}`,
+        proxyUrl: `${this.env.publicApiUrl}/proxy/transcode?t=${encodedToken}`,
+        directProxyUrl,
         expiresAt: expiresAt.toISOString(),
         mode: 'addon',
         title,

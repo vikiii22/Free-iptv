@@ -107,7 +107,7 @@ describe('Listas Xtream personales: m3u_plus/m3u8 + EPG XMLTV (e2e)', () => {
     mpeg2Ts = Buffer.from(generated.stdout);
 
     ctx = await createTestApp('josetev_xtream_sources_test');
-    await createActiveUser(ctx, { email: 'alice@test.local', username: 'alice', maxDevices: 30 });
+    await createActiveUser(ctx, { email: 'alice@test.local', username: 'alice', maxDevices: 30, flagFfmpeg: true });
     await createActiveUser(ctx, { email: 'bob@test.local', username: 'bob', maxDevices: 30 });
     aliceAuth = { Authorization: `Bearer ${(await loginAgent(ctx.app, 'alice@test.local')).body.accessToken as string}` };
     bobAuth = { Authorization: `Bearer ${(await loginAgent(ctx.app, 'bob@test.local')).body.accessToken as string}` };
@@ -170,6 +170,22 @@ describe('Listas Xtream personales: m3u_plus/m3u8 + EPG XMLTV (e2e)', () => {
     const secondSegment = await request(ctx.app.getHttpServer()).get(`${childUrl.pathname}${childUrl.search}`).expect(200);
     expect(secondSegment.body.toString('utf8')).toBe('XTREAMSEG');
     expect(segmentRequests).toBe(1);
+
+    // Los canales Xtream exponen además el TS continuo directo para reproducción nativa sin FFmpeg.
+    expect(ticket.body.directProxyUrl).toMatch(/^http:\/\/localhost:3000\/api\/v1\/proxy\/stream\?t=/);
+    expect(ticket.body.directProxyUrl).not.toContain('127.0.0.1');
+    const directUrl = new URL(ticket.body.directProxyUrl as string);
+    const directRaw = await request(ctx.app.getHttpServer())
+      .get(`${directUrl.pathname}${directUrl.search}`)
+      .buffer(true)
+      .parse((res, callback) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (chunk: Buffer) => chunks.push(chunk));
+        res.on('end', () => callback(null, Buffer.concat(chunks)));
+      })
+      .expect(200);
+    expect(directRaw.headers['content-type']).toContain('video/mp2t');
+    expect((directRaw.body as Buffer)[0]).toBe(0x47);
 
     const transcodeUrl = new URL(ticket.body.transcodeProxyUrl as string);
     const transcoded = await request(ctx.app.getHttpServer())

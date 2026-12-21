@@ -135,6 +135,7 @@ export interface AddonSubtitleOption {
 
 export interface AddonPlaybackTicket {
   proxyUrl: string;
+  directProxyUrl?: string;
   expiresAt: string;
   mode: 'addon';
   title: string;

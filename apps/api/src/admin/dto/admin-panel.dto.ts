@@ -65,6 +65,8 @@ export class AdminUserDto {
   @ApiProperty({ enum: USER_STATUSES }) status: UserStatus;
   @ApiPropertyOptional({ nullable: true, format: 'date-time' }) emailVerifiedAt: string | null;
   @ApiProperty() mustChangePassword: boolean;
+  @ApiProperty({ description: 'Permite usar FFmpeg del servidor para transcodificación y metadatos' })
+  flagFfmpeg: boolean;
   @ApiPropertyOptional({ nullable: true }) maxDevices: number | null;
   @ApiPropertyOptional({ nullable: true }) planId: string | null;
   @ApiPropertyOptional({ nullable: true, format: 'date-time' }) expiresAt: string | null;
@@ -115,6 +117,11 @@ export class CreateAdminUserDto {
   @IsOptional()
   @IsBoolean()
   mustChangePassword?: boolean;
+
+  @ApiPropertyOptional({ default: false, description: 'Solo un administrador puede activarlo' })
+  @IsOptional()
+  @IsBoolean()
+  flagFfmpeg?: boolean;
 
   @ApiPropertyOptional({ minimum: 1, maximum: 50, nullable: true })
   @IsOptional()
@@ -175,6 +182,11 @@ export class UpdateAdminUserDto {
   @IsOptional()
   @IsBoolean()
   mustChangePassword?: boolean;
+
+  @ApiPropertyOptional({ description: 'Solo un administrador puede cambiarlo' })
+  @IsOptional()
+  @IsBoolean()
+  flagFfmpeg?: boolean;
 
   @ApiPropertyOptional({ minimum: 1, maximum: 50, nullable: true })
   @IsOptional()

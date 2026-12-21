@@ -8,7 +8,7 @@ interface ScreenProps extends PropsWithChildren {
   edges?: Edge[];
 }
 
-export function Screen({ children, style, edges = ['top', 'left', 'right'] }: ScreenProps): React.JSX.Element {
+export function Screen({ children, style, edges = ['bottom'] }: ScreenProps): React.JSX.Element {
   const { colors } = useTheme();
   return (
     <SafeAreaView edges={edges} style={[styles.root, { backgroundColor: colors.bg }, style]}>

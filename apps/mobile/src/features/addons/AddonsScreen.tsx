@@ -118,6 +118,7 @@ export function AddonsScreen(): React.JSX.Element {
   const [seasonNumber, setSeasonNumber] = useState<number | null>(null);
   const [ticket, setTicket] = useState<AddonPlaybackTicket | null>(null);
   const [streamError, setStreamError] = useState<string | null>(null);
+  const [nativeTranscodeFallback, setNativeTranscodeFallback] = useState(false);
   const [playBusy, setPlayBusy] = useState<number | null>(null);
   const [playingIndex, setPlayingIndex] = useState<number | null>(null);
   const [startPosition, setStartPosition] = useState(0);
@@ -311,6 +312,7 @@ export function AddonsScreen(): React.JSX.Element {
   const hasTorrentStreams = streams.some((stream) => stream.format === 'torrent');
 
   useEffect(() => {
+    if (Platform.OS !== 'web') return;
     if (!ticket?.metadataPending || !selectedItem || !streamId || playingIndex === null) return;
     const ticketUrl = ticket.proxyUrl;
     let cancelled = false;
@@ -351,6 +353,7 @@ export function AddonsScreen(): React.JSX.Element {
   const closePlayer = (): void => {
     setTicket(null);
     setStreamError(null);
+    setNativeTranscodeFallback(false);
     setPlayingIndex(null);
     setStartPosition(0);
     setSelectedAudioTrack(null);
@@ -370,6 +373,7 @@ export function AddonsScreen(): React.JSX.Element {
         index,
       });
       setTicket(created);
+      setNativeTranscodeFallback(false);
       setPlayingIndex(index);
       setStartPosition(0);
       setSelectedAudioTrack(null);
@@ -397,6 +401,7 @@ export function AddonsScreen(): React.JSX.Element {
         ...(options.audioTrack !== null && options.audioTrack !== undefined ? { audioTrack: options.audioTrack } : {}),
       });
       setTicket(created);
+      setNativeTranscodeFallback(false);
       setStartPosition(options.startSeconds);
       setSelectedAudioTrack(options.audioTrack ?? null);
     } catch (error) {
@@ -442,6 +447,22 @@ export function AddonsScreen(): React.JSX.Element {
 
   const listError = catalogQuery.error ? translateApiError(catalogQuery.error, t) : null;
   const metaError = metaQuery.error ? translateApiError(metaQuery.error, t) : null;
+  const useNativeDirect =
+    Platform.OS !== 'web' && Boolean(ticket?.directProxyUrl) && !nativeTranscodeFallback;
+  const playerSrc = ticket
+    ? useNativeDirect && ticket.directProxyUrl
+      ? ticket.directProxyUrl
+      : ticket.proxyUrl
+    : '';
+  const playerFormat = useNativeDirect ? 'file' : ticket?.format;
+  const handlePlayerError = (): void => {
+    if (Platform.OS !== 'web' && ticket?.directProxyUrl && !nativeTranscodeFallback) {
+      setNativeTranscodeFallback(true);
+      setStreamError(null);
+      return;
+    }
+    setStreamError(t('vod.playbackError'));
+  };
 
   return (
     <ScrollView
@@ -513,8 +534,9 @@ export function AddonsScreen(): React.JSX.Element {
             </View>
             <View style={[styles.playerFrame, { borderColor: colors.border, borderRadius: radii.md }]}>
               <PlayerVod
-                src={ticket.proxyUrl}
-                format={ticket.format}
+                key={`${ticket.proxyUrl}:${playerSrc}:${startPosition}`}
+                src={playerSrc}
+                format={playerFormat ?? 'file'}
                 title={ticket.title}
                 startPosition={startPosition}
                 durationSeconds={ticket.durationSeconds ?? null}
@@ -525,7 +547,7 @@ export function AddonsScreen(): React.JSX.Element {
                 onReloadSource={reloadSource}
                 onSelectSubtitleTrack={setSelectedSubtitleTrack}
                 loadSubtitles={loadSubtitles}
-                onError={() => setStreamError(t('vod.playbackError'))}
+                onError={handlePlayerError}
               />
             </View>
             {streamError ? <Banner kind="error" message={streamError} /> : null}

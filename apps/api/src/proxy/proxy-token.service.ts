@@ -18,6 +18,8 @@ export interface CreateProxyTokenInput {
   startSeconds?: number;
   /** Índice de pista de audio a mapear en transcode. */
   audioTrack?: number;
+  /** Permite servir un recurso local del propio servidor (p. ej. archivo torrent). */
+  localStream?: boolean;
 }
 
 export interface ProxyTokenPayload {
@@ -31,6 +33,7 @@ export interface ProxyTokenPayload {
   pv?: number;
   ss?: number;
   a?: number;
+  l?: true;
   h?: Record<string, string>;
   exp: number;
 }
@@ -69,6 +72,7 @@ export class ProxyTokenService {
         ? { ss: Math.round(input.startSeconds * 1000) / 1000 }
         : {}),
       ...(input.audioTrack !== undefined && input.audioTrack >= 0 ? { a: input.audioTrack } : {}),
+      ...(input.localStream ? { l: true as const } : {}),
       exp,
     };
     return { token: this.encryption.encrypt(JSON.stringify(payload)), expiresAt: new Date(exp) };
@@ -100,6 +104,7 @@ export class ProxyTokenService {
       if (payload.a !== undefined && (typeof payload.a !== 'number' || !Number.isInteger(payload.a) || payload.a < 0)) {
         throw new Error('pista de audio inválida');
       }
+      if (payload.l !== undefined && payload.l !== true) throw new Error('stream local inválido');
       const parsed = new URL(payload.u);
       if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') throw new Error('protocolo');
       return payload;

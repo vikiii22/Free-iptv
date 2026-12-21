@@ -99,9 +99,14 @@ describe('Panel admin: RBAC, usuarios, planes, mantenimiento, dashboard, aparien
       .set(supportAuth)
       .send({ email: 'editor@test.local', username: 'editor', password: 'Password1', maxDevices: 2, mustChangePassword: true })
       .expect(201);
-    expect(created.body).toMatchObject({ email: 'editor@test.local', role: 'user', status: 'active', maxDevices: 2 });
+    expect(created.body).toMatchObject({ email: 'editor@test.local', role: 'user', status: 'active', maxDevices: 2, flagFfmpeg: false });
     expect(JSON.stringify(created.body)).not.toContain('passwordHash');
     const editorId = created.body.id as string;
+    await request(ctx.app.getHttpServer())
+      .post(`${API}/admin/users`)
+      .set(supportAuth)
+      .send({ email: 'ffmpeg@test.local', username: 'ffmpeg', password: 'Password1', flagFfmpeg: true })
+      .expect(403);
     await request(ctx.app.getHttpServer())
       .post(`${API}/admin/users`)
       .set(adminAuth)
@@ -137,7 +142,19 @@ describe('Panel admin: RBAC, usuarios, planes, mantenimiento, dashboard, aparien
       .set(adminAuth)
       .send({ status: 'suspended', maxDevices: 5 })
       .expect(200);
-    expect(updated.body).toMatchObject({ status: 'suspended', maxDevices: 5 });
+    expect(updated.body).toMatchObject({ status: 'suspended', maxDevices: 5, flagFfmpeg: false });
+    const supportFfmpeg = await request(ctx.app.getHttpServer())
+      .patch(`${API}/admin/users/${editorId}`)
+      .set(supportAuth)
+      .send({ flagFfmpeg: true })
+      .expect(403);
+    expect(supportFfmpeg.body.code).toBe('FORBIDDEN');
+    const ffmpegUpdated = await request(ctx.app.getHttpServer())
+      .patch(`${API}/admin/users/${editorId}`)
+      .set(adminAuth)
+      .send({ flagFfmpeg: true })
+      .expect(200);
+    expect(ffmpegUpdated.body.flagFfmpeg).toBe(true);
 
     await request(ctx.app.getHttpServer()).post(`${API}/admin/users/${editorId}/verify-email`).set(supportAuth).expect(200);
     const forced = await request(ctx.app.getHttpServer())

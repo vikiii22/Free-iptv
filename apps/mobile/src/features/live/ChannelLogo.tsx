@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text as RNText, View } from 'react-native';
 import { resolveMediaUrl } from '@/config';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -16,6 +16,10 @@ export function ChannelLogo({ channel, size = 42 }: ChannelLogoProps): React.JSX
   const [failed, setFailed] = useState(false);
   const uri = resolveMediaUrl(channel.logo);
 
+  useEffect(() => {
+    setFailed(false);
+  }, [uri]);
+
   if (uri && !failed) {
     return (
       <Image
@@ -27,6 +31,9 @@ export function ChannelLogo({ channel, size = 42 }: ChannelLogoProps): React.JSX
           backgroundColor: colors.surface2,
         }}
         contentFit="contain"
+        cachePolicy="memory-disk"
+        recyclingKey={uri}
+        transition={0}
         onError={() => setFailed(true)}
         accessibilityIgnoresInvertColors
         accessibilityLabel={channel.name}

@@ -185,6 +185,7 @@ function UserRow({ user, onOpen }: { user: AdminUserRow; onOpen: () => void }): 
         <Text variant="caption" color="textMuted" numberOfLines={1}>
           {user.role} · {user.status} · {t('admin.users.sessionsCount', { count: user.activeSessionsCount })}
           {user.planId ? ' · plan' : ''}
+          {user.flagFfmpeg ? ' · FFmpeg' : ''}
         </Text>
       </View>
       <Text variant="caption" color="textMuted">
@@ -210,6 +211,7 @@ function AdminUserCreate({
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [role, setRole] = useState<string>('user');
+  const [flagFfmpeg, setFlagFfmpeg] = useState(false);
   const [maxDevices, setMaxDevices] = useState('');
   const [planId, setPlanId] = useState('');
   const [busy, setBusy] = useState(false);
@@ -225,6 +227,7 @@ function AdminUserCreate({
         username: username.trim(),
         password,
         ...(role !== 'user' ? { role } : {}),
+        ...(isAdmin ? { flagFfmpeg } : {}),
         ...(maxDevices.trim() ? { maxDevices: Number(maxDevices) } : {}),
         ...(planId ? { planId } : {}),
       });
@@ -249,6 +252,16 @@ function AdminUserCreate({
           {ROLES.map((item) => (
             <Chip key={item} label={item} active={role === item} onPress={() => setRole(item)} />
           ))}
+        </ChipRow>
+      ) : null}
+      {isAdmin ? (
+        <ChipRow>
+          <Chip
+            testID="admin-user-new-ffmpeg"
+            label={t('admin.users.ffmpegPermission')}
+            active={flagFfmpeg}
+            onPress={() => setFlagFfmpeg((value) => !value)}
+          />
         </ChipRow>
       ) : null}
       {plans.length > 0 ? (
@@ -301,6 +314,7 @@ function AdminUserEditor({
   const [planId, setPlanId] = useState('');
   const [expiresAt, setExpiresAt] = useState('');
   const [mustChangePassword, setMustChangePassword] = useState(false);
+  const [flagFfmpeg, setFlagFfmpeg] = useState(false);
   const [initialized, setInitialized] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -317,6 +331,7 @@ function AdminUserEditor({
     setPlanId(detail.planId ?? '');
     setExpiresAt(detail.expiresAt ? detail.expiresAt.slice(0, 10) : '');
     setMustChangePassword(detail.mustChangePassword);
+    setFlagFfmpeg(detail.flagFfmpeg);
     setInitialized(true);
   }, [detail, initialized]);
 
@@ -348,6 +363,7 @@ function AdminUserEditor({
         planId: planId || null,
         expiresAt: expiresAt.trim() ? expiresAt.trim() : null,
         mustChangePassword,
+        ...(isAdmin ? { flagFfmpeg } : {}),
       });
       return t('admin.users.saved');
     });
@@ -400,6 +416,14 @@ function AdminUserEditor({
         </ChipRow>
         <ChipRow>
           <Chip label={t('admin.users.mustChangePassword')} active={mustChangePassword} onPress={() => setMustChangePassword((value) => !value)} />
+          {isAdmin ? (
+            <Chip
+              testID="admin-user-ffmpeg"
+              label={t('admin.users.ffmpegPermission')}
+              active={flagFfmpeg}
+              onPress={() => setFlagFfmpeg((value) => !value)}
+            />
+          ) : null}
         </ChipRow>
         {plans.length > 0 ? (
           <ChipRow>

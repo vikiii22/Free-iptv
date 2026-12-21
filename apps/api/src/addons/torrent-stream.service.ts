@@ -259,10 +259,34 @@ export class TorrentStreamService implements OnModuleDestroy {
     const session = this.sessions.get(id);
     if (!session) return;
     this.sessions.delete(id);
+    const torrent = session.torrent;
     try {
-      await this.client?.remove(session.torrent, { destroyStore: true });
+      // Cierra primero los peers para que no sigan enviando peticiones mientras se libera el store.
+      const wires = (torrent as unknown as { wires?: Array<{ destroy?: () => void }> }).wires ?? [];
+      for (const wire of wires) {
+        try {
+          wire.destroy?.();
+        } catch {
+          // Wire ya cerrado.
+        }
+      }
+      await this.client?.remove(torrent, { destroyStore: true });
     } catch {
       // El torrent ya se había eliminado o el cliente estaba cerrado.
+    }
+    try {
+      // WebTorrent pone store=null al destruir, pero una petición tardía de un peer puede
+      // seguir llamando a torrent.store.get(). Dejamos un store inerte para evitar el crash.
+      const target = torrent as unknown as { store?: unknown };
+      if (!target.store) {
+        target.store = {
+          get: (_index: number, _opts: unknown, callback?: (error: Error) => void) => {
+            if (typeof callback === 'function') callback(new Error('Torrent destroyed'));
+          },
+        };
+      }
+    } catch {
+      // Si no se puede proteger el store, continuamos con la limpieza.
     }
     await rm(session.dir, { recursive: true, force: true }).catch(() => undefined);
   }
@@ -585,6 +609,9 @@ export class TorrentStreamService implements OnModuleDestroy {
       deselect: true,
     });
     torrent.on('warning', () => undefined);
+    torrent.on('error', (error: Error) => {
+      this.logger.warn(`Torrent ${infoHash}: ${error.message}`);
+    });
     try {
       await new Promise<void>((resolve, reject) => {
         if (torrent.ready) {
@@ -647,7 +674,8 @@ export class TorrentStreamService implements OnModuleDestroy {
       lastProbeEndedAt: 0,
     };
     this.sessions.set(id, session);
-    this.startProbe(session);
+    // La sonda con FFmpeg se lanza bajo demanda (web/metadata). Los clientes nativos
+    // pueden reproducir el archivo directo sin encender FFmpeg en el servidor.
     await this.cleanup();
     return this.infoOf(session);
   }

@@ -9,6 +9,7 @@ import { AppException } from '../common/app-exception.js';
 import { ENV } from '../config/config.module.js';
 import type { EnvConfig } from '../config/env.js';
 import { ProxyTokenService } from '../proxy/proxy-token.service.js';
+import { deriveRawXtreamStreamUrl } from '../sources/xtream-url.js';
 import { PlansService } from '../plans/plans.service.js';
 import type { PlaybackTicketDto } from './playback.dto.js';
 
@@ -65,9 +66,26 @@ export class PlaybackService {
       ttlSeconds: this.env.streamEntryTokenTtlSeconds,
     });
 
+    const encodedToken = encodeURIComponent(token);
+    const rawXtreamUrl = deriveRawXtreamStreamUrl(playable.stream.url);
+    const directToken = rawXtreamUrl
+      ? this.proxyTokens.createToken({
+          url: rawXtreamUrl,
+          headers,
+          userId: user.id,
+          sessionId: user.sessionId,
+          channelId,
+          ttlSeconds: this.env.streamEntryTokenTtlSeconds,
+        }).token
+      : null;
     return {
-      proxyUrl: `${this.env.publicApiUrl}/proxy/stream?t=${encodeURIComponent(token)}`,
-      transcodeProxyUrl: `${this.env.publicApiUrl}/proxy/transcode?t=${encodeURIComponent(token)}`,
+      proxyUrl: `${this.env.publicApiUrl}/proxy/stream?t=${encodedToken}`,
+      ...(directToken
+        ? { directProxyUrl: `${this.env.publicApiUrl}/proxy/stream?t=${encodeURIComponent(directToken)}` }
+        : {}),
+      ...(user.flagFfmpeg
+        ? { transcodeProxyUrl: `${this.env.publicApiUrl}/proxy/transcode?t=${encodedToken}` }
+        : {}),
       expiresAt: expiresAt.toISOString(),
       mode: 'live',
       channel: { id: String(channel._id), name: channel.name, number: channel.number },

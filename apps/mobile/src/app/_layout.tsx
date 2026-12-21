@@ -6,13 +6,13 @@ import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import React, { useEffect } from 'react';
-import { StyleSheet } from 'react-native';
+import React, { useEffect, type PropsWithChildren } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AuthProvider } from '@/auth/AuthProvider';
 import { I18nProvider } from '@/i18n';
-import { ThemeProvider } from '@/theme/ThemeProvider';
+import { ThemeProvider, useTheme } from '@/theme/ThemeProvider';
 
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
@@ -54,14 +54,16 @@ export default function RootLayout(): React.JSX.Element | null {
           <ThemeProvider>
             <I18nProvider>
               <AuthProvider>
-                <StatusBar style="auto" />
-                <Stack
-                  screenOptions={{
-                    headerShown: false,
-                    contentStyle: { backgroundColor: '#070B18' },
-                    animation: 'fade',
-                  }}
-                />
+                <AppFrame>
+                  <StatusBar style="auto" />
+                  <Stack
+                    screenOptions={{
+                      headerShown: false,
+                      contentStyle: { backgroundColor: '#070B18' },
+                      animation: 'fade',
+                    }}
+                  />
+                </AppFrame>
               </AuthProvider>
             </I18nProvider>
           </ThemeProvider>
@@ -71,6 +73,28 @@ export default function RootLayout(): React.JSX.Element | null {
   );
 }
 
+/** Reserva la safe area superior/lateral; la barra inferior ya gestiona su inset. */
+function AppFrame({ children }: PropsWithChildren): React.JSX.Element {
+  const insets = useSafeAreaInsets();
+  const { colors } = useTheme();
+  return (
+    <View
+      style={[
+        styles.appFrame,
+        {
+          backgroundColor: colors.bg,
+          paddingTop: insets.top,
+          paddingLeft: insets.left,
+          paddingRight: insets.right,
+        },
+      ]}
+    >
+      {children}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  appFrame: { flex: 1 },
 });

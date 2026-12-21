@@ -17,6 +17,7 @@ export interface AdminUserRow {
   status: 'pending_verification' | 'pending_approval' | 'active' | 'suspended' | 'banned';
   emailVerifiedAt: string | null;
   mustChangePassword: boolean;
+  flagFfmpeg: boolean;
   maxDevices: number | null;
   planId: string | null;
   expiresAt: string | null;

@@ -365,6 +365,12 @@ export class AddonPlaybackMetadataDto {
 
 export class AddonPlaybackTicketDto {
   @ApiProperty() proxyUrl: string;
+  @ApiPropertyOptional({
+    nullable: true,
+    description:
+      'URL directa firmada del archivo original para reproducción nativa sin transcodificar; si falla, usar proxyUrl como fallback',
+  })
+  directProxyUrl?: string;
   @ApiProperty({ format: 'date-time' }) expiresAt: string;
   @ApiProperty({ enum: ['addon'] }) mode: 'addon';
   @ApiProperty() title: string;

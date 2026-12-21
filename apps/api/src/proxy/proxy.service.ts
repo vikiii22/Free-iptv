@@ -17,6 +17,11 @@ import { MediaItem } from '../vod/schemas/media-item.schema.js';
 import { rewriteHlsManifest } from './hls-rewrite.js';
 import { ProxyTokenService, type ProxyTokenPayload } from './proxy-token.service.js';
 import { PersonalDataService } from '../users/personal-data.service.js';
+import {
+  UpstreamTimeoutError,
+  bindStreamIdleTimeout,
+  readWithTimeout,
+} from './upstream-timeout.js';
 
 export type ProxyResult =
   | {
@@ -34,7 +39,9 @@ export type ProxyResult =
     };
 
 const MAX_MANIFEST_BYTES = 5 * 1024 * 1024;
-const UPSTREAM_HEADERS_TIMEOUT_MS = 15_000;
+const UPSTREAM_HEADERS_TIMEOUT_MS = 10_000;
+const UPSTREAM_BODY_TIMEOUT_MS = 20_000;
+const UPSTREAM_STREAM_IDLE_TIMEOUT_MS = 20_000;
 const SEGMENT_CACHE_TTL_MS = 20_000;
 const SEGMENT_CACHE_MAX_SEGMENT_BYTES = 14 * 1024 * 1024;
 const SEGMENT_CACHE_MAX_TOTAL_BYTES = 80 * 1024 * 1024;
@@ -104,16 +111,28 @@ export class ProxyService {
     return new AppException('STREAM_TOKEN_INVALID', 403, 'Token de stream inválido o caducado');
   }
 
+  private async readUpstreamBody<T>(read: () => Promise<T>, controller: AbortController): Promise<T> {
+    try {
+      return await readWithTimeout(read, controller, UPSTREAM_BODY_TIMEOUT_MS);
+    } catch (error) {
+      if (error instanceof UpstreamTimeoutError) {
+        throw new AppException('UPSTREAM_ERROR', 502, 'El servidor de origen tardó demasiado en responder');
+      }
+      if (error instanceof AppException) throw error;
+      throw new AppException('UPSTREAM_ERROR', 502, 'No se pudo leer la respuesta del servidor de origen');
+    }
+  }
+
   /**
    * El token firmado no basta: en cada petición se revalida que la sesión y el usuario
    * siguen activos y que el canal sigue visible/disponible (revocación inmediata).
    */
-  private async assertTokenContext(payload: ProxyTokenPayload): Promise<void> {
+  private async assertTokenContext(payload: ProxyTokenPayload): Promise<{ flagFfmpeg: boolean }> {
     if (!isValidObjectId(payload.sid) || !isValidObjectId(payload.uid)) throw this.invalidToken();
     const now = new Date();
     const [session, user] = await Promise.all([
       this.sessionModel.findById(payload.sid).select('userId revokedAt expiresAt').lean().exec(),
-      this.userModel.findById(payload.uid).select('status expiresAt parentalControl').lean().exec(),
+      this.userModel.findById(payload.uid).select('status expiresAt parentalControl flagFfmpeg').lean().exec(),
     ]);
     if (
       !session ||
@@ -129,6 +148,17 @@ export class ProxyService {
       (user.expiresAt && new Date(user.expiresAt).getTime() <= now.getTime())
     ) {
       throw this.invalidToken();
+    }
+    if (payload.l) {
+      let localUrl: URL;
+      try {
+        localUrl = new URL(payload.u);
+      } catch {
+        throw this.invalidToken();
+      }
+      const host = localUrl.hostname.toLowerCase();
+      const isLoopback = host === '127.0.0.1' || host === 'localhost' || host === '::1' || host === '[::1]';
+      if (!isLoopback || !localUrl.pathname.startsWith('/torrent/')) throw this.invalidToken();
     }
     if (payload.ch) {
       if (!isValidObjectId(payload.ch)) throw this.invalidToken();
@@ -175,6 +205,7 @@ export class ProxyService {
         if (!exists) throw this.invalidToken();
       }
     }
+    return { flagFfmpeg: Boolean((user as { flagFfmpeg?: boolean }).flagFfmpeg) };
   }
 
   private buildChildProxyUrl(payload: ProxyTokenPayload, absoluteUrl: string): string {
@@ -198,7 +229,14 @@ export class ProxyService {
    */
   async startTranscode(token: string): Promise<{ stream: Readable; kill: () => void }> {
     const payload = this.tokens.verifyToken(token);
-    await this.assertTokenContext(payload);
+    const context = await this.assertTokenContext(payload);
+    if (!context.flagFfmpeg) {
+      throw new AppException(
+        'FFMPEG_FORBIDDEN',
+        403,
+        'La transcodificación no está habilitada para este usuario',
+      );
+    }
     const inputUrl = deriveRawXtreamStreamUrl(payload.u) ?? payload.u;
     const headers: Record<string, string> = { ...(payload.h ?? {}) };
     const hasUserAgent = Object.keys(headers).some((key) => key.toLowerCase() === 'user-agent');
@@ -380,7 +418,7 @@ export class ProxyService {
       response = await safeFetch(
         payload.u,
         { method: 'GET', headers, signal: controller.signal },
-        { allowPrivate: this.env.allowPrivateUpstreams },
+        { allowPrivate: this.env.allowPrivateUpstreams || payload.l === true },
       );
     } catch (error) {
       if (error instanceof AppException) throw error;
@@ -391,6 +429,14 @@ export class ProxyService {
 
     if (!response.ok) {
       void response.body?.cancel().catch(() => undefined);
+      if (response.status === 429) {
+        throw new AppException(
+          'UPSTREAM_ERROR',
+          502,
+          'El servidor de origen está limitando las peticiones; inténtalo de nuevo en unos segundos',
+          { status: response.status },
+        );
+      }
       throw new AppException('UPSTREAM_ERROR', 502, 'El servidor de origen respondió con error', {
         status: response.status,
       });
@@ -410,7 +456,7 @@ export class ProxyService {
       contentType.toLowerCase().includes('mpegurl');
 
     if (isManifest) {
-      const text = await response.text();
+      const text = await this.readUpstreamBody(() => response.text(), controller);
       if (Buffer.byteLength(text, 'utf8') > MAX_MANIFEST_BYTES) {
         throw new AppException('UPSTREAM_ERROR', 502, 'El manifiesto HLS es demasiado grande');
       }
@@ -432,7 +478,7 @@ export class ProxyService {
     if (cacheable && response.status === 200) {
       const declaredLength = Number(response.headers.get('content-length') ?? '');
       if (!Number.isFinite(declaredLength) || declaredLength <= SEGMENT_CACHE_MAX_SEGMENT_BYTES) {
-        const body = Buffer.from(await response.arrayBuffer());
+        const body = Buffer.from(await this.readUpstreamBody(() => response.arrayBuffer(), controller));
         if (body.length <= SEGMENT_CACHE_MAX_SEGMENT_BYTES) {
           const acceptRanges = response.headers.get('accept-ranges') ?? 'bytes';
           this.putCachedSegment(cacheKey, {
@@ -467,6 +513,11 @@ export class ProxyService {
       }
     }
     const stream = Readable.fromWeb(response.body as never);
+    const stopIdle = bindStreamIdleTimeout(stream, UPSTREAM_STREAM_IDLE_TIMEOUT_MS, () => {
+      controller.abort();
+      stream.destroy();
+    });
+    stream.once('close', stopIdle);
     const outHeaders: Record<string, string> = {
       'content-type': contentType,
       'cache-control': 'no-store',

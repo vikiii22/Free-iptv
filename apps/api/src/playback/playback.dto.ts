@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class PlaybackChannelInfoDto {
   @ApiProperty() id: string;
@@ -10,8 +10,17 @@ export class PlaybackTicketDto {
   @ApiProperty({ description: 'URL del proxy HLS con token cifrado de corta duración; nunca es la URL original' })
   proxyUrl: string;
 
-  @ApiProperty({ description: 'URL del proxy de transcodificación MPEG-TS H.264/AAC para fallback del reproductor web' })
-  transcodeProxyUrl: string;
+  @ApiPropertyOptional({
+    nullable: true,
+    description: 'URL del proxy del stream TS continuo (canales Xtream) para reproducción nativa directa sin FFmpeg',
+  })
+  directProxyUrl?: string;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    description: 'URL del proxy de transcodificación MPEG-TS H.264/AAC para fallback del reproductor web; solo si el usuario tiene flagFfmpeg',
+  })
+  transcodeProxyUrl?: string;
 
   @ApiProperty({ format: 'date-time' })
   expiresAt: string;

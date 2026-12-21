@@ -21,6 +21,7 @@ describe('Addons HTTP externos: instalar, agregar catálogo/meta/streams, reprod
   let adminAuth: Record<string, string>;
   let adminAgent: ReturnType<typeof request.agent>;
   let userAuth: Record<string, string>;
+  let ffmpegAuth: Record<string, string>;
   let recordId = '';
 
   beforeAll(async () => {
@@ -112,11 +113,14 @@ describe('Addons HTTP externos: instalar, agregar catálogo/meta/streams, reprod
     ctx = await createTestApp('josetev_addons_test');
     await createActiveUser(ctx, { email: 'admin@test.local', username: 'admin', role: 'admin', maxDevices: 30 });
     await createActiveUser(ctx, { email: 'normal@test.local', username: 'normal', maxDevices: 30 });
+    await createActiveUser(ctx, { email: 'ffmpeg@test.local', username: 'ffmpeg', maxDevices: 30, flagFfmpeg: true });
     const admin = await loginAgent(ctx.app, 'admin@test.local');
     adminAgent = admin.agent;
     adminAuth = { Authorization: `Bearer ${admin.body.accessToken as string}` };
     const viewer = await loginAgent(ctx.app, 'normal@test.local');
     userAuth = { Authorization: `Bearer ${viewer.body.accessToken as string}` };
+    const ffmpegViewer = await loginAgent(ctx.app, 'ffmpeg@test.local');
+    ffmpegAuth = { Authorization: `Bearer ${ffmpegViewer.body.accessToken as string}` };
   });
 
   afterAll(async () => {
@@ -231,14 +235,24 @@ describe('Addons HTTP externos: instalar, agregar catálogo/meta/streams, reprod
     expect(JSON.stringify(streams.body)).not.toContain('infoHash');
     expect(JSON.stringify(streams.body)).not.toContain('127.0.0.1');
     expect(JSON.stringify(streams.body)).not.toContain('http');
-    const metadata = await request(ctx.app.getHttpServer())
+    const forbiddenMetadata = await request(ctx.app.getHttpServer())
       .get(`${API}/addons/playback/metadata?type=movie&id=test%3Aalpha&index=0`)
       .set(userAuth)
+      .expect(403);
+    expect(forbiddenMetadata.body.code).toBe('FFMPEG_FORBIDDEN');
+    const forbiddenSubtitles = await request(ctx.app.getHttpServer())
+      .get(`${API}/addons/playback/subtitles?type=movie&id=test%3Aalpha&index=0&track=0&start=0&duration=10`)
+      .set(userAuth)
+      .expect(403);
+    expect(forbiddenSubtitles.body.code).toBe('FFMPEG_FORBIDDEN');
+    const metadata = await request(ctx.app.getHttpServer())
+      .get(`${API}/addons/playback/metadata?type=movie&id=test%3Aalpha&index=0`)
+      .set(ffmpegAuth)
       .expect(200);
     expect(metadata.body).toEqual({ durationSeconds: null, audioTracks: [], subtitles: [], pending: false });
     const subtitleCues = await request(ctx.app.getHttpServer())
       .get(`${API}/addons/playback/subtitles?type=movie&id=test%3Aalpha&index=0&track=0&start=0&duration=10`)
-      .set(userAuth)
+      .set(ffmpegAuth)
       .expect(200);
     expect(subtitleCues.body).toEqual({ cues: [] });
   });

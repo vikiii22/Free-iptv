@@ -1,6 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import {
+  ActivityIndicator,
+  FlatList,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
 import type { LiveChannel, LiveChannelCategory } from '@/api/types';
 import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
@@ -13,50 +21,43 @@ import { withAlpha } from '@/theme/color';
 import type { IoniconName } from '@/components/layout/navItems';
 import { ChannelLogo } from './ChannelLogo';
 
-interface ChannelListPanelProps {
-  channels: LiveChannel[];
+const LIST_VIRTUALIZATION = {
+  initialNumToRender: 10,
+  maxToRenderPerBatch: 10,
+  windowSize: 7,
+};
+
+interface ChannelListControlsProps {
+  channelCount: number;
   categories: LiveChannelCategory[];
-  loading: boolean;
-  error: string | null;
   search: string;
   onSearchChange: (value: string) => void;
   categoryId: string | null;
   onCategoryChange: (categoryId: string | null) => void;
   favoritesOnly: boolean;
   onToggleFavorites: () => void;
-  selectedId: string | null;
-  onSelect: (channelId: string) => void;
-  onToggleFavorite: (channel: LiveChannel) => void;
-  favoriteBusyId?: string | null;
-  onRetry: () => void;
+  error?: string | null;
 }
 
-export function ChannelListPanel({
-  channels,
+export function ChannelListControls({
+  channelCount,
   categories,
-  loading,
-  error,
   search,
   onSearchChange,
   categoryId,
   onCategoryChange,
   favoritesOnly,
   onToggleFavorites,
-  selectedId,
-  onSelect,
-  onToggleFavorite,
-  favoriteBusyId = null,
-  onRetry,
-}: ChannelListPanelProps): React.JSX.Element {
-  const { colors } = useTheme();
+  error,
+}: ChannelListControlsProps): React.JSX.Element {
   const { t } = useI18n();
 
   return (
-    <View style={styles.root} testID="channel-list-panel">
+    <View style={styles.controls}>
       <View style={styles.header}>
         <Text variant="h3">{t('live.title')}</Text>
         <Text variant="caption" color="textMuted">
-          {t('live.channelCount', { count: channels.length })}
+          {t('live.channelCount', { count: channelCount })}
         </Text>
       </View>
 
@@ -104,64 +105,150 @@ export function ChannelListPanel({
       </ScrollView>
 
       {error ? <Banner kind="error" message={error} /> : null}
+    </View>
+  );
+}
+
+export function ChannelListSkeleton(): React.JSX.Element {
+  return (
+    <View style={styles.skeletonList}>
+      {[0, 1, 2, 3, 4, 5].map((index) => (
+        <View key={index} style={styles.skeletonRow}>
+          <Skeleton width={40} height={40} radius={11} />
+          <View style={styles.skeletonText}>
+            <Skeleton width="70%" height={14} />
+            <Skeleton width="45%" height={11} />
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+export function ChannelListEmptyState({
+  favoritesOnly,
+  error,
+  onRetry,
+}: {
+  favoritesOnly: boolean;
+  error?: string | null;
+  onRetry: () => void;
+}): React.JSX.Element {
+  const { colors } = useTheme();
+  const { t } = useI18n();
+
+  return (
+    <View style={styles.empty} testID="live-empty-state">
+      <View style={[styles.emptyIcon, { backgroundColor: withAlpha(colors.primary, 0.16), borderRadius: 28 }]}>
+        <Ionicons name={favoritesOnly ? 'heart-outline' : 'tv-outline'} size={26} color={colors.primaryText} />
+      </View>
+      <Text variant="bodyStrong" align="center">
+        {favoritesOnly ? t('live.noResults') : t('live.noChannels')}
+      </Text>
+      <Text variant="caption" color="textMuted" align="center">
+        {favoritesOnly ? t('live.noResultsHint') : t('live.noChannelsHint')}
+      </Text>
+      {error ? (
+        <Button
+          label={t('common.retry')}
+          variant="secondary"
+          size="sm"
+          icon="refresh-outline"
+          onPress={onRetry}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+export function ChannelListHint(): React.JSX.Element {
+  const { colors } = useTheme();
+  const { t } = useI18n();
+
+  return (
+    <Text variant="caption" color="textMuted" style={[styles.hint, { borderTopColor: colors.border }]}>
+      {t('live.zappingHint')}
+    </Text>
+  );
+}
+
+interface ChannelListPanelProps {
+  channels: LiveChannel[];
+  categories: LiveChannelCategory[];
+  loading: boolean;
+  error: string | null;
+  search: string;
+  onSearchChange: (value: string) => void;
+  categoryId: string | null;
+  onCategoryChange: (categoryId: string | null) => void;
+  favoritesOnly: boolean;
+  onToggleFavorites: () => void;
+  selectedId: string | null;
+  onSelect: (channelId: string) => void;
+  onToggleFavorite: (channel: LiveChannel) => void;
+  favoriteBusyId?: string | null;
+  onRetry: () => void;
+}
+
+export function ChannelListPanel({
+  channels,
+  categories,
+  loading,
+  error,
+  search,
+  onSearchChange,
+  categoryId,
+  onCategoryChange,
+  favoritesOnly,
+  onToggleFavorites,
+  selectedId,
+  onSelect,
+  onToggleFavorite,
+  favoriteBusyId = null,
+  onRetry,
+}: ChannelListPanelProps): React.JSX.Element {
+  return (
+    <View style={styles.root} testID="channel-list-panel">
+      <ChannelListControls
+        channelCount={channels.length}
+        categories={categories}
+        search={search}
+        onSearchChange={onSearchChange}
+        categoryId={categoryId}
+        onCategoryChange={onCategoryChange}
+        favoritesOnly={favoritesOnly}
+        onToggleFavorites={onToggleFavorites}
+        error={error}
+      />
 
       {loading ? (
-        <View style={styles.skeletonList}>
-          {[0, 1, 2, 3, 4, 5].map((index) => (
-            <View key={index} style={styles.skeletonRow}>
-              <Skeleton width={40} height={40} radius={11} />
-              <View style={styles.skeletonText}>
-                <Skeleton width="70%" height={14} />
-                <Skeleton width="45%" height={11} />
-              </View>
-            </View>
-          ))}
-        </View>
+        <ChannelListSkeleton />
       ) : channels.length === 0 ? (
-        <View style={styles.empty} testID="live-empty-state">
-          <View style={[styles.emptyIcon, { backgroundColor: withAlpha(colors.primary, 0.16), borderRadius: 28 }]}>
-            <Ionicons name={favoritesOnly ? 'heart-outline' : 'tv-outline'} size={26} color={colors.primaryText} />
-          </View>
-          <Text variant="bodyStrong" align="center">
-            {favoritesOnly ? t('live.noResults') : t('live.noChannels')}
-          </Text>
-          <Text variant="caption" color="textMuted" align="center">
-            {favoritesOnly ? t('live.noResultsHint') : t('live.noChannelsHint')}
-          </Text>
-          {error ? (
-            <Button
-              label={t('common.retry')}
-              variant="secondary"
-              size="sm"
-              icon="refresh-outline"
-              onPress={onRetry}
-            />
-          ) : null}
-        </View>
+        <ChannelListEmptyState favoritesOnly={favoritesOnly} error={error} onRetry={onRetry} />
       ) : (
-        <ScrollView
+        <FlatList
           style={styles.list}
           contentContainerStyle={styles.listContent}
+          data={channels}
+          keyExtractor={(channel) => channel.id}
+          renderItem={({ item }) => (
+            <ChannelRow
+              channel={item}
+              active={item.id === selectedId}
+              favoriteBusy={favoriteBusyId === item.id}
+              onPress={() => onSelect(item.id)}
+              onToggleFavorite={() => onToggleFavorite(item)}
+            />
+          )}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
+          removeClippedSubviews={Platform.OS === 'android'}
           testID="live-channel-list"
-        >
-          {channels.map((channel) => (
-            <ChannelRow
-              key={channel.id}
-              channel={channel}
-              active={channel.id === selectedId}
-              favoriteBusy={favoriteBusyId === channel.id}
-              onPress={() => onSelect(channel.id)}
-              onToggleFavorite={() => onToggleFavorite(channel)}
-            />
-          ))}
-        </ScrollView>
+          {...LIST_VIRTUALIZATION}
+        />
       )}
 
-      <Text variant="caption" color="textMuted" style={[styles.hint, { borderTopColor: colors.border }]}>
-        {t('live.zappingHint')}
-      </Text>
+      <ChannelListHint />
     </View>
   );
 }
@@ -206,7 +293,7 @@ function FilterChip({
   );
 }
 
-function ChannelRow({
+export function ChannelRow({
   channel,
   active,
   favoriteBusy,
@@ -300,6 +387,7 @@ function ChannelRow({
 
 const styles = StyleSheet.create({
   root: { flex: 1, minHeight: 0, gap: 10 },
+  controls: { gap: 10 },
   header: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 },
   chipsScroll: { flexGrow: 0, flexShrink: 0, height: 40 },
   chips: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingRight: 8 },
@@ -315,10 +403,18 @@ const styles = StyleSheet.create({
   skeletonList: { gap: 10, paddingTop: 4 },
   skeletonRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 },
   skeletonText: { flex: 1, gap: 6 },
-  empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 18, paddingVertical: 28 },
+  empty: {
+    flex: 1,
+    minHeight: 220,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingHorizontal: 18,
+    paddingVertical: 28,
+  },
   emptyIcon: { width: 56, height: 56, alignItems: 'center', justifyContent: 'center' },
   list: { flex: 1, minHeight: 0 },
-  listContent: { gap: 4, paddingBottom: 10 },
+  listContent: { paddingBottom: 10 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -327,6 +423,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     borderWidth: 2,
     minHeight: 60,
+    marginBottom: 4,
   },
   rowMain: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10 },
   activeBar: { position: 'absolute', left: 0, top: 10, bottom: 10, width: 3 },
