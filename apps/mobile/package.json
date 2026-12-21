@@ -10,7 +10,7 @@
     "web": "expo start --web",
     "export:web": "expo export -p web",
     "typecheck": "tsc --noEmit",
-    "test": "node --import tsx --test src/theme/resolve.test.ts src/i18n/i18n.test.ts src/api/authPaths.test.ts src/features/player/nativePlayback.test.ts src/features/player/playerEngine.test.ts src/features/player/playbackWatchdog.test.ts src/features/player/vlcSeek.test.ts"
+    "test": "node --import tsx --test src/theme/resolve.test.ts src/i18n/i18n.test.ts src/api/authPaths.test.ts src/features/player/nativePlayback.test.ts src/features/player/playerEngine.test.ts src/features/player/playbackWatchdog.test.ts src/features/player/vlcSeek.test.ts src/features/vod/vodFallback.test.ts"
   },
   "dependencies": {
     "@expo-google-fonts/inter": "^0.4.3",
