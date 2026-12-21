@@ -50,3 +50,7 @@ export class AddonRecord {
 export type AddonRecordDocument = HydratedDocument<AddonRecord>;
 export const AddonRecordSchema = SchemaFactory.createForClass(AddonRecord);
 AddonRecordSchema.index({ ownerId: 1, manifestId: 1 }, { unique: true });
+
+/** Esquema embebido en users.addons: sin índices propios. */
+export const EmbeddedAddonRecordSchema = SchemaFactory.createForClass(AddonRecord);
+EmbeddedAddonRecordSchema.clearIndexes();

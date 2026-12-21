@@ -26,6 +26,7 @@ import type {
 } from './dto/addon.dto.js';
 import { HttpAddon, normalizeAddonMeta, normalizeBase, validateManifest } from './http.addon.js';
 import { AddonRecord } from './schemas/addon.schema.js';
+import { PersonalDataService, type PersonalDoc } from '../users/personal-data.service.js';
 
 interface AddonRecordLean {
   _id: unknown;
@@ -94,6 +95,7 @@ export class ExternalAddonsService implements OnApplicationBootstrap {
     private readonly registry: AddonRegistry,
     private readonly proxyTokens: ProxyTokenService,
     private readonly torrentStreams: TorrentStreamService,
+    private readonly personalData: PersonalDataService,
     @Inject(ENV) private readonly env: EnvConfig,
   ) {}
 
@@ -115,8 +117,19 @@ export class ExternalAddonsService implements OnApplicationBootstrap {
       // Si falla la migración de índices no se impide el arranque.
     }
     try {
-      const records = (await this.addonModel.find({ enabled: true }).lean().exec()) as unknown as AddonRecordLean[];
-      for (const record of records) {
+      const records = (await this.addonModel
+        .find({ enabled: true, ownerId: null })
+        .lean()
+        .exec()) as unknown as AddonRecordLean[];
+      const users = await this.personalData.listUsersWithPersonal();
+      const personalRecords: AddonRecordLean[] = [];
+      for (const user of users) {
+        for (const addon of user.addons) {
+          if (addon.enabled === false) continue;
+          personalRecords.push({ ...addon, ownerId: user.userId } as unknown as AddonRecordLean);
+        }
+      }
+      for (const record of [...records, ...personalRecords]) {
         try {
           this.registerRecord(record);
         } catch (error) {
@@ -199,10 +212,40 @@ export class ExternalAddonsService implements OnApplicationBootstrap {
   async install(manifestUrl: string, actorId: string | null, ownerId: string | null = null): Promise<AdminAddonDto> {
     const { manifest, baseUrl, manifestUrl: url } = await this.fetchManifest(manifestUrl, actorId ?? undefined);
     const ownerOid = ownerId && isValidObjectId(ownerId) ? new Types.ObjectId(ownerId) : null;
-    const existing = await this.addonModel.findOne({ manifestId: manifest.id, ownerId: ownerOid }).exec();
+    if (ownerOid) {
+      const now = new Date();
+      const embedded: PersonalDoc = {
+        _id: new Types.ObjectId(),
+        manifestId: manifest.id,
+        manifestUrlEncrypted: this.encryption.encrypt(url),
+        baseUrlEncrypted: this.encryption.encrypt(baseUrl),
+        manifest: manifest as unknown as Record<string, unknown>,
+        name: manifest.name,
+        version: manifest.version,
+        description: manifest.description,
+        logo: manifest.logo ?? null,
+        enabled: true,
+        lastError: null,
+        lastFetchedAt: now,
+        createdBy: actorId && isValidObjectId(actorId) ? new Types.ObjectId(actorId) : null,
+        createdAt: now,
+        updatedAt: now,
+      };
+      const saved = await this.personalData.mutatePersonal(String(ownerOid), (personal) => {
+        if (personal.addons.some((addon) => String(addon.manifestId) === manifest.id)) {
+          throw new AppException('ADDON_ALREADY_INSTALLED', 409, 'Ya hay un addon instalado con ese ID');
+        }
+        personal.addons.push(embedded);
+        return embedded;
+      });
+      const lean = { ...saved, ownerId: String(ownerOid) } as unknown as AddonRecordLean;
+      this.registerRecord(lean);
+      return this.toAdminDto(lean);
+    }
+    const existing = await this.addonModel.findOne({ manifestId: manifest.id, ownerId: null }).exec();
     if (existing) throw new AppException('ADDON_ALREADY_INSTALLED', 409, 'Ya hay un addon instalado con ese ID');
     const record = await this.addonModel.create({
-      ownerId: ownerOid,
+      ownerId: null,
       manifestId: manifest.id,
       manifestUrlEncrypted: this.encryption.encrypt(url),
       baseUrlEncrypted: this.encryption.encrypt(baseUrl),
@@ -228,25 +271,28 @@ export class ExternalAddonsService implements OnApplicationBootstrap {
 
   async listForOwner(userId: string): Promise<AdminAddonDto[]> {
     if (!isValidObjectId(userId)) return [];
-    const records = (await this.addonModel
-      .find({ ownerId: new Types.ObjectId(userId) })
-      .sort({ createdAt: 1 })
-      .lean()
-      .exec()) as unknown as AddonRecordLean[];
-    return records.map((record) => this.toAdminDto(record));
+    const personal = await this.personalData.getPersonal(userId);
+    return personal.addons
+      .map((addon) => ({ ...addon, ownerId: userId } as unknown as AddonRecordLean))
+      .sort(
+        (first, second) =>
+          new Date(first.createdAt ?? 0).getTime() - new Date(second.createdAt ?? 0).getTime(),
+      )
+      .map((record) => this.toAdminDto(record));
   }
 
   async listPublic(userId?: string): Promise<AddonManifestPublicDto[]> {
     const internalId = 'org.josetev.library';
     const ownerOid = userId && isValidObjectId(userId) ? new Types.ObjectId(userId) : null;
-    const records = (await this.addonModel.find({ enabled: true }).lean().exec()) as unknown as AddonRecordLean[];
+    const [globalRecords, personal] = await Promise.all([
+      this.addonModel.find({ enabled: true, ownerId: null }).lean().exec() as unknown as Promise<AddonRecordLean[]>,
+      ownerOid ? this.personalData.getPersonal(String(ownerOid)) : Promise.resolve(null),
+    ]);
+    const personalRecords: AddonRecordLean[] = (personal?.addons ?? [])
+      .filter((addon) => addon.enabled !== false)
+      .map((addon) => ({ ...addon, ownerId: String(ownerOid) } as unknown as AddonRecordLean));
     const visibleIds = new Set(
-      records
-        .filter((record) => {
-          const ownerId = recordOwnerId(record);
-          return ownerId === null || (ownerOid !== null && ownerId === String(ownerOid));
-        })
-        .map((record) => registrationId(record)),
+      [...globalRecords, ...personalRecords].map((record) => registrationId(record)),
     );
     return this.registry
       .list()
@@ -256,9 +302,14 @@ export class ExternalAddonsService implements OnApplicationBootstrap {
 
   private async loadRecord(id: string, ownerId: string | null = null): Promise<AddonRecordLean> {
     if (!isValidObjectId(id)) throw new AppException('ADDON_NOT_FOUND', 404, 'Addon no encontrado');
-    const ownerOid = ownerId && isValidObjectId(ownerId) ? new Types.ObjectId(ownerId) : null;
+    if (ownerId && isValidObjectId(ownerId)) {
+      const owner = await this.personalData.findUserByAddonId(id);
+      const addon = owner?.addons.find((item) => String(item._id) === id);
+      if (!owner || !addon) throw new AppException('ADDON_NOT_FOUND', 404, 'Addon no encontrado');
+      return { ...addon, ownerId: owner.userId } as unknown as AddonRecordLean;
+    }
     const record = (await this.addonModel
-      .findOne({ _id: new Types.ObjectId(id), ownerId: ownerOid })
+      .findOne({ _id: new Types.ObjectId(id), ownerId: null })
       .lean()
       .exec()) as unknown as AddonRecordLean | null;
     if (!record) throw new AppException('ADDON_NOT_FOUND', 404, 'Addon no encontrado');
@@ -268,6 +319,20 @@ export class ExternalAddonsService implements OnApplicationBootstrap {
   async update(id: string, input: { enabled?: boolean }, ownerId: string | null = null): Promise<AdminAddonDto> {
     const record = await this.loadRecord(id, ownerId);
     const nextEnabled = input.enabled ?? record.enabled;
+    if (ownerId && isValidObjectId(ownerId)) {
+      const updated = await this.personalData.mutatePersonal(ownerId, (personal) => {
+        const addon = personal.addons.find((item) => String(item._id) === id);
+        if (!addon) throw new AppException('ADDON_NOT_FOUND', 404, 'Addon no encontrado');
+        addon.enabled = nextEnabled;
+        addon.lastError = null;
+        addon.updatedAt = new Date();
+        return { ...addon, ownerId };
+      });
+      const lean = updated as unknown as AddonRecordLean;
+      if (!nextEnabled) this.registry.unregister(registrationId(lean));
+      else this.registerRecord(lean);
+      return this.toAdminDto(lean);
+    }
     if (!nextEnabled) {
       this.registry.unregister(registrationId(record));
     } else {
@@ -283,6 +348,12 @@ export class ExternalAddonsService implements OnApplicationBootstrap {
   async remove(id: string, ownerId: string | null = null): Promise<void> {
     const record = await this.loadRecord(id, ownerId);
     this.registry.unregister(registrationId(record));
+    if (ownerId && isValidObjectId(ownerId)) {
+      await this.personalData.mutatePersonal(ownerId, (personal) => {
+        personal.addons = personal.addons.filter((item) => String(item._id) !== id);
+      });
+      return;
+    }
     await this.addonModel.deleteOne({ _id: record._id }).exec();
   }
 
@@ -296,6 +367,25 @@ export class ExternalAddonsService implements OnApplicationBootstrap {
     }
     try {
       const { manifest, baseUrl } = await this.fetchManifest(manifestUrl);
+      if (ownerId && isValidObjectId(ownerId)) {
+        const updated = (await this.personalData.mutatePersonal(ownerId, (personal) => {
+          const addon = personal.addons.find((item) => String(item._id) === id);
+          if (!addon) throw new AppException('ADDON_NOT_FOUND', 404, 'Addon no encontrado');
+          addon.manifest = manifest as unknown as Record<string, unknown>;
+          addon.baseUrlEncrypted = this.encryption.encrypt(baseUrl);
+          addon.name = manifest.name;
+          addon.version = manifest.version;
+          addon.description = manifest.description;
+          addon.logo = manifest.logo ?? null;
+          addon.lastError = null;
+          addon.lastFetchedAt = new Date();
+          addon.updatedAt = new Date();
+          return { ...addon, ownerId };
+        })) as unknown as AddonRecordLean;
+        if (updated.enabled !== false) this.registerRecord(updated);
+        else this.registry.unregister(registrationId(updated));
+        return this.toAdminDto(updated);
+      }
       const updated = (await this.addonModel
         .findOneAndUpdate(
           { _id: record._id },
@@ -320,7 +410,19 @@ export class ExternalAddonsService implements OnApplicationBootstrap {
       return this.toAdminDto(updated);
     } catch (error) {
       const message = error instanceof Error ? error.message.slice(0, 300) : 'Error desconocido';
-      await this.addonModel.updateOne({ _id: record._id }, { $set: { lastError: message, lastFetchedAt: new Date() } }).exec();
+      if (ownerId && isValidObjectId(ownerId)) {
+        await this.personalData
+          .mutatePersonal(ownerId, (personal) => {
+            const addon = personal.addons.find((item) => String(item._id) === id);
+            if (!addon) return;
+            addon.lastError = message;
+            addon.lastFetchedAt = new Date();
+            addon.updatedAt = new Date();
+          })
+          .catch(() => undefined);
+      } else {
+        await this.addonModel.updateOne({ _id: record._id }, { $set: { lastError: message, lastFetchedAt: new Date() } }).exec();
+      }
       throw error;
     }
   }

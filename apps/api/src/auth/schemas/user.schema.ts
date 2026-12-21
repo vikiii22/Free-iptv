@@ -1,6 +1,7 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import type { HydratedDocument, Types } from 'mongoose';
 import { SchemaTypes } from 'mongoose';
+import { AddonRecord, EmbeddedAddonRecordSchema } from '../../addons/schemas/addon.schema.js';
 import { Category, EmbeddedCategorySchema } from '../../categories/schemas/category.schema.js';
 import { Channel, EmbeddedChannelSchema } from '../../channels/schemas/channel.schema.js';
 import { Source, EmbeddedSourceSchema } from '../../sources/schemas/source.schema.js';
@@ -94,6 +95,10 @@ export class User {
   @Prop({ type: [EmbeddedChannelSchema], default: [], select: false })
   channels: Channel[];
 
+  /** Addons externos personales instalados por el usuario. */
+  @Prop({ type: [EmbeddedAddonRecordSchema], default: [], select: false })
+  addons: AddonRecord[];
+
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -102,3 +107,4 @@ export type UserDocument = HydratedDocument<User>;
 export const UserSchema = SchemaFactory.createForClass(User);
 UserSchema.index({ 'sources._id': 1 });
 UserSchema.index({ 'channels._id': 1 });
+UserSchema.index({ 'addons._id': 1 });

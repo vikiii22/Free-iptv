@@ -1,6 +1,7 @@
 import { Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Types, type Model } from 'mongoose';
+import { AddonRecord } from '../addons/schemas/addon.schema.js';
 import { User } from '../auth/schemas/user.schema.js';
 import { Category } from '../categories/schemas/category.schema.js';
 import { Channel } from '../channels/schemas/channel.schema.js';
@@ -12,6 +13,7 @@ export interface PersonalData {
   sources: PersonalDoc[];
   categories: PersonalDoc[];
   channels: PersonalDoc[];
+  addons: PersonalDoc[];
 }
 
 export interface PersonalUserRecord {
@@ -21,10 +23,11 @@ export interface PersonalUserRecord {
   sources: PersonalDoc[];
   categories: PersonalDoc[];
   channels: PersonalDoc[];
+  addons: PersonalDoc[];
 }
 
 function emptyPersonal(): PersonalData {
-  return { sources: [], categories: [], channels: [] };
+  return { sources: [], categories: [], channels: [], addons: [] };
 }
 
 function cleanArray(value: unknown): PersonalDoc[] {
@@ -62,6 +65,7 @@ export class PersonalDataService implements OnApplicationBootstrap {
     @InjectModel(Source.name) private readonly sourceModel: Model<Source>,
     @InjectModel(Channel.name) private readonly channelModel: Model<Channel>,
     @InjectModel(Category.name) private readonly categoryModel: Model<Category>,
+    @InjectModel(AddonRecord.name) private readonly addonModel: Model<AddonRecord>,
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
@@ -69,7 +73,7 @@ export class PersonalDataService implements OnApplicationBootstrap {
       const migrated = await this.migrateLegacyPersonalData();
       if (migrated.users > 0) {
         this.logger.log(
-          `Datos personales migrados a users: ${migrated.sources} fuentes, ${migrated.categories} categorías, ${migrated.channels} canales (${migrated.users} usuarios)`,
+          `Datos personales migrados a users: ${migrated.sources} fuentes, ${migrated.categories} categorías, ${migrated.channels} canales, ${migrated.addons} addons (${migrated.users} usuarios)`,
         );
       }
     } catch (error) {
@@ -98,13 +102,14 @@ export class PersonalDataService implements OnApplicationBootstrap {
     if (!isValidObjectId(userId)) return emptyPersonal();
     const doc = await this.userModel.collection.findOne(
       { _id: new Types.ObjectId(userId) },
-      { projection: { sources: 1, categories: 1, channels: 1 } },
+      { projection: { sources: 1, categories: 1, channels: 1, addons: 1 } },
     );
     if (!doc) return emptyPersonal();
     return {
       sources: cleanArray((doc as PersonalDoc).sources),
       categories: cleanArray((doc as PersonalDoc).categories),
       channels: cleanArray((doc as PersonalDoc).channels),
+      addons: cleanArray((doc as PersonalDoc).addons),
     };
   }
 
@@ -124,6 +129,7 @@ export class PersonalDataService implements OnApplicationBootstrap {
             sources: personal.sources.map(storageDoc),
             categories: personal.categories.map(storageDoc),
             channels: personal.channels.map(storageDoc),
+            addons: personal.addons.map(storageDoc),
             updatedAt: new Date(),
           },
         },
@@ -145,7 +151,7 @@ export class PersonalDataService implements OnApplicationBootstrap {
   private async findUserByArrayElement(field: string, value: Types.ObjectId): Promise<PersonalUserRecord | null> {
     const doc = (await this.userModel.collection.findOne(
       { [field]: value },
-      { projection: { email: 1, username: 1, sources: 1, categories: 1, channels: 1 } },
+      { projection: { email: 1, username: 1, sources: 1, categories: 1, channels: 1, addons: 1 } },
     )) as PersonalDoc | null;
     if (!doc) return null;
     return {
@@ -155,14 +161,20 @@ export class PersonalDataService implements OnApplicationBootstrap {
       sources: cleanArray(doc.sources),
       categories: cleanArray(doc.categories),
       channels: cleanArray(doc.channels),
+      addons: cleanArray(doc.addons),
     };
+  }
+
+  async findUserByAddonId(addonId: string): Promise<PersonalUserRecord | null> {
+    if (!isValidObjectId(addonId)) return null;
+    return this.findUserByArrayElement('addons._id', new Types.ObjectId(addonId));
   }
 
   async listUsersWithPersonal(): Promise<PersonalUserRecord[]> {
     const docs = (await this.userModel.collection
       .find(
         {},
-        { projection: { email: 1, username: 1, sources: 1, categories: 1, channels: 1 } },
+        { projection: { email: 1, username: 1, sources: 1, categories: 1, channels: 1, addons: 1 } },
       )
       .toArray()) as PersonalDoc[];
     return docs
@@ -173,8 +185,15 @@ export class PersonalDataService implements OnApplicationBootstrap {
         sources: cleanArray(doc.sources),
         categories: cleanArray(doc.categories),
         channels: cleanArray(doc.channels),
+        addons: cleanArray(doc.addons),
       }))
-      .filter((user) => user.sources.length > 0 || user.categories.length > 0 || user.channels.length > 0);
+      .filter(
+        (user) =>
+          user.sources.length > 0 ||
+          user.categories.length > 0 ||
+          user.channels.length > 0 ||
+          user.addons.length > 0,
+      );
   }
 
   /**
@@ -186,21 +205,28 @@ export class PersonalDataService implements OnApplicationBootstrap {
     sources: number;
     categories: number;
     channels: number;
+    addons: number;
   }> {
-    const [legacySources, legacyChannels, legacyCategories] = await Promise.all([
+    const [legacySources, legacyChannels, legacyCategories, legacyAddons] = await Promise.all([
       this.sourceModel.collection.find({ ownerId: { $ne: null } }).toArray(),
       this.channelModel.collection.find({ ownerId: { $ne: null } }).toArray(),
       this.categoryModel.collection.find({ ownerId: { $ne: null } }).toArray(),
+      this.addonModel.collection.find({ ownerId: { $ne: null } }).toArray(),
     ]);
     const groups = new Map<
       string,
-      { sources: PersonalDoc[]; channels: PersonalDoc[]; categories: PersonalDoc[] }
+      {
+        sources: PersonalDoc[];
+        channels: PersonalDoc[];
+        categories: PersonalDoc[];
+        addons: PersonalDoc[];
+      }
     >();
     const groupFor = (ownerId: unknown) => {
       const key = String(ownerId);
       let group = groups.get(key);
       if (!group) {
-        group = { sources: [], channels: [], categories: [] };
+        group = { sources: [], channels: [], categories: [], addons: [] };
         groups.set(key, group);
       }
       return group;
@@ -213,6 +239,7 @@ export class PersonalDataService implements OnApplicationBootstrap {
     for (const source of legacySources as PersonalDoc[]) groupFor(source.ownerId).sources.push(strip(source));
     for (const channel of legacyChannels as PersonalDoc[]) groupFor(channel.ownerId).channels.push(strip(channel));
     for (const category of legacyCategories as PersonalDoc[]) groupFor(category.ownerId).categories.push(strip(category));
+    for (const addon of legacyAddons as PersonalDoc[]) groupFor(addon.ownerId).addons.push(strip(addon));
 
     let users = 0;
     for (const [userId, legacy] of groups) {
@@ -220,7 +247,7 @@ export class PersonalDataService implements OnApplicationBootstrap {
       const userOid = new Types.ObjectId(userId);
       const existing = (await this.userModel.collection.findOne(
         { _id: userOid },
-        { projection: { sources: 1, categories: 1, channels: 1 } },
+        { projection: { sources: 1, categories: 1, channels: 1, addons: 1 } },
       )) as PersonalDoc | null;
       if (!existing) continue;
       const merge = (current: unknown, incoming: PersonalDoc[]): PersonalDoc[] => {
@@ -232,9 +259,10 @@ export class PersonalDataService implements OnApplicationBootstrap {
       const sources = merge(existing.sources, legacy.sources);
       const categories = merge(existing.categories, legacy.categories);
       const channels = merge(existing.channels, legacy.channels);
+      const addons = merge(existing.addons, legacy.addons);
       await this.userModel.collection.updateOne(
         { _id: userOid },
-        { $set: { sources, categories, channels, updatedAt: new Date() } },
+        { $set: { sources, categories, channels, addons, updatedAt: new Date() } },
       );
       users += 1;
     }
@@ -254,12 +282,25 @@ export class PersonalDataService implements OnApplicationBootstrap {
         _id: { $in: (legacyCategories as PersonalDoc[]).map((doc) => doc._id) },
       });
     }
+    if (legacyAddons.length > 0) {
+      await this.addonModel.collection.deleteMany({
+        _id: { $in: (legacyAddons as PersonalDoc[]).map((doc) => doc._id) },
+      });
+    }
+
+    for (const field of ['sources', 'categories', 'channels', 'addons'] as const) {
+      await this.userModel.collection.updateMany(
+        { [field]: { $exists: false } },
+        { $set: { [field]: [] } },
+      );
+    }
 
     return {
       users,
       sources: legacySources.length,
       categories: legacyCategories.length,
       channels: legacyChannels.length,
+      addons: legacyAddons.length,
     };
   }
 }
