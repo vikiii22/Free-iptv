@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -59,6 +59,8 @@ export function LiveScreen(): React.JSX.Element {
   const { user, updateProfile } = useAuth();
   const queryClient = useQueryClient();
   const router = useRouter();
+  const params = useLocalSearchParams<{ channelId?: string }>();
+  const requestedChannelId = typeof params.channelId === 'string' ? params.channelId : null;
   const liveBufferSeconds = user?.playerSettings?.liveBufferSeconds ?? DEFAULT_LIVE_BUFFER_SECONDS;
   const handleLiveBufferChange = useCallback(
     (seconds: number): void => {
@@ -71,7 +73,7 @@ export function LiveScreen(): React.JSX.Element {
   const search = useDebouncedValue(searchInput, 250);
   const [categoryId, setCategoryId] = useState<string | null>(null);
   const [favoritesOnly, setFavoritesOnly] = useState(false);
-  const [preferredId, setPreferredId] = useState<string | null>(null);
+  const [preferredId, setPreferredId] = useState<string | null>(requestedChannelId);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [favoriteBusyId, setFavoriteBusyId] = useState<string | null>(null);
   const [favoriteError, setFavoriteError] = useState<string | null>(null);
@@ -106,12 +108,16 @@ export function LiveScreen(): React.JSX.Element {
   const channelsError = channelsQuery.error ? translateApiError(channelsQuery.error, t) : null;
 
   useEffect(() => {
+    if (requestedChannelId) {
+      setPreferredId(requestedChannelId);
+      return;
+    }
     AsyncStorage.getItem(LAST_CHANNEL_KEY)
       .then((value) => {
         if (value) setPreferredId(value);
       })
       .catch(() => undefined);
-  }, []);
+  }, [requestedChannelId]);
 
   useEffect(() => {
     if (channels.length === 0) {

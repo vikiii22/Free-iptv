@@ -13,10 +13,11 @@ import type { LivePlayerProps } from './player.types';
  * Reproductor nativo (Android/iOS/Android TV) basado en expo-video.
  * En web se usa LivePlayer.web.tsx (hls.js + controles propios).
  */
-export function LivePlayer({ src, title, live = true, bufferSeconds: bufferSecondsProp, onBufferSecondsChange, onPlaying, onError }: LivePlayerProps): React.JSX.Element {
+export function LivePlayer({ src, title, live = true, startMuted = false, bufferSeconds: bufferSecondsProp, onBufferSecondsChange, onPlaying, onError }: LivePlayerProps): React.JSX.Element {
   const { t } = useI18n();
   const player = useVideoPlayer(src, (instance) => {
     instance.loop = false;
+    instance.muted = startMuted;
     instance.play();
   });
 

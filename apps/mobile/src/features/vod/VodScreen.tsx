@@ -4,7 +4,15 @@ import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { translateApiError } from '@/api/errors';
-import { fetchAddonCatalog, fetchAddons, type AddonCatalogItem } from '@/api/addons';
+import {
+  addonCatalogItemToFavoriteInput,
+  addonFavoriteKey,
+  fetchAddonCatalog,
+  fetchAddonFavorites,
+  fetchAddons,
+  setAddonFavorite,
+  type AddonCatalogItem,
+} from '@/api/addons';
 import type { VodCard as VodCardType } from '@/api/types';
 import { fetchVodCatalog, setVodFavorite } from '@/api/vod';
 import { Banner } from '@/components/ui/Banner';
@@ -12,6 +20,7 @@ import { Button } from '@/components/ui/Button';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { Text } from '@/components/ui/Text';
 import { TextField } from '@/components/ui/TextField';
+import { addonDetailRoute } from '@/features/addons/addonNavigation';
 import { AddonVodCard } from '@/features/vod/AddonVodCard';
 import { AddonsManager } from '@/features/addons/AddonsManager';
 import { VodCard } from '@/features/vod/VodCard';
@@ -182,7 +191,10 @@ interface AddonCatalogRailProps {
   railCardWidth: number;
   compact: boolean;
   eager?: boolean;
+  favoriteKeys: Set<string>;
+  favoriteBusyKey: string | null;
   onOpen: (item: AddonCatalogItem) => void;
+  onToggleFavorite: (item: AddonCatalogItem) => void;
   onStats: (key: string, stats: CatalogStats) => void;
 }
 
@@ -196,7 +208,10 @@ function AddonCatalogRail({
   railCardWidth,
   compact,
   eager = false,
+  favoriteKeys,
+  favoriteBusyKey,
   onOpen,
+  onToggleFavorite,
   onStats,
 }: AddonCatalogRailProps): React.JSX.Element | null {
   const { colors, radii } = useTheme();
@@ -358,14 +373,20 @@ function AddonCatalogRail({
       ) : (
         <>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.railContent}>
-            {filteredItems.map((item) => (
-              <AddonVodCard
-                key={`${item.addonId}:${item.type}:${item.id}`}
-                item={item}
-                width={railCardWidth}
-                onOpen={() => onOpen(item)}
-              />
-            ))}
+            {filteredItems.map((item) => {
+              const favoriteKey = addonFavoriteKey(item);
+              return (
+                <AddonVodCard
+                  key={favoriteKey}
+                  item={item}
+                  width={railCardWidth}
+                  onOpen={() => onOpen(item)}
+                  isFavorite={favoriteKeys.has(favoriteKey)}
+                  favoriteBusy={favoriteBusyKey === favoriteKey}
+                  onToggleFavorite={() => onToggleFavorite(item)}
+                />
+              );
+            })}
           </ScrollView>
           {query.hasNextPage ? (
             <View style={styles.loadMore}>
@@ -409,6 +430,7 @@ export function VodScreen(): React.JSX.Element {
   const [draftFilters, setDraftFilters] = useState<FilterDraft>(DEFAULT_FILTER_DRAFT);
   const [catalogStats, setCatalogStats] = useState<Record<string, CatalogStats>>({});
   const [favoriteBusyId, setFavoriteBusyId] = useState<string | null>(null);
+  const [addonFavoriteBusyKey, setAddonFavoriteBusyKey] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [showAddonManager, setShowAddonManager] = useState(false);
 
@@ -436,6 +458,16 @@ export function VodScreen(): React.JSX.Element {
     refetchOnMount: 'always',
     retry: 1,
   });
+  const addonFavoritesQuery = useQuery({
+    queryKey: ['addons', 'favorites'],
+    queryFn: fetchAddonFavorites,
+    staleTime: 30_000,
+    retry: 1,
+  });
+  const favoriteAddonKeys = useMemo(
+    () => new Set((addonFavoritesQuery.data?.items ?? []).map((item) => addonFavoriteKey(item))),
+    [addonFavoritesQuery.data],
+  );
 
   const externalCatalogs = useMemo<ExternalCatalog[]>(() => {
     const list: ExternalCatalog[] = [];
@@ -680,22 +712,7 @@ export function VodScreen(): React.JSX.Element {
 
   const openAddonItem = useCallback(
     (item: AddonCatalogItem): void => {
-      router.push({
-        pathname: '/addons',
-        params: {
-          from: 'vod',
-          type: item.type,
-          id: item.id,
-          imdbId: item.imdbId ?? '',
-          addonId: item.addonId,
-          addonName: item.addonName,
-          name: item.name,
-          poster: item.poster ?? '',
-          description: item.description ?? '',
-          releaseInfo: item.releaseInfo ?? '',
-          genres: (item.genres ?? []).join('|'),
-        },
-      } as never);
+      router.push(addonDetailRoute(item) as never);
     },
     [router],
   );
@@ -719,6 +736,31 @@ export function VodScreen(): React.JSX.Element {
       }
     },
     [favoriteBusyId, queryClient, t],
+  );
+
+  const toggleAddonFavorite = useCallback(
+    async (item: AddonCatalogItem): Promise<void> => {
+      if (addonFavoriteBusyKey) return;
+      const input = addonCatalogItemToFavoriteInput(item);
+      if (!input) return;
+      const key = addonFavoriteKey(item);
+      setActionError(null);
+      setAddonFavoriteBusyKey(key);
+      try {
+        await setAddonFavorite(input, !favoriteAddonKeys.has(key));
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ['vod'] }),
+          queryClient.invalidateQueries({ queryKey: ['home'] }),
+          queryClient.invalidateQueries({ queryKey: ['my-list'] }),
+          queryClient.invalidateQueries({ queryKey: ['addons', 'favorites'] }),
+        ]);
+      } catch (error) {
+        setActionError(translateApiError(error, t));
+      } finally {
+        setAddonFavoriteBusyKey(null);
+      }
+    },
+    [addonFavoriteBusyKey, favoriteAddonKeys, queryClient, t],
   );
 
   const railSkeleton = (
@@ -898,7 +940,10 @@ export function VodScreen(): React.JSX.Element {
               railCardWidth={railCardWidth}
               compact={compact}
               eager={Boolean(search)}
+              favoriteKeys={favoriteAddonKeys}
+              favoriteBusyKey={addonFavoriteBusyKey}
               onOpen={openAddonItem}
+              onToggleFavorite={(item) => void toggleAddonFavorite(item)}
               onStats={handleCatalogStats}
             />
           ))}

@@ -273,9 +273,10 @@ export class VodService {
       user.id,
       mediaDocs.map((media) => String(media._id)),
     );
-    const [continueWatching, history] = await Promise.all([
+    const [continueWatching, history, addons] = await Promise.all([
       this.playbackSessions.getContinueWatching(user.id, 12),
       this.playbackSessions.getHistory(user.id, 20),
+      this.favoritesService.getFavoriteAddons(user.id),
     ]);
     const media: VodCardDto[] = mediaDocs.map((item) =>
       toVodCard(item, {
@@ -291,6 +292,7 @@ export class VodService {
         logo: channel.logo ?? null,
       })),
       media,
+      addons,
       continueWatching,
       history,
     };

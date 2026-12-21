@@ -4,12 +4,14 @@ import { isValidObjectId, Types, type Model } from 'mongoose';
 import type { AuthUser } from '../auth/auth.types.js';
 import { AppException } from '../common/app-exception.js';
 import { FavoritesService } from '../favorites/favorites.service.js';
+import { ChannelsService } from '../channels/channels.service.js';
 import type {
   CreateHeroSlideDto,
   CreateHomeRowDto,
   HeroSlideAdminDto,
   HeroSlideListDto,
   HomeHeroDto,
+  HomeRecentChannelDto,
   HomeResponseDto,
   HomeRowAdminDto,
   HomeRowDto,
@@ -90,7 +92,51 @@ export class HomeService {
     @InjectModel(PlaybackSession.name) private readonly sessionModel: Model<PlaybackSession>,
     private readonly favoritesService: FavoritesService,
     private readonly playbackSessions: PlaybackSessionsService,
+    private readonly channelsService: ChannelsService,
   ) {}
+
+  private async recentWatchedChannels(userId: string): Promise<HomeRecentChannelDto[]> {
+    if (!isValidObjectId(userId)) return [];
+    const sessions = (await this.sessionModel
+      .find({ userId: new Types.ObjectId(userId), kind: 'live', channelId: { $ne: null } })
+      .sort({ lastHeartbeatAt: -1, updatedAt: -1 })
+      .limit(100)
+      .select('channelId lastHeartbeatAt updatedAt createdAt')
+      .lean()
+      .exec()) as unknown as Array<{
+      channelId?: unknown;
+      lastHeartbeatAt?: Date | string;
+      updatedAt?: Date | string;
+      createdAt?: Date | string;
+    }>;
+    const watchedAt = new Map<string, Date>();
+    for (const session of sessions) {
+      if (!session.channelId) continue;
+      const id = String(session.channelId);
+      if (watchedAt.has(id)) continue;
+      const raw = session.lastHeartbeatAt ?? session.updatedAt ?? session.createdAt ?? new Date();
+      const date = raw instanceof Date ? raw : new Date(raw);
+      watchedAt.set(id, Number.isNaN(date.getTime()) ? new Date() : date);
+      if (watchedAt.size >= 10) break;
+    }
+    const orderedIds = [...watchedAt.keys()];
+    if (orderedIds.length === 0) return [];
+    const channels = await this.channelsService.getChannelsByIdsForUser(userId, orderedIds, {
+      available: true,
+      isVisible: true,
+    });
+    const byId = new Map(channels.map((channel) => [String(channel._id), channel]));
+    return orderedIds
+      .map((id) => byId.get(id))
+      .filter((channel): channel is NonNullable<typeof channel> => Boolean(channel))
+      .map((channel) => ({
+        id: String(channel._id),
+        number: Number(channel.number) || 0,
+        name: String(channel.name ?? ''),
+        logo: channel.logo ?? null,
+        lastWatchedAt: (watchedAt.get(String(channel._id)) ?? new Date()).toISOString(),
+      }));
+  }
 
   private async loadVisibleMedia(ids: string[]): Promise<MediaLike[]> {
     const valid = [...new Set(ids.filter((id) => isValidObjectId(id)))];
@@ -150,10 +196,11 @@ export class HomeService {
   }
 
   async getHome(user: AuthUser): Promise<HomeResponseDto> {
-    const [slides, configuredRows, favorites] = await Promise.all([
+    const [slides, configuredRows, favorites, recentChannels] = await Promise.all([
       this.heroModel.find({ active: true }).sort({ order: 1, createdAt: 1, _id: 1 }).lean().exec() as unknown as Promise<HeroSlideLean[]>,
       this.rowModel.find({ active: true }).sort({ order: 1, createdAt: 1, _id: 1 }).lean().exec() as unknown as Promise<HomeRowLean[]>,
       this.favoritesService.getFavoriteIds(user.id, 'media'),
+      this.recentWatchedChannels(user.id),
     ]);
 
     let hero: HomeHeroDto[] = [];
@@ -281,10 +328,18 @@ export class HomeService {
         if (autoFavorites) rows.push(autoFavorites);
       }
     } else {
-      const [autoContinue, autoFavorites] = await Promise.all([makeAutoContinueRow(), makeAutoFavoritesRow()]);
+      // Inicio por defecto: hasta 3 filas VOD (seguir viendo, tendencias y recientes).
+      const [autoContinue, trending, recentDocs] = await Promise.all([
+        makeAutoContinueRow(),
+        this.trendingMedia(10),
+        this.mediaModel
+          .find({ available: true, isVisible: true })
+          .sort({ addedAt: -1, _id: -1 })
+          .limit(12)
+          .lean()
+          .exec() as unknown as Promise<MediaLike[]>,
+      ]);
       if (autoContinue) rows.push(autoContinue);
-      if (autoFavorites) rows.push(autoFavorites);
-      const trending = await this.trendingMedia(10);
       if (trending.length > 0) {
         rows.push({
           id: 'auto:trending',
@@ -293,44 +348,17 @@ export class HomeService {
           items: await this.cardsForMedia(user.id, trending, favorites, { ranked: true }),
         });
       }
-      const recent = (await this.mediaModel
-        .find({ available: true, isVisible: true })
-        .sort({ addedAt: -1, _id: -1 })
-        .limit(12)
-        .lean()
-        .exec()) as unknown as MediaLike[];
-      if (recent.length > 0) {
+      if (recentDocs.length > 0) {
         rows.push({
           id: 'auto:recent',
           title: 'Añadidas recientemente',
           type: 'recent',
-          items: await this.cardsForMedia(user.id, recent, favorites),
+          items: await this.cardsForMedia(user.id, recentDocs, favorites),
         });
-      }
-      const genreFacets = (await this.mediaModel.distinct('genres', { available: true, isVisible: true }).exec()) as unknown[];
-      const topGenres = genreFacets
-        .filter((genre): genre is string => typeof genre === 'string' && genre.trim().length > 0)
-        .sort((a, b) => a.localeCompare(b, 'es'))
-        .slice(0, 3);
-      for (const genre of topGenres) {
-        const docs = (await this.mediaModel
-          .find({ available: true, isVisible: true, genres: genre })
-          .sort({ popularity: -1, addedAt: -1, _id: 1 })
-          .limit(12)
-          .lean()
-          .exec()) as unknown as MediaLike[];
-        if (docs.length > 0) {
-          rows.push({
-            id: `auto:genre:${genre}`,
-            title: genre,
-            type: 'genre',
-            items: await this.cardsForMedia(user.id, docs, favorites),
-          });
-        }
       }
     }
 
-    return { hero, rows };
+    return { hero, recentChannels, rows };
   }
 
   // ── Admin: hero y filas ────────────────────────────────────────────────

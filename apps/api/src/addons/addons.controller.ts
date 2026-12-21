@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Put, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import type { AuthUser } from '../auth/auth.types.js';
 import { CurrentUser } from '../common/decorators.js';
@@ -6,6 +6,7 @@ import type { AddonCatalogItemDto } from './dto/addon.dto.js';
 import {
   AddonCatalogQueryDto,
   AddonCatalogResponseDto,
+  AddonFavoriteListDto,
   AddonListDto,
   AddonMetaQueryDto,
   AddonPlaybackDto,
@@ -15,19 +16,54 @@ import {
   AddonStreamsResponseDto,
   AddonSubtitleCuesDto,
   AddonSubtitleQueryDto,
+  SetAddonFavoriteDto,
 } from './dto/addon.dto.js';
 import { ExternalAddonsService } from './external-addons.service.js';
+import { FavoritesService } from '../favorites/favorites.service.js';
 
 @ApiTags('addons')
 @ApiBearerAuth()
 @Controller('addons')
 export class AddonsController {
-  constructor(private readonly addonsService: ExternalAddonsService) {}
+  constructor(
+    private readonly addonsService: ExternalAddonsService,
+    private readonly favoritesService: FavoritesService,
+  ) {}
 
   @Get()
   @ApiOkResponse({ type: AddonListDto })
   async list(@CurrentUser() user: AuthUser): Promise<AddonListDto> {
     return { items: await this.addonsService.listPublic(user.id) };
+  }
+
+  @Get('favorites')
+  @ApiOkResponse({ type: AddonFavoriteListDto })
+  async favorites(@CurrentUser() user: AuthUser): Promise<AddonFavoriteListDto> {
+    return { items: await this.favoritesService.getFavoriteAddons(user.id) };
+  }
+
+  @Put('favorite')
+  @ApiOkResponse({ description: 'Estado de favorito actualizado' })
+  async setFavorite(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: SetAddonFavoriteDto,
+  ): Promise<{ favorite: boolean }> {
+    const favorite = await this.favoritesService.setAddonFavorite(
+      user.id,
+      {
+        addonId: dto.addonId,
+        addonName: dto.addonName,
+        type: dto.type,
+        id: dto.id,
+        name: dto.name,
+        poster: dto.poster ?? null,
+        description: dto.description ?? null,
+        releaseInfo: dto.releaseInfo ?? null,
+        genres: dto.genres ?? [],
+      },
+      dto.favorite,
+    );
+    return { favorite };
   }
 
   @Get('catalog')

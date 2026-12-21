@@ -32,8 +32,17 @@ export class HomeRowDto {
   @ApiProperty({ type: [VodCardDto] }) items: VodCardDto[];
 }
 
+export class HomeRecentChannelDto {
+  @ApiProperty() id: string;
+  @ApiProperty() number: number;
+  @ApiProperty() name: string;
+  @ApiPropertyOptional({ nullable: true, type: String }) logo: string | null;
+  @ApiProperty({ format: 'date-time' }) lastWatchedAt: string;
+}
+
 export class HomeResponseDto {
   @ApiProperty({ type: [HomeHeroDto] }) hero: HomeHeroDto[];
+  @ApiProperty({ type: [HomeRecentChannelDto] }) recentChannels: HomeRecentChannelDto[];
   @ApiProperty({ type: [HomeRowDto] }) rows: HomeRowDto[];
 }
 

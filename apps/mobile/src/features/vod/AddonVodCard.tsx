@@ -13,9 +13,19 @@ interface AddonVodCardProps {
   item: AddonCatalogItem;
   width: number;
   onOpen: () => void;
+  isFavorite?: boolean;
+  onToggleFavorite?: () => void;
+  favoriteBusy?: boolean;
 }
 
-export function AddonVodCard({ item, width, onOpen }: AddonVodCardProps): React.JSX.Element {
+export function AddonVodCard({
+  item,
+  width,
+  onOpen,
+  isFavorite = false,
+  onToggleFavorite,
+  favoriteBusy = false,
+}: AddonVodCardProps): React.JSX.Element {
   const { colors, radii } = useTheme();
   const { t } = useI18n();
   const [imageFailed, setImageFailed] = useState(false);
@@ -89,6 +99,31 @@ export function AddonVodCard({ item, width, onOpen }: AddonVodCardProps): React.
             {t('vod.info')}
           </Text>
         </Pressable>
+        {onToggleFavorite ? (
+          <Pressable
+            testID={`vod-addon-favorite-${item.addonId}-${item.id}`}
+            accessibilityRole="button"
+            accessibilityLabel={isFavorite ? t('vod.favoriteRemove') : t('vod.favoriteAdd')}
+            accessibilityState={{ selected: isFavorite, disabled: favoriteBusy }}
+            disabled={favoriteBusy}
+            onPress={onToggleFavorite}
+            style={({ pressed }) => [
+              styles.iconButton,
+              {
+                borderColor: colors.border,
+                backgroundColor: colors.surface,
+                borderRadius: radii.pill,
+                opacity: pressed || favoriteBusy ? 0.7 : 1,
+              },
+            ]}
+          >
+            <Ionicons
+              name={isFavorite ? 'bookmark' : 'bookmark-outline'}
+              size={15}
+              color={isFavorite ? colors.accent : colors.text}
+            />
+          </Pressable>
+        ) : null}
       </View>
     </View>
   );
@@ -115,5 +150,12 @@ const styles = StyleSheet.create({
     gap: 5,
     paddingHorizontal: 10,
     paddingVertical: 5,
+  },
+  iconButton: {
+    width: 30,
+    height: 30,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
   },
 });

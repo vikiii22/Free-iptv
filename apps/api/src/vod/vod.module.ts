@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { AuthModule } from '../auth/auth.module.js';
+import { ChannelsModule } from '../channels/channels.module.js';
 import { Channel, ChannelSchema } from '../channels/schemas/channel.schema.js';
 import { FavoritesModule } from '../favorites/favorites.module.js';
 import { ProxyModule } from '../proxy/proxy.module.js';
@@ -26,6 +27,7 @@ import { VodService } from './vod.service.js';
 @Module({
   imports: [
     AuthModule,
+    ChannelsModule,
     FavoritesModule,
     ProxyModule,
     PlansModule,

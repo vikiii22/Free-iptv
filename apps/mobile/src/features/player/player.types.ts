@@ -4,6 +4,7 @@ export interface LivePlayerProps {
   transport?: 'hls' | 'mpegts';
   title?: string;
   live?: boolean;
+  startMuted?: boolean;
   bufferSeconds?: number;
   onBufferSecondsChange?: (seconds: number) => void;
   onPlaying?: () => void;

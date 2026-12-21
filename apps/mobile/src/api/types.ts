@@ -232,9 +232,23 @@ export interface MyListChannel {
   logo: string | null;
 }
 
+export interface MyListAddonFavorite {
+  id: string;
+  addonId: string;
+  addonName: string;
+  type: string;
+  name: string;
+  poster: string | null;
+  description: string | null;
+  releaseInfo: string | null;
+  genres: string[];
+  createdAt: string;
+}
+
 export interface MyListResponse {
   channels: MyListChannel[];
   media: VodCard[];
+  addons: MyListAddonFavorite[];
   continueWatching: ContinueWatchingItem[];
   history: HistoryItem[];
 }
@@ -257,7 +271,16 @@ export interface HomeRow {
 
 export interface HomeResponse {
   hero: HomeHero[];
+  recentChannels: HomeRecentChannel[];
   rows: HomeRow[];
+}
+
+export interface HomeRecentChannel {
+  id: string;
+  number: number;
+  name: string;
+  logo: string | null;
+  lastWatchedAt: string;
 }
 
 export interface PlaybackSession {

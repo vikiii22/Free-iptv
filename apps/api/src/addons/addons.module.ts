@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { ChannelsModule } from '../channels/channels.module.js';
 import { Channel, ChannelSchema } from '../channels/schemas/channel.schema.js';
+import { FavoritesModule } from '../favorites/favorites.module.js';
 import { ProxyModule } from '../proxy/proxy.module.js';
 import { AddonRegistry } from './addon.registry.js';
 import { AddonsController } from './addons.controller.js';
@@ -15,6 +16,7 @@ import { AddonRecord, AddonRecordSchema } from './schemas/addon.schema.js';
 @Module({
   imports: [
     ChannelsModule,
+    FavoritesModule,
     ProxyModule,
     MongooseModule.forFeature([
       { name: Channel.name, schema: ChannelSchema },

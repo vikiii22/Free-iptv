@@ -2,15 +2,19 @@ import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  addonCatalogItemToFavoriteInput,
+  addonFavoriteKey,
   fetchAddonCatalog,
+  fetchAddonFavorites,
   fetchAddonMeta,
   fetchAddonPlaybackMetadata,
   fetchAddons,
   fetchAddonStreams,
   fetchAddonSubtitleCues,
   requestAddonPlayback,
+  setAddonFavorite,
   type AddonCatalogDescriptor,
   type AddonCatalogItem,
   type AddonPlaybackTicket,
@@ -58,6 +62,7 @@ export function AddonsScreen(): React.JSX.Element {
   const { t } = useI18n();
   const { colors, radii } = useTheme();
   const router = useRouter();
+  const queryClient = useQueryClient();
   const params = useLocalSearchParams<{
     from?: string;
     type?: string;
@@ -94,6 +99,17 @@ export function AddonsScreen(): React.JSX.Element {
   }, [params.id, params.imdbId, params.type, params.addonId, params.addonName, params.name, params.poster, params.description, params.releaseInfo, params.genres]);
 
   const addonsQuery = useQuery({ queryKey: ['addons', 'list'], queryFn: fetchAddons, staleTime: 30_000 });
+  const favoritesQuery = useQuery({
+    queryKey: ['addons', 'favorites'],
+    queryFn: fetchAddonFavorites,
+    staleTime: 30_000,
+  });
+  const favoriteAddonKeys = useMemo(
+    () => new Set((favoritesQuery.data?.items ?? []).map((item) => addonFavoriteKey(item))),
+    [favoritesQuery.data],
+  );
+  const [favoriteBusy, setFavoriteBusy] = useState(false);
+  const [favoriteError, setFavoriteError] = useState<string | null>(null);
   const [selectedChoice, setSelectedChoice] = useState<string | null>(null);
   const [searchInput, setSearchInput] = useState('');
   const search = useDebouncedValue(searchInput.trim(), 300);
@@ -234,6 +250,41 @@ export function AddonsScreen(): React.JSX.Element {
     setSeasonNumber(firstSeason);
     setSelectedVideo(firstEpisode);
   }, [meta, seasonNumber, seasons, selectedItem, selectedVideo, seriesVideos]);
+
+  const selectedFavoriteItem = useMemo<AddonCatalogItem | null>(() => {
+    if (!selectedItem) return null;
+    return {
+      ...selectedItem,
+      name: meta?.name ?? selectedItem.name,
+      poster: meta?.poster ?? selectedItem.poster ?? null,
+      description: meta?.description ?? selectedItem.description ?? null,
+      releaseInfo: meta?.releaseInfo ?? selectedItem.releaseInfo ?? null,
+      genres: meta?.genres ?? selectedItem.genres,
+    };
+  }, [meta, selectedItem]);
+  const selectedFavoriteKey = selectedFavoriteItem ? addonFavoriteKey(selectedFavoriteItem) : null;
+  const selectedIsFavorite = Boolean(selectedFavoriteKey && favoriteAddonKeys.has(selectedFavoriteKey));
+
+  const toggleSelectedFavorite = useCallback(async (): Promise<void> => {
+    if (!selectedFavoriteItem || favoriteBusy) return;
+    const input = addonCatalogItemToFavoriteInput(selectedFavoriteItem);
+    if (!input) return;
+    setFavoriteError(null);
+    setFavoriteBusy(true);
+    try {
+      await setAddonFavorite(input, !selectedIsFavorite);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['addons', 'favorites'] }),
+        queryClient.invalidateQueries({ queryKey: ['my-list'] }),
+        queryClient.invalidateQueries({ queryKey: ['home'] }),
+        queryClient.invalidateQueries({ queryKey: ['vod'] }),
+      ]);
+    } catch (error) {
+      setFavoriteError(translateApiError(error, t));
+    } finally {
+      setFavoriteBusy(false);
+    }
+  }, [favoriteBusy, queryClient, selectedFavoriteItem, selectedIsFavorite, t]);
 
   const resolvedImdbId = meta?.imdbId?.trim() || selectedItem?.imdbId?.trim() || null;
   const episodeStreamId = selectedVideo
@@ -500,7 +551,19 @@ export function AddonsScreen(): React.JSX.Element {
               }}
             />
             <Text variant="h3" style={{ flex: 1 }} numberOfLines={2}>{meta?.name ?? selectedItem.name}</Text>
+            {selectedFavoriteItem && (selectedFavoriteItem.type === 'movie' || selectedFavoriteItem.type === 'series') ? (
+              <Button
+                testID="addon-meta-favorite"
+                label={selectedIsFavorite ? t('vod.favoriteRemove') : t('vod.favoriteAdd')}
+                icon={selectedIsFavorite ? 'bookmark' : 'bookmark-outline'}
+                size="sm"
+                variant="secondary"
+                loading={favoriteBusy}
+                onPress={() => void toggleSelectedFavorite()}
+              />
+            ) : null}
           </View>
+          {favoriteError ? <Banner kind="error" message={favoriteError} /> : null}
           {metaQuery.isLoading && !isSeries ? <ActivityIndicator color={colors.accent} /> : null}
           {metaError ? (
             <View style={{ gap: 8 }}>

@@ -20,7 +20,7 @@ interface QualityLevel {
 
 const KEYFRAMES = `@keyframes jv-spin { to { transform: rotate(360deg); } }`;
 
-export function LivePlayer({ src, fallbackSrc, transport = 'hls', title, live = true, bufferSeconds: bufferSecondsProp, onBufferSecondsChange, onPlaying, onError }: LivePlayerProps): React.JSX.Element {
+export function LivePlayer({ src, fallbackSrc, transport = 'hls', title, live = true, startMuted = false, bufferSeconds: bufferSecondsProp, onBufferSecondsChange, onPlaying, onError }: LivePlayerProps): React.JSX.Element {
   const { colors, radii } = useTheme();
   const { t } = useI18n();
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -36,7 +36,7 @@ export function LivePlayer({ src, fallbackSrc, transport = 'hls', title, live = 
 
   const [loading, setLoading] = useState(true);
   const [playing, setPlaying] = useState(false);
-  const [muted, setMuted] = useState(false);
+  const [muted, setMuted] = useState(Boolean(startMuted));
   const [volume, setVolume] = useState(1);
   const [levels, setLevels] = useState<QualityLevel[]>([]);
   const [quality, setQuality] = useState(-1);
@@ -138,6 +138,9 @@ export function LivePlayer({ src, fallbackSrc, transport = 'hls', title, live = 
     const video = videoRef.current;
     if (!video) return;
 
+    video.muted = Boolean(startMuted);
+    setMuted(Boolean(startMuted));
+    setVolume(1);
     setLoading(true);
     setPlaying(false);
     setNeedsInteraction(false);
@@ -439,7 +442,7 @@ export function LivePlayer({ src, fallbackSrc, transport = 'hls', title, live = 
         mpegPlayer = null;
       }
     };
-  }, [src, fallbackSrc, transcoding, transport]);
+  }, [src, fallbackSrc, transcoding, transport, startMuted]);
 
   useEffect(() => {
     const onFullscreenChange = (): void => setFullscreen(Boolean(document.fullscreenElement));

@@ -3,15 +3,23 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import React, { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import {
+  addonCatalogItemToFavoriteInput,
+  addonFavoriteKey,
+  setAddonFavorite,
+  type AddonCatalogItem,
+} from '@/api/addons';
 import { translateApiError } from '@/api/errors';
 import { setLiveChannelFavorite } from '@/api/live';
-import type { HistoryItem, MyListChannel, VodCard as VodCardType } from '@/api/types';
+import type { HistoryItem, MyListAddonFavorite, MyListChannel, VodCard as VodCardType } from '@/api/types';
 import { fetchMyList, setVodFavorite } from '@/api/vod';
 import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { Text } from '@/components/ui/Text';
+import { addonDetailRoute } from '@/features/addons/addonNavigation';
 import { ChannelLogo } from '@/features/live/ChannelLogo';
+import { AddonVodCard } from '@/features/vod/AddonVodCard';
 import { VodCard } from '@/features/vod/VodCard';
 import { useI18n } from '@/i18n';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -51,6 +59,7 @@ export function MyListScreen(): React.JSX.Element {
       queryClient.invalidateQueries({ queryKey: ['my-list'] }),
       queryClient.invalidateQueries({ queryKey: ['home'] }),
       queryClient.invalidateQueries({ queryKey: ['vod'] }),
+      queryClient.invalidateQueries({ queryKey: ['addons', 'favorites'] }),
       queryClient.invalidateQueries({ queryKey: ['live', 'channels'] }),
     ]);
   }, [queryClient]);
@@ -80,6 +89,33 @@ export function MyListScreen(): React.JSX.Element {
     [busyId, invalidate, t],
   );
 
+  const openAddon = useCallback(
+    (item: AddonCatalogItem): void => {
+      router.push(addonDetailRoute(item) as never);
+    },
+    [router],
+  );
+
+  const removeAddonFavorite = useCallback(
+    async (item: AddonCatalogItem): Promise<void> => {
+      const key = `addon:${addonFavoriteKey(item)}`;
+      if (busyId) return;
+      const input = addonCatalogItemToFavoriteInput(item);
+      if (!input) return;
+      setActionError(null);
+      setBusyId(key);
+      try {
+        await setAddonFavorite(input, false);
+        await invalidate();
+      } catch (error) {
+        setActionError(translateApiError(error, t));
+      } finally {
+        setBusyId(null);
+      }
+    },
+    [busyId, invalidate, t],
+  );
+
   const removeChannelFavorite = useCallback(
     async (channel: MyListChannel): Promise<void> => {
       if (busyId) return;
@@ -97,9 +133,11 @@ export function MyListScreen(): React.JSX.Element {
     [busyId, invalidate, t],
   );
 
+  const addonFavorites = data?.addons ?? [];
   const totalItems =
     (data?.channels.length ?? 0) +
     (data?.media.length ?? 0) +
+    addonFavorites.length +
     (data?.continueWatching.length ?? 0) +
     (data?.history.length ?? 0);
 
@@ -253,6 +291,28 @@ export function MyListScreen(): React.JSX.Element {
               </View>
             ) : null}
 
+            {addonFavorites.length > 0 ? (
+              <View style={{ gap: 10 }} testID="my-list-addons">
+                <Text variant="h2">{t('myList.addons')}</Text>
+                <View style={styles.grid}>
+                  {addonFavorites.map((item: MyListAddonFavorite) => {
+                    const key = `addon:${addonFavoriteKey(item)}`;
+                    return (
+                      <AddonVodCard
+                        key={addonFavoriteKey(item)}
+                        item={item}
+                        width={cardWidth}
+                        onOpen={() => openAddon(item)}
+                        isFavorite
+                        favoriteBusy={busyId === key}
+                        onToggleFavorite={() => void removeAddonFavorite(item)}
+                      />
+                    );
+                  })}
+                </View>
+              </View>
+            ) : null}
+
             {data.channels.length > 0 ? (
               <View style={{ gap: 10 }} testID="my-list-channels">
                 <Text variant="h2">{t('myList.channels')}</Text>
@@ -280,7 +340,7 @@ export function MyListScreen(): React.JSX.Element {
                         icon="tv-outline"
                         size="sm"
                         variant="secondary"
-                        onPress={() => router.push('/live' as never)}
+                        onPress={() => router.push(`/live?channelId=${encodeURIComponent(channel.id)}` as never)}
                       />
                       <Pressable
                         testID={`my-list-channel-remove-${channel.id}`}

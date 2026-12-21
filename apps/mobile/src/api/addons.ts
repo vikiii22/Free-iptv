@@ -44,6 +44,61 @@ export interface AddonCatalogItem {
   rating?: string | null;
 }
 
+export interface AddonFavorite {
+  id: string;
+  addonId: string;
+  addonName: string;
+  type: string;
+  name: string;
+  poster: string | null;
+  description: string | null;
+  releaseInfo: string | null;
+  genres: string[];
+  createdAt: string;
+}
+
+export interface AddonFavoriteInput {
+  addonId: string;
+  addonName: string;
+  type: 'movie' | 'series';
+  id: string;
+  name: string;
+  poster?: string | null;
+  description?: string | null;
+  releaseInfo?: string | null;
+  genres?: string[];
+}
+
+export function addonFavoriteKey(item: { addonId: string; type: string; id: string }): string {
+  return `${item.addonId}:${item.type}:${item.id}`;
+}
+
+export function fetchAddonFavorites(): Promise<{ items: AddonFavorite[] }> {
+  return apiFetch('/addons/favorites');
+}
+
+export function setAddonFavorite(
+  item: AddonFavoriteInput,
+  favorite: boolean,
+): Promise<{ favorite: boolean }> {
+  return apiFetch('/addons/favorite', { method: 'PUT', body: { ...item, favorite } });
+}
+
+export function addonCatalogItemToFavoriteInput(item: AddonCatalogItem): AddonFavoriteInput | null {
+  if (item.type !== 'movie' && item.type !== 'series') return null;
+  return {
+    addonId: item.addonId,
+    addonName: item.addonName,
+    type: item.type,
+    id: item.id,
+    name: item.name,
+    poster: item.poster ?? null,
+    description: item.description ?? null,
+    releaseInfo: item.releaseInfo ?? null,
+    genres: item.genres ?? [],
+  };
+}
+
 export interface AddonMeta {
   id: string;
   type: string;

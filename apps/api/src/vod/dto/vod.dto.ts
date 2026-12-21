@@ -174,9 +174,23 @@ export class HistoryItemDto {
   @ApiProperty({ format: 'date-time' }) updatedAt: string;
 }
 
+export class MyListAddonFavoriteDto {
+  @ApiProperty() id: string;
+  @ApiProperty() addonId: string;
+  @ApiProperty() addonName: string;
+  @ApiProperty() type: string;
+  @ApiProperty() name: string;
+  @ApiPropertyOptional({ nullable: true }) poster: string | null;
+  @ApiPropertyOptional({ nullable: true }) description: string | null;
+  @ApiPropertyOptional({ nullable: true }) releaseInfo: string | null;
+  @ApiProperty({ type: [String] }) genres: string[];
+  @ApiProperty({ format: 'date-time' }) createdAt: string;
+}
+
 export class MyListDto {
   @ApiProperty({ type: [MyListChannelDto] }) channels: MyListChannelDto[];
   @ApiProperty({ type: [VodCardDto] }) media: VodCardDto[];
+  @ApiProperty({ type: [MyListAddonFavoriteDto] }) addons: MyListAddonFavoriteDto[];
   @ApiProperty({ type: [ContinueWatchingDto] }) continueWatching: ContinueWatchingDto[];
   @ApiProperty({ type: [HistoryItemDto] }) history: HistoryItemDto[];
 }

@@ -228,9 +228,54 @@ describe('VOD, reproducción, progreso, home y control parental (e2e)', () => {
       .set(userAuth)
       .send({ favorite: true })
       .expect(200);
+    const addonFavorite = {
+      addonId: 'org.example.addon',
+      addonName: 'Addon de prueba',
+      type: 'movie',
+      id: 'addon:movie:alpha',
+      name: 'Alpha desde addon',
+      poster: 'https://img.example/alpha.jpg',
+      description: 'Sinopsis de Alpha',
+      releaseInfo: '2024',
+      genres: ['Acción'],
+    };
+    const addAddonFav = await request(ctx.app.getHttpServer())
+      .put(`${API}/addons/favorite`)
+      .set(userAuth)
+      .send({ ...addonFavorite, favorite: true })
+      .expect(200);
+    expect(addAddonFav.body).toEqual({ favorite: true });
+    await request(ctx.app.getHttpServer())
+      .put(`${API}/addons/favorite`)
+      .set(userAuth)
+      .send({ ...addonFavorite, favorite: true })
+      .expect(200);
+    const addonFavorites = await request(ctx.app.getHttpServer())
+      .get(`${API}/addons/favorites`)
+      .set(userAuth)
+      .expect(200);
+    expect(addonFavorites.body.items).toHaveLength(1);
+    expect(addonFavorites.body.items[0]).toMatchObject({
+      id: 'addon:movie:alpha',
+      addonId: 'org.example.addon',
+      addonName: 'Addon de prueba',
+      type: 'movie',
+      name: 'Alpha desde addon',
+      poster: 'https://img.example/alpha.jpg',
+      genres: ['Acción'],
+    });
     const myList = await request(ctx.app.getHttpServer()).get(`${API}/my-list`).set(userAuth).expect(200);
     expect(myList.body.channels.map((channel: { id: string }) => channel.id)).toContain(channelId);
     expect(myList.body.media.map((item: { id: string }) => item.id)).toContain(peliLocalId);
+    expect(myList.body.addons).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: 'addon:movie:alpha',
+          addonId: 'org.example.addon',
+          name: 'Alpha desde addon',
+        }),
+      ]),
+    );
     expect(JSON.stringify(myList.body)).not.toContain('127.0.0.1');
 
     await request(ctx.app.getHttpServer())
@@ -243,9 +288,15 @@ describe('VOD, reproducción, progreso, home y control parental (e2e)', () => {
       .set(userAuth)
       .send({ favorite: false })
       .expect(200);
+    await request(ctx.app.getHttpServer())
+      .put(`${API}/addons/favorite`)
+      .set(userAuth)
+      .send({ ...addonFavorite, favorite: false })
+      .expect(200);
     const cleaned = await request(ctx.app.getHttpServer()).get(`${API}/my-list`).set(userAuth).expect(200);
     expect(cleaned.body.media).toEqual([]);
     expect(cleaned.body.channels).toEqual([]);
+    expect(cleaned.body.addons).toEqual([]);
   });
 
   it('reproduce MP4 (Range) y HLS por el proxy, episodios y revoca tokens al ocultar o caer ofertas', async () => {
@@ -643,7 +694,18 @@ describe('VOD, reproducción, progreso, home y control parental (e2e)', () => {
     expect(trending.items[0].rank).toBe(1);
     const continueRow = home.body.rows.find((row: { type: string }) => row.type === 'continue');
     expect(continueRow.items.some((item: { progress: unknown }) => item.progress !== null)).toBe(true);
+    expect(home.body.rows.length).toBeLessThanOrEqual(3);
     expect(JSON.stringify(home.body)).not.toContain('127.0.0.1');
+
+    await request(ctx.app.getHttpServer())
+      .post(`${API}/playback/live-heartbeat`)
+      .set(userAuth)
+      .send({ channelId })
+      .expect(200);
+    const homeWithRecent = await request(ctx.app.getHttpServer()).get(`${API}/home`).set(userAuth).expect(200);
+    expect(homeWithRecent.body.recentChannels).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: channelId, name: 'Canal Local' })]),
+    );
 
     // Admin de home: RBAC, CRUD y composición.
     await request(ctx.app.getHttpServer())

@@ -644,6 +644,86 @@ export interface paths {
         patch: operations["AdminPlansController_update"];
         trace?: never;
     };
+    "/api/v1/channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ChannelsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/channels/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ChannelsController_categories"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/channels/{id}/favorite": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["ChannelsController_setFavorite"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AdminChannelsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/channels/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["AdminChannelsController_update"];
+        trace?: never;
+    };
     "/api/v1/proxy/stream": {
         parameters: {
             query?: never;
@@ -1028,6 +1108,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/addons/favorites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AddonsController_favorites"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/addons/favorite": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["AddonsController_setFavorite"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/addons/catalog": {
         parameters: {
             query?: never;
@@ -1218,86 +1330,6 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
-        trace?: never;
-    };
-    "/api/v1/channels": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ChannelsController_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/channels/categories": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ChannelsController_categories"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/channels/{id}/favorite": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put: operations["ChannelsController_setFavorite"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/channels": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["AdminChannelsController_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/channels/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch: operations["AdminChannelsController_update"];
         trace?: never;
     };
     "/api/v1/channels/{id}/playback": {
@@ -1779,6 +1811,19 @@ export interface components {
             name: string;
             logo?: Record<string, never> | null;
         };
+        MyListAddonFavoriteDto: {
+            id: string;
+            addonId: string;
+            addonName: string;
+            type: string;
+            name: string;
+            poster?: Record<string, never> | null;
+            description?: Record<string, never> | null;
+            releaseInfo?: Record<string, never> | null;
+            genres: string[];
+            /** Format: date-time */
+            createdAt: string;
+        };
         ContinueWatchingDto: {
             media: components["schemas"]["VodCardDto"];
             episodeId?: Record<string, never> | null;
@@ -1805,6 +1850,7 @@ export interface components {
         MyListDto: {
             channels: components["schemas"]["MyListChannelDto"][];
             media: components["schemas"]["VodCardDto"][];
+            addons: components["schemas"]["MyListAddonFavoriteDto"][];
             continueWatching: components["schemas"]["ContinueWatchingDto"][];
             history: components["schemas"]["HistoryItemDto"][];
         };
@@ -1953,6 +1999,14 @@ export interface components {
             ctaLabel: string;
             media?: components["schemas"]["VodCardDto"] | null;
         };
+        HomeRecentChannelDto: {
+            id: string;
+            number: number;
+            name: string;
+            logo?: string | null;
+            /** Format: date-time */
+            lastWatchedAt: string;
+        };
         HomeRowDto: {
             id: string;
             title: string;
@@ -1962,6 +2016,7 @@ export interface components {
         };
         HomeResponseDto: {
             hero: components["schemas"]["HomeHeroDto"][];
+            recentChannels: components["schemas"]["HomeRecentChannelDto"][];
             rows: components["schemas"]["HomeRowDto"][];
         };
         HeroSlideAdminDto: {
@@ -2250,6 +2305,104 @@ export interface components {
             categoryIds?: string[];
             channelIds?: string[];
             active?: boolean;
+        };
+        EpgProgramSummaryDto: {
+            id: string;
+            title: string;
+            description?: Record<string, never> | null;
+            category?: Record<string, never> | null;
+            icon?: Record<string, never> | null;
+            /** Format: date-time */
+            startAt: string;
+            /** Format: date-time */
+            endAt: string;
+            /** @description Etiqueta de rating (TP, +7, +12...) */
+            rating?: Record<string, never> | null;
+            isLive: boolean;
+            catchupAvailable: boolean;
+        };
+        LiveChannelDto: {
+            id: string;
+            number: number;
+            name: string;
+            logo?: Record<string, never> | null;
+            categoryId?: Record<string, never> | null;
+            categoryName?: Record<string, never> | null;
+            tvgId?: Record<string, never> | null;
+            language?: Record<string, never> | null;
+            hasCatchup: boolean;
+            isFavorite: boolean;
+            /** @enum {string} */
+            healthStatus: "unknown" | "online" | "offline";
+            currentProgram?: components["schemas"]["EpgProgramSummaryDto"] | null;
+        };
+        LiveChannelListDto: {
+            items: components["schemas"]["LiveChannelDto"][];
+        };
+        LiveChannelCategoryDto: {
+            id: string;
+            name: string;
+            slug: string;
+            count: number;
+        };
+        ChannelCategoryListDto: {
+            items: components["schemas"]["LiveChannelCategoryDto"][];
+        };
+        SetFavoriteDto: {
+            favorite: boolean;
+        };
+        FavoriteStateDto: {
+            favorite: boolean;
+        };
+        ChannelHealthDto: {
+            /** @enum {string} */
+            status: "unknown" | "online" | "offline";
+            /** Format: date-time */
+            lastCheckedAt?: Record<string, never> | null;
+            lastError?: Record<string, never> | null;
+            latencyMs?: Record<string, never> | null;
+            consecutiveFailures: number;
+        };
+        AdminChannelOfferDto: {
+            sourceId: string;
+            sourceName?: Record<string, never> | null;
+            /** @description Prioridad efectiva de la fuente (menor = antes) */
+            priority: Record<string, never>;
+            healthy?: Record<string, never> | null;
+            catchupSupported: boolean;
+            /** Format: date-time */
+            lastSeenAt: string;
+        };
+        AdminChannelDto: {
+            id: string;
+            dedupeKey: string;
+            name: string;
+            number: number;
+            logo?: Record<string, never> | null;
+            categoryId?: Record<string, never> | null;
+            categoryName?: Record<string, never> | null;
+            tvgId?: Record<string, never> | null;
+            epgId?: Record<string, never> | null;
+            language?: Record<string, never> | null;
+            groupTitle: string;
+            isVisible: boolean;
+            available: boolean;
+            health: components["schemas"]["ChannelHealthDto"];
+            offers: components["schemas"]["AdminChannelOfferDto"][];
+        };
+        AdminChannelListDto: {
+            items: components["schemas"]["AdminChannelDto"][];
+        };
+        UpdateAdminChannelDto: {
+            name?: string;
+            /** @description URL de logo; cadena vacía para quitarlo */
+            logo?: string;
+            /** @description ID de categoría live; null para desasignar */
+            categoryId?: Record<string, never> | null;
+            number?: number;
+            isVisible?: boolean;
+            /** @description ID de canal en XMLTV; cadena vacía para volver a tvg-id */
+            epgId?: string;
         };
         MaintenanceDto: {
             enabled: boolean;
@@ -2703,6 +2856,35 @@ export interface components {
         AddonListDto: {
             items: components["schemas"]["AddonManifestPublicDto"][];
         };
+        AddonFavoriteDto: {
+            id: string;
+            addonId: string;
+            addonName: string;
+            type: string;
+            name: string;
+            poster?: Record<string, never> | null;
+            description?: Record<string, never> | null;
+            releaseInfo?: Record<string, never> | null;
+            genres: string[];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        AddonFavoriteListDto: {
+            items: components["schemas"]["AddonFavoriteDto"][];
+        };
+        SetAddonFavoriteDto: {
+            addonId: string;
+            addonName: string;
+            /** @enum {string} */
+            type: "movie" | "series";
+            id: string;
+            name: string;
+            poster?: Record<string, never> | null;
+            description?: Record<string, never> | null;
+            releaseInfo?: Record<string, never> | null;
+            genres?: string[];
+            favorite: boolean;
+        };
         AddonCatalogItemDto: {
             addonId: string;
             addonName: string;
@@ -2817,104 +2999,6 @@ export interface components {
         };
         UpdateAddonDto: {
             enabled?: boolean;
-        };
-        EpgProgramSummaryDto: {
-            id: string;
-            title: string;
-            description?: Record<string, never> | null;
-            category?: Record<string, never> | null;
-            icon?: Record<string, never> | null;
-            /** Format: date-time */
-            startAt: string;
-            /** Format: date-time */
-            endAt: string;
-            /** @description Etiqueta de rating (TP, +7, +12...) */
-            rating?: Record<string, never> | null;
-            isLive: boolean;
-            catchupAvailable: boolean;
-        };
-        LiveChannelDto: {
-            id: string;
-            number: number;
-            name: string;
-            logo?: Record<string, never> | null;
-            categoryId?: Record<string, never> | null;
-            categoryName?: Record<string, never> | null;
-            tvgId?: Record<string, never> | null;
-            language?: Record<string, never> | null;
-            hasCatchup: boolean;
-            isFavorite: boolean;
-            /** @enum {string} */
-            healthStatus: "unknown" | "online" | "offline";
-            currentProgram?: components["schemas"]["EpgProgramSummaryDto"] | null;
-        };
-        LiveChannelListDto: {
-            items: components["schemas"]["LiveChannelDto"][];
-        };
-        LiveChannelCategoryDto: {
-            id: string;
-            name: string;
-            slug: string;
-            count: number;
-        };
-        ChannelCategoryListDto: {
-            items: components["schemas"]["LiveChannelCategoryDto"][];
-        };
-        SetFavoriteDto: {
-            favorite: boolean;
-        };
-        FavoriteStateDto: {
-            favorite: boolean;
-        };
-        ChannelHealthDto: {
-            /** @enum {string} */
-            status: "unknown" | "online" | "offline";
-            /** Format: date-time */
-            lastCheckedAt?: Record<string, never> | null;
-            lastError?: Record<string, never> | null;
-            latencyMs?: Record<string, never> | null;
-            consecutiveFailures: number;
-        };
-        AdminChannelOfferDto: {
-            sourceId: string;
-            sourceName?: Record<string, never> | null;
-            /** @description Prioridad efectiva de la fuente (menor = antes) */
-            priority: Record<string, never>;
-            healthy?: Record<string, never> | null;
-            catchupSupported: boolean;
-            /** Format: date-time */
-            lastSeenAt: string;
-        };
-        AdminChannelDto: {
-            id: string;
-            dedupeKey: string;
-            name: string;
-            number: number;
-            logo?: Record<string, never> | null;
-            categoryId?: Record<string, never> | null;
-            categoryName?: Record<string, never> | null;
-            tvgId?: Record<string, never> | null;
-            epgId?: Record<string, never> | null;
-            language?: Record<string, never> | null;
-            groupTitle: string;
-            isVisible: boolean;
-            available: boolean;
-            health: components["schemas"]["ChannelHealthDto"];
-            offers: components["schemas"]["AdminChannelOfferDto"][];
-        };
-        AdminChannelListDto: {
-            items: components["schemas"]["AdminChannelDto"][];
-        };
-        UpdateAdminChannelDto: {
-            name?: string;
-            /** @description URL de logo; cadena vacía para quitarlo */
-            logo?: string;
-            /** @description ID de categoría live; null para desasignar */
-            categoryId?: Record<string, never> | null;
-            number?: number;
-            isVisible?: boolean;
-            /** @description ID de canal en XMLTV; cadena vacía para volver a tvg-id */
-            epgId?: string;
         };
         PlaybackChannelInfoDto: {
             id: string;
@@ -4255,6 +4339,121 @@ export interface operations {
             };
         };
     };
+    ChannelsController_list: {
+        parameters: {
+            query?: {
+                search?: string;
+                categoryId?: string;
+                favoritesOnly?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveChannelListDto"];
+                };
+            };
+        };
+    };
+    ChannelsController_categories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelCategoryListDto"];
+                };
+            };
+        };
+    };
+    ChannelsController_setFavorite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetFavoriteDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FavoriteStateDto"];
+                };
+            };
+        };
+    };
+    AdminChannelsController_list: {
+        parameters: {
+            query?: {
+                search?: string;
+                available?: boolean;
+                sourceId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminChannelListDto"];
+                };
+            };
+        };
+    };
+    AdminChannelsController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAdminChannelDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminChannelDto"];
+                };
+            };
+        };
+    };
     ProxyController_stream: {
         parameters: {
             query?: never;
@@ -4963,6 +5162,47 @@ export interface operations {
             };
         };
     };
+    AddonsController_favorites: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddonFavoriteListDto"];
+                };
+            };
+        };
+    };
+    AddonsController_setFavorite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetAddonFavoriteDto"];
+            };
+        };
+        responses: {
+            /** @description Estado de favorito actualizado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     AddonsController_catalog: {
         parameters: {
             query: {
@@ -5323,121 +5563,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminAddonDto"];
-                };
-            };
-        };
-    };
-    ChannelsController_list: {
-        parameters: {
-            query?: {
-                search?: string;
-                categoryId?: string;
-                favoritesOnly?: boolean;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LiveChannelListDto"];
-                };
-            };
-        };
-    };
-    ChannelsController_categories: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ChannelCategoryListDto"];
-                };
-            };
-        };
-    };
-    ChannelsController_setFavorite: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SetFavoriteDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FavoriteStateDto"];
-                };
-            };
-        };
-    };
-    AdminChannelsController_list: {
-        parameters: {
-            query?: {
-                search?: string;
-                available?: boolean;
-                sourceId?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdminChannelListDto"];
-                };
-            };
-        };
-    };
-    AdminChannelsController_update: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateAdminChannelDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdminChannelDto"];
                 };
             };
         };

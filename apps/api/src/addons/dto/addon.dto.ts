@@ -147,6 +147,80 @@ export class AddonCatalogResponseDto {
   @ApiPropertyOptional({ type: [AddonCatalogErrorDto] }) errors?: AddonCatalogErrorDto[];
 }
 
+export class AddonFavoriteDto {
+  @ApiProperty() id: string;
+  @ApiProperty() addonId: string;
+  @ApiProperty() addonName: string;
+  @ApiProperty() type: string;
+  @ApiProperty() name: string;
+  @ApiPropertyOptional({ nullable: true }) poster: string | null;
+  @ApiPropertyOptional({ nullable: true }) description: string | null;
+  @ApiPropertyOptional({ nullable: true }) releaseInfo: string | null;
+  @ApiProperty({ type: [String] }) genres: string[];
+  @ApiProperty({ format: 'date-time' }) createdAt: string;
+}
+
+export class AddonFavoriteListDto {
+  @ApiProperty({ type: [AddonFavoriteDto] }) items: AddonFavoriteDto[];
+}
+
+export class SetAddonFavoriteDto {
+  @ApiProperty({ maxLength: 120 })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(120)
+  addonId: string;
+
+  @ApiProperty({ maxLength: 200 })
+  @IsString()
+  @MaxLength(200)
+  addonName: string;
+
+  @ApiProperty({ enum: ['movie', 'series'] })
+  @IsIn(['movie', 'series'])
+  type: 'movie' | 'series';
+
+  @ApiProperty({ maxLength: 300 })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(300)
+  id: string;
+
+  @ApiProperty({ maxLength: 300 })
+  @IsString()
+  @MaxLength(300)
+  name: string;
+
+  @ApiPropertyOptional({ nullable: true, maxLength: 2048 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(2048)
+  poster?: string | null;
+
+  @ApiPropertyOptional({ nullable: true, maxLength: 4000 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(4000)
+  description?: string | null;
+
+  @ApiPropertyOptional({ nullable: true, maxLength: 200 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  releaseInfo?: string | null;
+
+  @ApiPropertyOptional({ type: [String], maxItems: 40 })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(40)
+  @IsString({ each: true })
+  genres?: string[];
+
+  @ApiProperty()
+  @IsBoolean()
+  favorite: boolean;
+}
+
 export class AddonStreamDescriptorDto {
   @ApiProperty() index: number;
   @ApiProperty() addonId: string;
