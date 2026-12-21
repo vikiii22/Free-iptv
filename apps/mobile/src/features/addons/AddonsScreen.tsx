@@ -400,48 +400,52 @@ export function AddonsScreen(): React.JSX.Element {
       showsVerticalScrollIndicator={false}
       testID="addons-screen"
     >
-      <View style={{ gap: 3 }}>
-        <Text variant="h1">{t('addons.title')}</Text>
-        <Text variant="body" color="textMuted">{t('addons.subtitle')}</Text>
-      </View>
+      {!fromVod ? (
+        <>
+          <View style={{ gap: 3 }}>
+            <Text variant="h1">{t('addons.title')}</Text>
+            <Text variant="body" color="textMuted">{t('addons.subtitle')}</Text>
+          </View>
 
-      {addonsQuery.error ? <Banner kind="error" message={translateApiError(addonsQuery.error, t)} /> : null}
+          {addonsQuery.error ? <Banner kind="error" message={translateApiError(addonsQuery.error, t)} /> : null}
 
-      <Panel title={t('addons.catalogs')} testID="addons-catalogs">
-        {addonsQuery.isLoading ? (
-          <Skeleton height={32} radius={999} />
-        ) : choices.length === 0 ? (
-          <Text variant="caption" color="textMuted">{t('addons.noCatalogs')}</Text>
-        ) : (
-          <ChipRow>
-            {choices.map((choice) => {
-              const key = `${choice.addonId}|${choice.type}|${choice.id}`;
-              return (
-                <Chip
-                  key={key}
-                  testID={`addon-catalog-${choice.type}-${choice.id}`}
-                  label={choice.label}
-                  active={activeChoice === choice}
-                  onPress={() => {
-                    setSelectedChoice(key);
-                    setSelectedItem(null);
-                    setSelectedVideo(null);
-                    setSeasonNumber(null);
-                    closePlayer();
-                  }}
-                />
-              );
-            })}
-          </ChipRow>
-        )}
-        <TextField
-          testID="addon-search"
-          value={searchInput}
-          onChangeText={setSearchInput}
-          placeholder={t('addons.searchPlaceholder')}
-          leftIcon="search-outline"
-        />
-      </Panel>
+          <Panel title={t('addons.catalogs')} testID="addons-catalogs">
+            {addonsQuery.isLoading ? (
+              <Skeleton height={32} radius={999} />
+            ) : choices.length === 0 ? (
+              <Text variant="caption" color="textMuted">{t('addons.noCatalogs')}</Text>
+            ) : (
+              <ChipRow>
+                {choices.map((choice) => {
+                  const key = `${choice.addonId}|${choice.type}|${choice.id}`;
+                  return (
+                    <Chip
+                      key={key}
+                      testID={`addon-catalog-${choice.type}-${choice.id}`}
+                      label={choice.label}
+                      active={activeChoice === choice}
+                      onPress={() => {
+                        setSelectedChoice(key);
+                        setSelectedItem(null);
+                        setSelectedVideo(null);
+                        setSeasonNumber(null);
+                        closePlayer();
+                      }}
+                    />
+                  );
+                })}
+              </ChipRow>
+            )}
+            <TextField
+              testID="addon-search"
+              value={searchInput}
+              onChangeText={setSearchInput}
+              placeholder={t('addons.searchPlaceholder')}
+              leftIcon="search-outline"
+            />
+          </Panel>
+        </>
+      ) : null}
 
       {ticket ? (
         <View ref={playerPanelRef} onLayout={handlePlayerLayout}>

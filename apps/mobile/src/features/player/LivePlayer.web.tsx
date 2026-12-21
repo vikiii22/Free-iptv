@@ -42,6 +42,51 @@ export function LivePlayer({ src, fallbackSrc, transport = 'hls', title, live = 
   const [fullscreen, setFullscreen] = useState(false);
   const [needsInteraction, setNeedsInteraction] = useState(false);
   const [transcoding, setTranscoding] = useState(false);
+  const [controlsVisible, setControlsVisible] = useState(true);
+  const controlsTimerRef = useRef<number | null>(null);
+  const playingRef = useRef(playing);
+  const interactionsBlockRef = useRef(false);
+  playingRef.current = playing;
+  interactionsBlockRef.current = needsInteraction || showQuality || showAudio || showSubtitles;
+
+  const clearControlsTimer = useCallback((): void => {
+    if (controlsTimerRef.current !== null) {
+      window.clearTimeout(controlsTimerRef.current);
+      controlsTimerRef.current = null;
+    }
+  }, []);
+
+  const scheduleControlsHide = useCallback((delay = 2800): void => {
+    clearControlsTimer();
+    if (!playingRef.current || interactionsBlockRef.current || typeof window === 'undefined') return;
+    controlsTimerRef.current = window.setTimeout(() => {
+      controlsTimerRef.current = null;
+      setControlsVisible(false);
+    }, delay);
+  }, [clearControlsTimer]);
+
+  const revealControls = useCallback((): void => {
+    clearControlsTimer();
+    setControlsVisible(true);
+    scheduleControlsHide();
+  }, [clearControlsTimer, scheduleControlsHide]);
+
+  const hideControlsIfPlaying = useCallback((): void => {
+    clearControlsTimer();
+    if (playingRef.current && !interactionsBlockRef.current) setControlsVisible(false);
+  }, [clearControlsTimer]);
+
+  useEffect(() => {
+    clearControlsTimer();
+    if (!playing || needsInteraction || showQuality || showAudio || showSubtitles) {
+      setControlsVisible(true);
+      return undefined;
+    }
+    scheduleControlsHide();
+    return clearControlsTimer;
+  }, [clearControlsTimer, needsInteraction, playing, scheduleControlsHide, showAudio, showQuality, showSubtitles]);
+
+  useEffect(() => clearControlsTimer, [clearControlsTimer]);
 
   useEffect(() => {
     setTranscoding(false);
@@ -509,17 +554,34 @@ export function LivePlayer({ src, fallbackSrc, transport = 'hls', title, live = 
   };
 
   return (
-    <div ref={containerRef} style={containerStyle} data-testid="live-player" data-player-state={playing ? 'playing' : loading ? 'loading' : 'paused'}>
+    <div
+      ref={containerRef}
+      style={containerStyle}
+      data-testid="live-player"
+      data-player-state={playing ? 'playing' : loading ? 'loading' : 'paused'}
+      data-controls-visible={controlsVisible ? 'true' : 'false'}
+      onPointerEnter={revealControls}
+      onPointerMove={revealControls}
+      onPointerDown={revealControls}
+      onPointerLeave={hideControlsIfPlaying}
+    >
       <style>{KEYFRAMES}</style>
       <video
         ref={videoRef}
         style={{ width: '100%', height: '100%', objectFit: 'contain', backgroundColor: '#000000', display: 'block' }}
         playsInline
-        onClick={togglePlay}
+        onClick={() => {
+          if (playing && !controlsVisible) {
+            revealControls();
+            return;
+          }
+          togglePlay();
+        }}
         aria-label={title ? `${t('player.videoArea')}: ${title}` : t('player.videoArea')}
       />
 
       <div
+        data-testid="live-player-topbar"
         style={{
           position: 'absolute',
           top: 0,
@@ -532,6 +594,8 @@ export function LivePlayer({ src, fallbackSrc, transport = 'hls', title, live = 
           gap: 12,
           background: 'linear-gradient(180deg, rgba(0,0,0,0.68) 0%, rgba(0,0,0,0) 100%)',
           pointerEvents: 'none',
+          opacity: controlsVisible ? 1 : 0,
+          transition: 'opacity 180ms ease',
         }}
       >
         <span style={{ ...overlayText, fontSize: 15, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -637,6 +701,7 @@ export function LivePlayer({ src, fallbackSrc, transport = 'hls', title, live = 
       ) : null}
 
       <div
+        data-testid="live-player-controls"
         style={{
           position: 'absolute',
           left: 0,
@@ -647,6 +712,9 @@ export function LivePlayer({ src, fallbackSrc, transport = 'hls', title, live = 
           alignItems: 'center',
           gap: 6,
           background: 'linear-gradient(0deg, rgba(0,0,0,0.82) 0%, rgba(0,0,0,0) 100%)',
+          opacity: controlsVisible ? 1 : 0,
+          transition: 'opacity 180ms ease',
+          pointerEvents: controlsVisible ? 'auto' : 'none',
         }}
       >
         <button type="button" onClick={togglePlay} style={iconButton} aria-label={playing ? t('player.pause') : t('player.play')} title={playing ? t('player.pause') : t('player.play')}>
