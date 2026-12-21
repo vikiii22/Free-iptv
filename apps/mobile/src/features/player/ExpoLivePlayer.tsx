@@ -5,13 +5,10 @@ import { useVideoPlayer, VideoView, type AudioTrack, type SubtitleTrack } from '
 import { useEvent } from 'expo';
 import { useI18n } from '@/i18n';
 import { TrackPickerModal } from './TrackPicker';
-import {
-  NATIVE_LIVE_LOAD_TIMEOUT_MS,
-  buildNativeVideoSource,
-  isNativeLoadingStatus,
-} from './nativePlayback';
+import { NATIVE_LIVE_LOAD_TIMEOUT_MS, buildNativeVideoSource } from './nativePlayback';
 import { trackLabel } from './trackLabel';
 import { liveBufferPresets, normalizeLiveBufferSeconds } from './liveBuffer';
+import { usePlaybackWatchdog } from './usePlaybackWatchdog';
 import type { LivePlayerProps } from './player.types';
 
 /**
@@ -53,24 +50,69 @@ export function ExpoLivePlayer({ src, title, live = true, startMuted = false, co
   const [selectedAudio, setSelectedAudio] = useState<AudioTrack | null>(null);
   const [selectedSubtitle, setSelectedSubtitle] = useState<SubtitleTrack | null>(null);
   const [picker, setPicker] = useState<'audio' | 'subtitle' | 'settings' | null>(null);
+  const [firstFrameRendered, setFirstFrameRendered] = useState(false);
+  const firstFrameRef = useRef(false);
+  const [ended, setEnded] = useState(false);
+  const errorReportedRef = useRef(false);
+
+  useEffect(() => {
+    firstFrameRef.current = false;
+    setFirstFrameRendered(false);
+    setEnded(false);
+    errorReportedRef.current = false;
+  }, [src]);
+
+  const reportError = useCallback((message: string): void => {
+    if (errorReportedRef.current) return;
+    errorReportedRef.current = true;
+    onErrorRef.current?.(message);
+  }, []);
 
   useEffect(() => {
     if (isPlaying) onPlaying?.();
   }, [isPlaying, onPlaying]);
 
   useEffect(() => {
-    if (status === 'error') onErrorRef.current?.('playback-error');
-  }, [status]);
+    if (status === 'error') reportError('playback-error');
+  }, [status, reportError]);
 
-  // Si ExoPlayer se queda en idle/loading sin lanzar error (p. ej. un segmento upstream colgado),
-  // avisar al contenedor para reintentar en lugar de dejar el spinner infinito.
   useEffect(() => {
-    if (!isNativeLoadingStatus(status)) return undefined;
+    const endSub = player.addListener('playToEnd', () => {
+      // En un directo playToEnd puede dispararse al cortarse la señal; solo se
+      // considera fin real en contenido VOD/catch-up ya iniciado.
+      if (!live && firstFrameRef.current) setEnded(true);
+    });
+    return () => endSub.remove();
+  }, [live, player]);
+
+  // Si no llega el primer frame en 10 s (p. ej. códec no soportado o upstream
+  // colgado), se trata como fallo para que el dispatcher pruebe VLC o la
+  // siguiente variante nativa.
+  useEffect(() => {
+    if (firstFrameRendered || ended) return undefined;
     const timer = setTimeout(() => {
-      onErrorRef.current?.('playback-timeout');
+      reportError('playback-timeout');
     }, NATIVE_LIVE_LOAD_TIMEOUT_MS);
     return () => clearTimeout(timer);
-  }, [status, src]);
+  }, [firstFrameRendered, ended, reportError, src]);
+
+  // Tras el primer frame, si la posición deja de avanzar durante 10 s se
+  // considera reproducción colgada. No corre en pausa explícita ni al terminar.
+  const handleWatchdogTimeout = useCallback((): void => {
+    reportError('playback-timeout');
+  }, [reportError]);
+  usePlaybackWatchdog({
+    active: firstFrameRendered && status !== 'error' && !ended,
+    paused: status === 'readyToPlay' && !isPlaying && !ended,
+    ended,
+    positionSeconds: () => player.currentTime,
+    onTimeout: handleWatchdogTimeout,
+  });
+
+  const handleFirstFrameRender = useCallback((): void => {
+    firstFrameRef.current = true;
+    setFirstFrameRendered(true);
+  }, []);
 
   useEffect(() => {
     const sync = (): void => {
@@ -128,6 +170,7 @@ export function ExpoLivePlayer({ src, title, live = true, startMuted = false, co
         nativeControls
         allowsPictureInPicture
         startsPictureInPictureAutomatically
+        onFirstFrameRender={handleFirstFrameRender}
       />
       {showTopBar ? (
         <View style={styles.topBar} pointerEvents="box-none">
