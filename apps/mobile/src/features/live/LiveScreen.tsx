@@ -15,6 +15,7 @@ import {
 import { ApiError } from '@/api/client';
 import { translateApiError } from '@/api/errors';
 import { sendLiveHeartbeat } from '@/api/playback';
+import { useAuth } from '@/auth/AuthProvider';
 import {
   fetchChannelPrograms,
   fetchLiveChannelCategories,
@@ -27,6 +28,7 @@ import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
 import { Text } from '@/components/ui/Text';
 import { LivePlayer } from '@/features/player/LivePlayer';
+import { DEFAULT_LIVE_BUFFER_SECONDS } from '@/features/player/liveBuffer';
 import { useI18n } from '@/i18n';
 import { useTheme } from '@/theme/ThemeProvider';
 import { withAlpha } from '@/theme/color';
@@ -54,8 +56,16 @@ export function LiveScreen(): React.JSX.Element {
   const compact = width < 640;
   const { colors, radii } = useTheme();
   const { t } = useI18n();
+  const { user, updateProfile } = useAuth();
   const queryClient = useQueryClient();
   const router = useRouter();
+  const liveBufferSeconds = user?.playerSettings?.liveBufferSeconds ?? DEFAULT_LIVE_BUFFER_SECONDS;
+  const handleLiveBufferChange = useCallback(
+    (seconds: number): void => {
+      void updateProfile({ playerSettings: { liveBufferSeconds: seconds } }).catch(() => undefined);
+    },
+    [updateProfile],
+  );
 
   const [searchInput, setSearchInput] = useState('');
   const search = useDebouncedValue(searchInput, 250);
@@ -357,6 +367,8 @@ export function LiveScreen(): React.JSX.Element {
             fallbackSrc={playbackQuery.data.transcodeProxyUrl}
             title={selectedChannel.name}
             live
+            bufferSeconds={liveBufferSeconds}
+            onBufferSecondsChange={handleLiveBufferChange}
             onPlaying={handlePlaying}
             onError={handlePlayerError}
           />

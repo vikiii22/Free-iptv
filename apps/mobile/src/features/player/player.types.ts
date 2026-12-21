@@ -4,6 +4,8 @@ export interface LivePlayerProps {
   transport?: 'hls' | 'mpegts';
   title?: string;
   live?: boolean;
+  bufferSeconds?: number;
+  onBufferSecondsChange?: (seconds: number) => void;
   onPlaying?: () => void;
   onError?: (message: string) => void;
 }

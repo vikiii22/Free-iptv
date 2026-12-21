@@ -5,6 +5,12 @@ import { useI18n } from '@/i18n';
 import { useTheme } from '@/theme/ThemeProvider';
 import { withAlpha } from '@/theme/color';
 import { trackLabel } from './trackLabel';
+import {
+  LIVE_BUFFER_STEP_SECONDS,
+  MAX_LIVE_BUFFER_SECONDS,
+  MIN_LIVE_BUFFER_SECONDS,
+  normalizeLiveBufferSeconds,
+} from './liveBuffer';
 import type { LivePlayerProps } from './player.types';
 
 interface QualityLevel {
@@ -14,7 +20,7 @@ interface QualityLevel {
 
 const KEYFRAMES = `@keyframes jv-spin { to { transform: rotate(360deg); } }`;
 
-export function LivePlayer({ src, fallbackSrc, transport = 'hls', title, live = true, onPlaying, onError }: LivePlayerProps): React.JSX.Element {
+export function LivePlayer({ src, fallbackSrc, transport = 'hls', title, live = true, bufferSeconds: bufferSecondsProp, onBufferSecondsChange, onPlaying, onError }: LivePlayerProps): React.JSX.Element {
   const { colors, radii } = useTheme();
   const { t } = useI18n();
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -22,9 +28,11 @@ export function LivePlayer({ src, fallbackSrc, transport = 'hls', title, live = 
   const hlsRef = useRef<Hls | null>(null);
   const onPlayingRef = useRef(onPlaying);
   const onErrorRef = useRef(onError);
+  const onBufferSecondsChangeRef = useRef(onBufferSecondsChange);
   const userPausedRef = useRef(false);
   onPlayingRef.current = onPlaying;
   onErrorRef.current = onError;
+  onBufferSecondsChangeRef.current = onBufferSecondsChange;
 
   const [loading, setLoading] = useState(true);
   const [playing, setPlaying] = useState(false);
@@ -39,6 +47,11 @@ export function LivePlayer({ src, fallbackSrc, transport = 'hls', title, live = 
   const [subtitleTracks, setSubtitleTracks] = useState<QualityLevel[]>([]);
   const [subtitleTrack, setSubtitleTrack] = useState(-1);
   const [showSubtitles, setShowSubtitles] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [bufferSeconds, setBufferSeconds] = useState(() => normalizeLiveBufferSeconds(bufferSecondsProp));
+  const bufferSecondsRef = useRef(bufferSeconds);
+  const lastCommittedBufferRef = useRef(bufferSeconds);
+  bufferSecondsRef.current = bufferSeconds;
   const [fullscreen, setFullscreen] = useState(false);
   const [needsInteraction, setNeedsInteraction] = useState(false);
   const [transcoding, setTranscoding] = useState(false);
@@ -47,7 +60,36 @@ export function LivePlayer({ src, fallbackSrc, transport = 'hls', title, live = 
   const playingRef = useRef(playing);
   const interactionsBlockRef = useRef(false);
   playingRef.current = playing;
-  interactionsBlockRef.current = needsInteraction || showQuality || showAudio || showSubtitles;
+  interactionsBlockRef.current = needsInteraction || showQuality || showAudio || showSubtitles || showSettings;
+
+  useEffect(() => {
+    const next = normalizeLiveBufferSeconds(bufferSecondsProp);
+    setBufferSeconds(next);
+    bufferSecondsRef.current = next;
+    lastCommittedBufferRef.current = next;
+    const hls = hlsRef.current;
+    if (hls) {
+      hls.config.maxBufferLength = next;
+      hls.config.maxMaxBufferLength = Math.max(next, 600);
+      hls.config.backBufferLength = Math.min(30, next);
+    }
+  }, [bufferSecondsProp]);
+
+  const updateBufferSeconds = useCallback((value: number, persist: boolean): void => {
+    const next = normalizeLiveBufferSeconds(value);
+    setBufferSeconds(next);
+    bufferSecondsRef.current = next;
+    const hls = hlsRef.current;
+    if (hls) {
+      hls.config.maxBufferLength = next;
+      hls.config.maxMaxBufferLength = Math.max(next, 600);
+      hls.config.backBufferLength = Math.min(30, next);
+    }
+    if (persist && next !== lastCommittedBufferRef.current) {
+      lastCommittedBufferRef.current = next;
+      onBufferSecondsChangeRef.current?.(next);
+    }
+  }, []);
 
   const clearControlsTimer = useCallback((): void => {
     if (controlsTimerRef.current !== null) {
@@ -78,13 +120,13 @@ export function LivePlayer({ src, fallbackSrc, transport = 'hls', title, live = 
 
   useEffect(() => {
     clearControlsTimer();
-    if (!playing || needsInteraction || showQuality || showAudio || showSubtitles) {
+    if (!playing || needsInteraction || showQuality || showAudio || showSubtitles || showSettings) {
       setControlsVisible(true);
       return undefined;
     }
     scheduleControlsHide();
     return clearControlsTimer;
-  }, [clearControlsTimer, needsInteraction, playing, scheduleControlsHide, showAudio, showQuality, showSubtitles]);
+  }, [clearControlsTimer, needsInteraction, playing, scheduleControlsHide, showAudio, showQuality, showSettings, showSubtitles]);
 
   useEffect(() => clearControlsTimer, [clearControlsTimer]);
 
@@ -108,6 +150,7 @@ export function LivePlayer({ src, fallbackSrc, transport = 'hls', title, live = 
     setSubtitleTracks([]);
     setSubtitleTrack(-1);
     setShowSubtitles(false);
+    setShowSettings(false);
     userPausedRef.current = false;
 
     let cancelled = false;
@@ -236,9 +279,12 @@ export function LivePlayer({ src, fallbackSrc, transport = 'hls', title, live = 
             {
               enableWorker: false,
               enableStashBuffer: true,
-              stashInitialSize: 1024,
+              stashInitialSize: Math.min(8192, Math.max(512, bufferSecondsRef.current * 128)),
               lazyLoad: false,
               liveBufferLatencyChasing: false,
+              autoCleanupSourceBuffer: true,
+              autoCleanupMaxBackwardDuration: Math.max(30, bufferSecondsRef.current * 2),
+              autoCleanupMinBackwardDuration: Math.max(10, bufferSecondsRef.current),
             },
           );
           const player = mpegPlayer;
@@ -263,7 +309,14 @@ export function LivePlayer({ src, fallbackSrc, transport = 'hls', title, live = 
         }
       })();
     } else if (Hls.isSupported()) {
-      hls = new Hls({ enableWorker: true, lowLatencyMode: false, backBufferLength: 30 });
+      const initialBufferSeconds = bufferSecondsRef.current;
+      hls = new Hls({
+        enableWorker: true,
+        lowLatencyMode: false,
+        maxBufferLength: initialBufferSeconds,
+        maxMaxBufferLength: Math.max(initialBufferSeconds, 600),
+        backBufferLength: Math.min(30, initialBufferSeconds),
+      });
       hlsRef.current = hls;
       if (fallbackSrc) {
         // Si hay audio pero no imagen (p. ej. vídeo MPEG-2 ignorado por hls.js), pasar al transcode.
@@ -743,6 +796,7 @@ export function LivePlayer({ src, fallbackSrc, transport = 'hls', title, live = 
                 setShowAudio((current) => !current);
                 setShowQuality(false);
                 setShowSubtitles(false);
+                setShowSettings(false);
               }}
               style={{
                 ...iconButton,
@@ -786,6 +840,7 @@ export function LivePlayer({ src, fallbackSrc, transport = 'hls', title, live = 
                 setShowSubtitles((current) => !current);
                 setShowQuality(false);
                 setShowAudio(false);
+                setShowSettings(false);
               }}
               style={{
                 ...iconButton,
@@ -840,6 +895,7 @@ export function LivePlayer({ src, fallbackSrc, transport = 'hls', title, live = 
                 setShowQuality((current) => !current);
                 setShowAudio(false);
                 setShowSubtitles(false);
+                setShowSettings(false);
               }}
               style={{
                 ...iconButton,
@@ -869,6 +925,116 @@ export function LivePlayer({ src, fallbackSrc, transport = 'hls', title, live = 
                     {selectedLevel === level.index ? <Ionicons name="checkmark" size={15} color={colors.primaryText} /> : null}
                   </button>
                 ))}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+        {live ? (
+          <div style={{ position: 'relative' }}>
+            <button
+              type="button"
+              data-testid="player-settings-button"
+              onClick={() => {
+                setShowSettings((current) => !current);
+                setShowAudio(false);
+                setShowSubtitles(false);
+                setShowQuality(false);
+              }}
+              style={{
+                ...iconButton,
+                width: 'auto',
+                padding: '0 9px',
+                gap: 4,
+                backgroundColor: showSettings ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.1)',
+              }}
+              aria-label={t('player.settings')}
+              title={t('player.settings')}
+              aria-expanded={showSettings}
+            >
+              <Ionicons name="options-outline" size={19} color="#FFFFFF" />
+              <span style={{ ...overlayText, fontSize: 11.5 }}>{bufferSeconds}s</span>
+            </button>
+            {showSettings ? (
+              <div
+                role="dialog"
+                data-testid="player-settings-panel"
+                style={{
+                  position: 'absolute',
+                  right: 0,
+                  bottom: 44,
+                  width: 252,
+                  padding: 12,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 10,
+                  borderRadius: radii.md,
+                  border: `1px solid ${colors.border}`,
+                  backgroundColor: colors.surface,
+                  boxShadow: '0 12px 30px rgba(0,0,0,0.45)',
+                  zIndex: 6,
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                  <span style={{ ...overlayText, color: colors.text, fontSize: 13 }}>{t('player.buffer')}</span>
+                  <span style={{ ...overlayText, color: colors.primaryText, fontSize: 13 }}>{bufferSeconds} s</span>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <button
+                    type="button"
+                    data-testid="player-buffer-decrease"
+                    onClick={() =>
+                      updateBufferSeconds(bufferSecondsRef.current - LIVE_BUFFER_STEP_SECONDS, true)
+                    }
+                    disabled={bufferSeconds <= MIN_LIVE_BUFFER_SECONDS}
+                    aria-label={t('player.bufferDecrease')}
+                    style={{
+                      ...iconButton,
+                      width: 28,
+                      height: 28,
+                      borderRadius: 8,
+                      backgroundColor: 'rgba(255,255,255,0.1)',
+                      opacity: bufferSeconds <= MIN_LIVE_BUFFER_SECONDS ? 0.4 : 1,
+                    }}
+                  >
+                    <Ionicons name="remove" size={16} color="#FFFFFF" />
+                  </button>
+                  <input
+                    type="range"
+                    data-testid="player-buffer-slider"
+                    min={MIN_LIVE_BUFFER_SECONDS}
+                    max={MAX_LIVE_BUFFER_SECONDS}
+                    step={LIVE_BUFFER_STEP_SECONDS}
+                    value={bufferSeconds}
+                    onChange={(event) => updateBufferSeconds(Number(event.target.value), false)}
+                    onPointerUp={() => updateBufferSeconds(bufferSecondsRef.current, true)}
+                    onKeyUp={() => updateBufferSeconds(bufferSecondsRef.current, true)}
+                    onBlur={() => updateBufferSeconds(bufferSecondsRef.current, true)}
+                    aria-label={t('player.buffer')}
+                    style={{ flex: 1, minWidth: 0, accentColor: colors.accent, cursor: 'pointer' }}
+                  />
+                  <button
+                    type="button"
+                    data-testid="player-buffer-increase"
+                    onClick={() =>
+                      updateBufferSeconds(bufferSecondsRef.current + LIVE_BUFFER_STEP_SECONDS, true)
+                    }
+                    disabled={bufferSeconds >= MAX_LIVE_BUFFER_SECONDS}
+                    aria-label={t('player.bufferIncrease')}
+                    style={{
+                      ...iconButton,
+                      width: 28,
+                      height: 28,
+                      borderRadius: 8,
+                      backgroundColor: 'rgba(255,255,255,0.1)',
+                      opacity: bufferSeconds >= MAX_LIVE_BUFFER_SECONDS ? 0.4 : 1,
+                    }}
+                  >
+                    <Ionicons name="add" size={16} color="#FFFFFF" />
+                  </button>
+                </div>
+                <span style={{ color: colors.textMuted, fontSize: 11.5, lineHeight: 1.35 }}>
+                  {t('player.bufferHint')}
+                </span>
               </div>
             ) : null}
           </div>

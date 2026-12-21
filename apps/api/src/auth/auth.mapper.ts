@@ -1,5 +1,15 @@
 import type { UserDocument } from './schemas/user.schema.js';
+import {
+  DEFAULT_LIVE_BUFFER_SECONDS,
+  MAX_LIVE_BUFFER_SECONDS,
+  MIN_LIVE_BUFFER_SECONDS,
+} from './schemas/user.schema.js';
 import type { PublicUserDto } from './dto/auth-responses.dto.js';
+
+function normalizeLiveBuffer(value: unknown): number {
+  const numeric = typeof value === 'number' && Number.isFinite(value) ? Math.round(value) : DEFAULT_LIVE_BUFFER_SECONDS;
+  return Math.min(MAX_LIVE_BUFFER_SECONDS, Math.max(MIN_LIVE_BUFFER_SECONDS, numeric));
+}
 
 type UserLike = Pick<
   UserDocument,
@@ -13,6 +23,7 @@ type UserLike = Pick<
   | 'maxDevices'
   | 'mustChangePassword'
   | 'parentalControl'
+  | 'playerSettings'
   | 'planId'
   | 'createdAt'
   | 'updatedAt'
@@ -34,6 +45,9 @@ export function toPublicUser(user: UserLike): PublicUserDto {
     parentalControl: {
       enabled: Boolean(user.parentalControl?.enabled),
       maxRating: user.parentalControl?.maxRating ?? 12,
+    },
+    playerSettings: {
+      liveBufferSeconds: normalizeLiveBuffer(user.playerSettings?.liveBufferSeconds),
     },
     planId: user.planId ? String(user.planId) : null,
     createdAt: user.createdAt ? user.createdAt.toISOString() : now,

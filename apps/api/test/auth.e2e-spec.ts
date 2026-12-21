@@ -434,9 +434,28 @@ describe('Auth core (e2e)', () => {
     const updated = await client
       .patch(`${API}/auth/me`)
       .set('Authorization', `Bearer ${newLogin.body.accessToken as string}`)
-      .send({ locale: 'en', username: 'profile_renamed' })
+      .send({
+        locale: 'en',
+        username: 'profile_renamed',
+        playerSettings: { liveBufferSeconds: 45 },
+      })
       .expect(200);
-    expect(updated.body).toMatchObject({ locale: 'en', username: 'profile_renamed' });
+    expect(updated.body).toMatchObject({
+      locale: 'en',
+      username: 'profile_renamed',
+      playerSettings: { liveBufferSeconds: 45 },
+    });
+    const meWithSettings = await client
+      .get(`${API}/auth/me`)
+      .set('Authorization', `Bearer ${newLogin.body.accessToken as string}`)
+      .expect(200);
+    expect(meWithSettings.body.playerSettings).toEqual({ liveBufferSeconds: 45 });
+    const invalidBuffer = await client
+      .patch(`${API}/auth/me`)
+      .set('Authorization', `Bearer ${newLogin.body.accessToken as string}`)
+      .send({ playerSettings: { liveBufferSeconds: 2 } })
+      .expect(400);
+    expect(invalidBuffer.body.code).toBe('VALIDATION_ERROR');
 
     const weak = await client
       .post(`${API}/auth/reset-password`)

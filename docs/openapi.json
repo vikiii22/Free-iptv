@@ -6423,6 +6423,21 @@
           "maxRating"
         ]
       },
+      "PlayerSettingsDto": {
+        "type": "object",
+        "properties": {
+          "liveBufferSeconds": {
+            "type": "number",
+            "minimum": 5,
+            "maximum": 120,
+            "description": "Buffer objetivo del directo en segundos",
+            "example": 30
+          }
+        },
+        "required": [
+          "liveBufferSeconds"
+        ]
+      },
       "PublicUserDto": {
         "type": "object",
         "properties": {
@@ -6478,6 +6493,9 @@
           "parentalControl": {
             "$ref": "#/components/schemas/ParentalControlDto"
           },
+          "playerSettings": {
+            "$ref": "#/components/schemas/PlayerSettingsDto"
+          },
           "planId": {
             "type": "string",
             "nullable": true,
@@ -6507,6 +6525,7 @@
           "locale",
           "mustChangePassword",
           "parentalControl",
+          "playerSettings",
           "createdAt",
           "updatedAt"
         ]
@@ -6750,6 +6769,9 @@
               "es",
               "en"
             ]
+          },
+          "playerSettings": {
+            "$ref": "#/components/schemas/PlayerSettingsDto"
           }
         }
       },

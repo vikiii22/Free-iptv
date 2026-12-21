@@ -704,6 +704,9 @@ export class AuthService {
       update.username = username;
     }
     if (dto.locale !== undefined) update.locale = dto.locale;
+    if (dto.playerSettings !== undefined) {
+      update.playerSettings = { liveBufferSeconds: dto.playerSettings.liveBufferSeconds };
+    }
     const user = await this.userModel
       .findByIdAndUpdate(userId, { $set: update }, { returnDocument: 'after' })
       .exec();

@@ -11,7 +11,6 @@ import { PersonalDataService } from '../users/personal-data.service.js';
 import { AppException } from '../common/app-exception.js';
 import { ENV } from '../config/config.module.js';
 import type { EnvConfig } from '../config/env.js';
-import { Favorite } from '../favorites/schemas/favorite.schema.js';
 import { MailService } from '../mail/mail.service.js';
 import { PlansService } from '../plans/plans.service.js';
 import { ThemeService } from '../theme/theme.service.js';
@@ -101,7 +100,6 @@ export class AdminUsersService {
   constructor(
     @InjectModel(User.name) private readonly userModel: Model<User>,
     @InjectModel(Session.name) private readonly sessionModel: Model<Session>,
-    @InjectModel(Favorite.name) private readonly favoriteModel: Model<Favorite>,
     @InjectModel(Channel.name) private readonly channelModel: Model<Channel>,
     @InjectModel(MediaItem.name) private readonly mediaModel: Model<MediaItem>,
     @InjectModel(PlaybackSession.name) private readonly playbackModel: Model<PlaybackSession>,
@@ -243,13 +241,12 @@ export class AdminUsersService {
   async detail(id: string): Promise<AdminUserDetailDto> {
     const user = await this.loadUser(id);
     const userOid = new Types.ObjectId(String(user._id));
-    const [sessions, favorites, sessionsCount, history, plans] = await Promise.all([
+    const [sessions, sessionsCount, history, plans, personal] = await Promise.all([
       this.sessionModel
         .find({ userId: userOid, revokedAt: null, expiresAt: { $gt: new Date() } })
         .sort({ lastActiveAt: -1 })
         .lean()
         .exec() as unknown as Promise<SessionLean[]>,
-      this.favoriteModel.find({ userId: userOid }).select('targetType targetId').lean().exec() as unknown as Promise<FavoriteLean[]>,
       this.sessionModel.countDocuments({ userId: userOid, revokedAt: null, expiresAt: { $gt: new Date() } }).exec(),
       this.playbackModel
         .find({ userId: userOid, kind: 'vod' })
@@ -258,13 +255,15 @@ export class AdminUsersService {
         .lean()
         .exec() as unknown as Promise<PlaybackLean[]>,
       user.planId ? this.plansService.list() : Promise.resolve([]),
+      this.personalData.getPersonal(id),
     ]);
+    const favorites = personal.favorites as unknown as FavoriteLean[];
     const channelIds = favorites.filter((f) => f.targetType === 'channel').map((f) => f.targetId);
     const mediaIds = favorites.filter((f) => f.targetType === 'media').map((f) => f.targetId);
     const historyMediaIds = [
       ...new Set(history.map((item) => (item.mediaId ? String(item.mediaId) : '')).filter((value) => isValidObjectId(value))),
     ];
-    const [globalChannels, personal, media, historyMedia] = await Promise.all([
+    const [globalChannels, media, historyMedia] = await Promise.all([
       channelIds.length
         ? this.channelModel
             .find({ _id: { $in: channelIds }, ownerId: null })
@@ -272,7 +271,6 @@ export class AdminUsersService {
             .lean()
             .exec()
         : Promise.resolve([]),
-      channelIds.length ? this.personalData.getPersonal(id) : Promise.resolve(null),
       mediaIds.length
         ? this.mediaModel.find({ _id: { $in: mediaIds } }).select('_id title kind poster').lean().exec()
         : Promise.resolve([]),
@@ -281,7 +279,7 @@ export class AdminUsersService {
         : Promise.resolve([]),
     ]);
     const wantedChannelIds = new Set(channelIds.map((channelId) => String(channelId)));
-    const personalChannels = (personal?.channels ?? [])
+    const personalChannels = personal.channels
       .filter((channel) => wantedChannelIds.has(String(channel._id)))
       .map((channel) => ({
         _id: channel._id,
@@ -441,7 +439,6 @@ export class AdminUsersService {
     await Promise.all([
       this.userModel.deleteOne({ _id: user._id }).exec(),
       this.sessionModel.deleteMany({ userId: user._id }).exec(),
-      this.favoriteModel.deleteMany({ userId: user._id }).exec(),
       this.playbackModel.deleteMany({ userId: user._id }).exec(),
     ]);
   }

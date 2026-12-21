@@ -4,6 +4,7 @@ import { AddonRecord, AddonRecordSchema } from '../addons/schemas/addon.schema.j
 import { User, UserSchema } from '../auth/schemas/user.schema.js';
 import { Category, CategorySchema } from '../categories/schemas/category.schema.js';
 import { Channel, ChannelSchema } from '../channels/schemas/channel.schema.js';
+import { Favorite, FavoriteSchema } from '../favorites/schemas/favorite.schema.js';
 import { Source, SourceSchema } from '../sources/schemas/source.schema.js';
 import { PersonalDataService } from './personal-data.service.js';
 
@@ -16,6 +17,7 @@ import { PersonalDataService } from './personal-data.service.js';
       { name: Channel.name, schema: ChannelSchema },
       { name: Category.name, schema: CategorySchema },
       { name: AddonRecord.name, schema: AddonRecordSchema },
+      { name: Favorite.name, schema: FavoriteSchema },
     ]),
   ],
   providers: [PersonalDataService],

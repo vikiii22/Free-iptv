@@ -21,3 +21,19 @@ export class Favorite {
 export type FavoriteDocument = HydratedDocument<Favorite>;
 export const FavoriteSchema = SchemaFactory.createForClass(Favorite);
 FavoriteSchema.index({ userId: 1, targetType: 1, targetId: 1 }, { unique: true });
+
+/** Favorito embebido en users.favorites (sin userId ni índices propios). */
+@Schema({ _id: true, versionKey: false })
+export class EmbeddedFavorite {
+  @Prop({ type: String, enum: ['channel', 'media'], required: true })
+  targetType: FavoriteTargetType;
+
+  @Prop({ type: SchemaTypes.ObjectId, required: true })
+  targetId: Types.ObjectId;
+
+  @Prop({ type: Date, default: () => new Date() })
+  createdAt?: Date;
+}
+
+export const EmbeddedFavoriteSchema = SchemaFactory.createForClass(EmbeddedFavorite);
+EmbeddedFavoriteSchema.clearIndexes();

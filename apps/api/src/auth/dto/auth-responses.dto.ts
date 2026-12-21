@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import type { DeviceType, Locale, UserRole, UserStatus } from '../auth.types.js';
+import { PlayerSettingsDto } from './auth.dto.js';
 
 export class ParentalControlDto {
   @ApiProperty()
@@ -44,6 +45,9 @@ export class PublicUserDto {
 
   @ApiProperty({ type: ParentalControlDto })
   parentalControl: ParentalControlDto;
+
+  @ApiProperty({ type: PlayerSettingsDto })
+  playerSettings: PlayerSettingsDto;
 
   @ApiPropertyOptional({ nullable: true, type: String, description: 'Plan activo del usuario, o null' })
   planId: string | null;

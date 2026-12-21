@@ -3,10 +3,13 @@ import {
   IsBoolean,
   IsEmail,
   IsIn,
+  IsInt,
   IsOptional,
   IsString,
   Matches,
+  Max,
   MaxLength,
+  Min,
   MinLength,
   ValidateNested,
 } from 'class-validator';
@@ -16,6 +19,10 @@ import {
   PASSWORD_MESSAGE,
   PASSWORD_PATTERN,
 } from '../auth.types.js';
+import {
+  MAX_LIVE_BUFFER_SECONDS,
+  MIN_LIVE_BUFFER_SECONDS,
+} from '../schemas/user.schema.js';
 import type { DeviceType, Locale } from '../auth.types.js';
 
 const trim = ({ value }: { value: unknown }): unknown =>
@@ -193,6 +200,19 @@ export class ChangePasswordDto {
   newPassword: string;
 }
 
+export class PlayerSettingsDto {
+  @ApiProperty({
+    minimum: MIN_LIVE_BUFFER_SECONDS,
+    maximum: MAX_LIVE_BUFFER_SECONDS,
+    description: 'Buffer objetivo del directo en segundos',
+    example: 30,
+  })
+  @IsInt()
+  @Min(MIN_LIVE_BUFFER_SECONDS)
+  @Max(MAX_LIVE_BUFFER_SECONDS)
+  liveBufferSeconds: number;
+}
+
 export class UpdateMeDto {
   @ApiPropertyOptional({ minLength: 3, maxLength: 24 })
   @IsOptional()
@@ -207,4 +227,10 @@ export class UpdateMeDto {
   @IsOptional()
   @IsIn(['es', 'en'])
   locale?: Locale;
+
+  @ApiPropertyOptional({ type: PlayerSettingsDto })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => PlayerSettingsDto)
+  playerSettings?: PlayerSettingsDto;
 }

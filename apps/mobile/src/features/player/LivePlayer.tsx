@@ -6,18 +6,35 @@ import { useEvent } from 'expo';
 import { useI18n } from '@/i18n';
 import { TrackPickerModal } from './TrackPicker';
 import { trackLabel } from './trackLabel';
+import { liveBufferPresets, normalizeLiveBufferSeconds } from './liveBuffer';
 import type { LivePlayerProps } from './player.types';
 
 /**
  * Reproductor nativo (Android/iOS/Android TV) basado en expo-video.
  * En web se usa LivePlayer.web.tsx (hls.js + controles propios).
  */
-export function LivePlayer({ src, title, onPlaying, onError }: LivePlayerProps): React.JSX.Element {
+export function LivePlayer({ src, title, live = true, bufferSeconds: bufferSecondsProp, onBufferSecondsChange, onPlaying, onError }: LivePlayerProps): React.JSX.Element {
   const { t } = useI18n();
   const player = useVideoPlayer(src, (instance) => {
     instance.loop = false;
     instance.play();
   });
+
+  const [bufferSeconds, setBufferSeconds] = useState(() => normalizeLiveBufferSeconds(bufferSecondsProp));
+  useEffect(() => {
+    setBufferSeconds(normalizeLiveBufferSeconds(bufferSecondsProp));
+  }, [bufferSecondsProp]);
+  useEffect(() => {
+    try {
+      player.bufferOptions = {
+        preferredForwardBufferDuration: bufferSeconds,
+        minBufferForPlayback: Math.min(2, Math.max(1, Math.floor(bufferSeconds / 2))),
+        waitsToMinimizeStalling: true,
+      };
+    } catch {
+      // El reproductor nativo puede no soportar bufferOptions en esta plataforma.
+    }
+  }, [player, bufferSeconds]);
 
   const { status } = useEvent(player, 'statusChange', { status: player.status });
   const { isPlaying } = useEvent(player, 'playingChange', { isPlaying: player.playing });
@@ -25,7 +42,7 @@ export function LivePlayer({ src, title, onPlaying, onError }: LivePlayerProps):
   const [availableSubtitles, setAvailableSubtitles] = useState<SubtitleTrack[]>([]);
   const [selectedAudio, setSelectedAudio] = useState<AudioTrack | null>(null);
   const [selectedSubtitle, setSelectedSubtitle] = useState<SubtitleTrack | null>(null);
-  const [picker, setPicker] = useState<'audio' | 'subtitle' | null>(null);
+  const [picker, setPicker] = useState<'audio' | 'subtitle' | 'settings' | null>(null);
 
   useEffect(() => {
     if (isPlaying) onPlaying?.();
@@ -80,7 +97,7 @@ export function LivePlayer({ src, title, onPlaying, onError }: LivePlayerProps):
     : -1;
   const showAudioButton = availableAudio.length > 1;
   const showSubtitleButton = availableSubtitles.length > 0;
-  const showTopBar = Boolean(title) || showAudioButton || showSubtitleButton;
+  const showTopBar = Boolean(title) || showAudioButton || showSubtitleButton || live;
 
   return (
     <View style={styles.root}>
@@ -97,6 +114,18 @@ export function LivePlayer({ src, title, onPlaying, onError }: LivePlayerProps):
           <RNText numberOfLines={1} style={styles.title}>
             {title ?? ''}
           </RNText>
+          {live ? (
+            <Pressable
+              testID="live-settings-button"
+              accessibilityRole="button"
+              accessibilityLabel={t('player.settings')}
+              onPress={() => setPicker('settings')}
+              style={styles.trackButton}
+            >
+              <Ionicons name="options-outline" size={14} color="#FFFFFF" />
+              <RNText style={styles.trackText}>{bufferSeconds}s</RNText>
+            </Pressable>
+          ) : null}
           {showAudioButton ? (
             <Pressable
               testID="live-audio-button"
@@ -142,6 +171,23 @@ export function LivePlayer({ src, title, onPlaying, onError }: LivePlayerProps):
           onPress: () => {
             player.audioTrack = track;
             setSelectedAudio(track);
+            setPicker(null);
+          },
+        }))}
+      />
+      <TrackPickerModal
+        visible={picker === 'settings'}
+        title={t('player.buffer')}
+        onClose={() => setPicker(null)}
+        options={liveBufferPresets().map((seconds) => ({
+          key: String(seconds),
+          label: `${seconds} s`,
+          active: bufferSeconds === seconds,
+          testID: `live-buffer-option-${seconds}`,
+          onPress: () => {
+            const next = normalizeLiveBufferSeconds(seconds);
+            setBufferSeconds(next);
+            onBufferSecondsChange?.(next);
             setPicker(null);
           },
         }))}

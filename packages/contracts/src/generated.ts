@@ -2057,6 +2057,13 @@ export interface components {
             enabled: boolean;
             maxRating: number;
         };
+        PlayerSettingsDto: {
+            /**
+             * @description Buffer objetivo del directo en segundos
+             * @example 30
+             */
+            liveBufferSeconds: number;
+        };
         PublicUserDto: {
             id: string;
             email: string;
@@ -2073,6 +2080,7 @@ export interface components {
             maxDevices?: Record<string, never> | null;
             mustChangePassword: boolean;
             parentalControl: components["schemas"]["ParentalControlDto"];
+            playerSettings: components["schemas"]["PlayerSettingsDto"];
             /** @description Plan activo del usuario, o null */
             planId?: string | null;
             /** @description ID del admin que impersona esta sesión, si aplica */
@@ -2166,6 +2174,7 @@ export interface components {
             username?: string;
             /** @enum {string} */
             locale?: "es" | "en";
+            playerSettings?: components["schemas"]["PlayerSettingsDto"];
         };
         ChangePasswordDto: {
             currentPassword: string;

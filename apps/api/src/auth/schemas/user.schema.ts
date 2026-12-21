@@ -4,6 +4,7 @@ import { SchemaTypes } from 'mongoose';
 import { AddonRecord, EmbeddedAddonRecordSchema } from '../../addons/schemas/addon.schema.js';
 import { Category, EmbeddedCategorySchema } from '../../categories/schemas/category.schema.js';
 import { Channel, EmbeddedChannelSchema } from '../../channels/schemas/channel.schema.js';
+import { EmbeddedFavorite, EmbeddedFavoriteSchema } from '../../favorites/schemas/favorite.schema.js';
 import { Source, EmbeddedSourceSchema } from '../../sources/schemas/source.schema.js';
 import { USER_ROLES, USER_STATUSES } from '../auth.types.js';
 import type { Locale, UserRole, UserStatus } from '../auth.types.js';
@@ -16,6 +17,14 @@ export interface ParentalControl {
   lockedUntil?: Date | null;
   pinVersion?: number;
 }
+
+export interface PlayerSettings {
+  liveBufferSeconds: number;
+}
+
+export const DEFAULT_LIVE_BUFFER_SECONDS = 30;
+export const MIN_LIVE_BUFFER_SECONDS = 5;
+export const MAX_LIVE_BUFFER_SECONDS = 120;
 
 @Schema({ collection: 'users', timestamps: true, versionKey: false })
 export class User {
@@ -73,6 +82,12 @@ export class User {
   })
   parentalControl: ParentalControl;
 
+  @Prop({
+    type: Object,
+    default: () => ({ liveBufferSeconds: DEFAULT_LIVE_BUFFER_SECONDS }),
+  })
+  playerSettings: PlayerSettings;
+
   @Prop({ type: SchemaTypes.ObjectId, ref: 'InviteCode', default: null })
   inviteCodeId: Types.ObjectId | null;
 
@@ -99,6 +114,10 @@ export class User {
   @Prop({ type: [EmbeddedAddonRecordSchema], default: [], select: false })
   addons: AddonRecord[];
 
+  /** Canales y contenidos favoritos del usuario. */
+  @Prop({ type: [EmbeddedFavoriteSchema], default: [], select: false })
+  favorites: EmbeddedFavorite[];
+
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -108,3 +127,4 @@ export const UserSchema = SchemaFactory.createForClass(User);
 UserSchema.index({ 'sources._id': 1 });
 UserSchema.index({ 'channels._id': 1 });
 UserSchema.index({ 'addons._id': 1 });
+UserSchema.index({ 'favorites.targetId': 1 });
