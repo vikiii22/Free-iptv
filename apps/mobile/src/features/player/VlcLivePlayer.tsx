@@ -11,8 +11,8 @@ import {
   type VlcStatus,
   type VlcTracksInfo,
 } from 'rn-vlc-plyr';
-import { NATIVE_LIVE_LOAD_TIMEOUT_MS } from './nativePlayback';
 import type { LivePlayerProps } from './player.types';
+import { usePlaybackWatchdog } from './usePlaybackWatchdog';
 import { VlcPlayerControls } from './VlcPlayerControls';
 
 /**
@@ -60,11 +60,9 @@ export function VlcLivePlayer({
     selectedSubtitleTrack: -1,
   });
   const [fullscreen, setFullscreen] = useState(false);
+  const [seekResetKey, setSeekResetKey] = useState(0);
   const playingReportedRef = useRef(false);
   const errorReportedRef = useRef(false);
-  const lastProgressAtRef = useRef(Date.now());
-  const lastPositionRef = useRef(0);
-  const sawProgressRef = useRef(false);
 
   useEffect(() => {
     setMuted(Boolean(startMuted));
@@ -73,11 +71,9 @@ export function VlcLivePlayer({
     setSeekable(false);
     setTracks({ audioTracks: [], subtitleTracks: [], selectedAudioTrack: -1, selectedSubtitleTrack: -1 });
     setFullscreen(false);
+    setSeekResetKey(0);
     playingReportedRef.current = false;
     errorReportedRef.current = false;
-    lastProgressAtRef.current = Date.now();
-    lastPositionRef.current = 0;
-    sawProgressRef.current = false;
   }, [src, startMuted]);
 
   const reportError = useCallback((message?: string): void => {
@@ -89,50 +85,28 @@ export function VlcLivePlayer({
   useEffect(() => {
     if (status === 'playing' && !playingReportedRef.current) {
       playingReportedRef.current = true;
-      lastProgressAtRef.current = Date.now();
       onPlayingRef.current?.();
     }
   }, [status]);
 
-  // Si VLC no llega a reproducir ni a progresar en 10s, se trata como fallo.
   useEffect(() => {
-    if (status === 'error' || status === 'ended' || status === 'paused') return undefined;
-    const checking = status === 'idle' || status === 'opening' || status === 'buffering' || status === 'playing';
-    if (!checking) return undefined;
-    const now = Date.now();
-    if (lastProgressAtRef.current === 0) lastProgressAtRef.current = now;
-    const elapsed = now - lastProgressAtRef.current;
-    const remaining = Math.max(0, NATIVE_LIVE_LOAD_TIMEOUT_MS - elapsed);
-    const timer = setTimeout(() => {
-      if (errorReportedRef.current) return;
-      if (status === 'playing' && sawProgressRef.current) {
-        // El progreso real se comprueba abajo con timeUpdate; si sigue sin avanzar, falla.
-        if (Date.now() - lastProgressAtRef.current >= NATIVE_LIVE_LOAD_TIMEOUT_MS) {
-          reportError('playback-timeout');
-        }
-        return;
-      }
-      if (status === 'playing' && !sawProgressRef.current) {
-        // Algunos streams live no exponen currentTime fiable; si el estado es playing
-        // se considera reproduciendo y no se corta por tiempo.
-        return;
-      }
-      reportError('playback-timeout');
-    }, remaining);
-    return () => clearTimeout(timer);
-  }, [durationMs, positionMs, reportError, status]);
+    if (status === 'error') reportError('playback-error');
+  }, [status, reportError]);
 
-  // Segunda vigilancia para cortes tras haber avanzado la posición (VOD/catch-up).
-  useEffect(() => {
-    if (!sawProgressRef.current || status === 'paused' || status === 'ended' || status === 'error') return undefined;
-    const interval = setInterval(() => {
-      if (errorReportedRef.current) return;
-      if (Date.now() - lastProgressAtRef.current >= NATIVE_LIVE_LOAD_TIMEOUT_MS) {
-        reportError('playback-timeout');
-      }
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [reportError, status]);
+  const handleWatchdogTimeout = useCallback((): void => {
+    reportError('playback-timeout');
+  }, [reportError]);
+
+  // 10 s sin primer frame/progreso; la pausa explícita no cuenta y se reinicia
+  // al reanudar o al hacer seek.
+  usePlaybackWatchdog({
+    active: status !== 'error' && status !== 'ended',
+    paused: status === 'paused',
+    ended: status === 'ended',
+    positionSeconds: () => player.currentTime / 1000,
+    resetKey: seekResetKey,
+    onTimeout: handleWatchdogTimeout,
+  });
 
   useVlcPlayerEvent(player, 'volumeChange', (event) => {
     setMuted(event.muted);
@@ -145,16 +119,6 @@ export function VlcLivePlayer({
     setSeekable(event.isSeekable);
   });
   useVlcPlayerEvent(player, 'timeUpdate', (event) => {
-    const seconds = event.currentTime / 1000;
-    if (seconds - lastPositionRef.current >= 0.25) {
-      sawProgressRef.current = true;
-      lastPositionRef.current = seconds;
-      lastProgressAtRef.current = Date.now();
-    } else if (!sawProgressRef.current && event.currentTime > 0) {
-      sawProgressRef.current = true;
-      lastPositionRef.current = seconds;
-      lastProgressAtRef.current = Date.now();
-    }
     setPositionMs(event.currentTime);
     if (event.duration > 0) setDurationMs(event.duration);
   });
@@ -179,9 +143,7 @@ export function VlcLivePlayer({
   const seek = useCallback(
     (seconds: number): void => {
       setPositionMs(seconds * 1000);
-      lastPositionRef.current = seconds;
-      lastProgressAtRef.current = Date.now();
-      sawProgressRef.current = true;
+      setSeekResetKey((value) => value + 1);
       player.seek(seconds * 1000);
     },
     [player],

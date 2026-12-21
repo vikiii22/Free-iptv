@@ -1,9 +1,5 @@
 import { useEffect, useRef } from 'react';
-import {
-  PLAYBACK_STALL_TIMEOUT_MS,
-  hasPlaybackProgress,
-  isPlaybackTimedOut,
-} from './playbackWatchdog';
+import { PLAYBACK_STALL_TIMEOUT_MS, PlaybackWatchdogCore } from './playbackWatchdog';
 
 export interface PlaybackWatchdogOptions {
   active: boolean;
@@ -12,11 +8,14 @@ export interface PlaybackWatchdogOptions {
   positionSeconds: () => number;
   onTimeout: () => void;
   timeoutMs?: number;
+  /** Cambia cuando el reproductor hace un seek explícito para reiniciar el watchdog. */
+  resetKey?: number;
 }
 
 /**
  * Vigila que la posición avance mientras la reproducción está activa.
- * No cuenta el tiempo en pausa explícita ni tras finalizar.
+ * No cuenta el tiempo en pausa explícita ni tras finalizar; un seek/backjump
+ * también reinicia el cómputo.
  */
 export function usePlaybackWatchdog({
   active,
@@ -25,6 +24,7 @@ export function usePlaybackWatchdog({
   positionSeconds,
   onTimeout,
   timeoutMs = PLAYBACK_STALL_TIMEOUT_MS,
+  resetKey = 0,
 }: PlaybackWatchdogOptions): void {
   const positionRef = useRef(positionSeconds);
   positionRef.current = positionSeconds;
@@ -34,36 +34,28 @@ export function usePlaybackWatchdog({
   pausedRef.current = paused;
   const endedRef = useRef(ended);
   endedRef.current = ended;
-  const lastPositionRef = useRef(positionSeconds());
-  const lastProgressAtRef = useRef(Date.now());
-  const firedRef = useRef(false);
+  const coreRef = useRef<PlaybackWatchdogCore | null>(null);
+  if (coreRef.current === null) {
+    coreRef.current = new PlaybackWatchdogCore(positionSeconds(), Date.now());
+  }
 
   useEffect(() => {
-    lastPositionRef.current = positionRef.current();
-    lastProgressAtRef.current = Date.now();
-    firedRef.current = false;
-  }, [active, paused, ended]);
+    coreRef.current?.reset(positionRef.current(), Date.now());
+  }, [active, paused, ended, resetKey]);
 
   useEffect(() => {
     if (!active) return undefined;
     const interval = setInterval(() => {
-      if (pausedRef.current || endedRef.current) {
-        lastProgressAtRef.current = Date.now();
-        return;
-      }
-      const current = positionRef.current();
-      if (hasPlaybackProgress(lastPositionRef.current, current)) {
-        lastPositionRef.current = current;
-        lastProgressAtRef.current = Date.now();
-        return;
-      }
-      if (
-        !firedRef.current &&
-        isPlaybackTimedOut(lastProgressAtRef.current, Date.now(), pausedRef.current, endedRef.current, timeoutMs)
-      ) {
-        firedRef.current = true;
-        onTimeoutRef.current();
-      }
+      const core = coreRef.current;
+      if (!core) return;
+      const timedOut = core.tick(
+        positionRef.current(),
+        Date.now(),
+        pausedRef.current,
+        endedRef.current,
+        timeoutMs,
+      );
+      if (timedOut) onTimeoutRef.current();
     }, 500);
     return () => clearInterval(interval);
   }, [active, timeoutMs]);

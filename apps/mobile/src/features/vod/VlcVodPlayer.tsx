@@ -63,6 +63,7 @@ export function VlcVodPlayer({
     selectedSubtitleTrack: -1,
   });
   const [fullscreen, setFullscreen] = useState(false);
+  const [seekResetKey, setSeekResetKey] = useState(0);
   const errorReportedRef = useRef(false);
   const playingReportedRef = useRef(false);
   const endedReportedRef = useRef(false);
@@ -78,6 +79,7 @@ export function VlcVodPlayer({
     setEnded(false);
     setTracks({ audioTracks: [], subtitleTracks: [], selectedAudioTrack: -1, selectedSubtitleTrack: -1 });
     setFullscreen(false);
+    setSeekResetKey(0);
     errorReportedRef.current = false;
     playingReportedRef.current = false;
     endedReportedRef.current = false;
@@ -108,6 +110,7 @@ export function VlcVodPlayer({
     paused: status === 'paused' || status === 'stopped',
     ended,
     positionSeconds: () => player.currentTime / 1000,
+    resetKey: seekResetKey,
     onTimeout: handleWatchdogTimeout,
   });
 
@@ -197,6 +200,7 @@ export function VlcVodPlayer({
       setPositionMs(clamped * 1000);
       setEnded(false);
       endedReportedRef.current = false;
+      setSeekResetKey((value) => value + 1);
       player.seek(clamped * 1000);
     },
     [effectiveDurationSeconds, format, player, seekable],
