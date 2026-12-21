@@ -14,6 +14,7 @@ export interface AddonCatalogDescriptor {
   type: string;
   id: string;
   name?: string;
+  pageSize?: number;
   extra?: AddonCatalogExtra[];
 }
 
@@ -36,6 +37,7 @@ export interface AddonMetaPreview {
   id: string;
   type: string;
   name: string;
+  imdbId?: string;
   poster?: string;
   posterShape?: 'square' | 'poster' | 'landscape';
   description?: string;

@@ -33,10 +33,12 @@ interface CatalogChoice extends AddonCatalogDescriptor {
   addonName: string;
 }
 
-function addonHasResource(resources: Array<string | Record<string, unknown>>, name: string): boolean {
-  return resources.some((resource) =>
-    typeof resource === 'string' ? resource === name : resource.name === name,
-  );
+interface SeriesVideo {
+  id: string;
+  title: string;
+  season: number;
+  episode: number;
+  overview?: string;
 }
 
 function paramValue(value: string | string[] | undefined): string {
@@ -60,6 +62,7 @@ export function AddonsScreen(): React.JSX.Element {
     from?: string;
     type?: string;
     id?: string;
+    imdbId?: string;
     addonId?: string;
     addonName?: string;
     name?: string;
@@ -75,10 +78,12 @@ export function AddonsScreen(): React.JSX.Element {
     const addonId = paramValue(params.addonId);
     if (!id || !type || !addonId) return null;
     const genresRaw = paramValue(params.genres);
+    const imdbId = paramValue(params.imdbId);
     return {
       addonId,
       addonName: paramValue(params.addonName),
       id,
+      imdbId: imdbId || null,
       type,
       name: paramValue(params.name) || id,
       poster: paramValue(params.poster) || null,
@@ -86,13 +91,15 @@ export function AddonsScreen(): React.JSX.Element {
       releaseInfo: paramValue(params.releaseInfo) || null,
       ...(genresRaw ? { genres: genresRaw.split('|').filter(Boolean) } : {}),
     };
-  }, [params.id, params.type, params.addonId, params.addonName, params.name, params.poster, params.description, params.releaseInfo, params.genres]);
+  }, [params.id, params.imdbId, params.type, params.addonId, params.addonName, params.name, params.poster, params.description, params.releaseInfo, params.genres]);
 
   const addonsQuery = useQuery({ queryKey: ['addons', 'list'], queryFn: fetchAddons, staleTime: 30_000 });
   const [selectedChoice, setSelectedChoice] = useState<string | null>(null);
   const [searchInput, setSearchInput] = useState('');
   const search = useDebouncedValue(searchInput.trim(), 300);
   const [selectedItem, setSelectedItem] = useState<AddonCatalogItem | null>(initialItem);
+  const [selectedVideo, setSelectedVideo] = useState<SeriesVideo | null>(null);
+  const [seasonNumber, setSeasonNumber] = useState<number | null>(null);
   const [ticket, setTicket] = useState<AddonPlaybackTicket | null>(null);
   const [streamError, setStreamError] = useState<string | null>(null);
   const [playBusy, setPlayBusy] = useState<number | null>(null);
@@ -126,14 +133,6 @@ export function AddonsScreen(): React.JSX.Element {
     },
     [scrollToPlayer],
   );
-  const selectedAddon = useMemo(
-    () => addonsQuery.data?.items.find((addon) => addon.id === selectedItem?.addonId),
-    [addonsQuery.data, selectedItem?.addonId],
-  );
-  const metaSupported = selectedAddon
-    ? addonHasResource(selectedAddon.resources ?? [], 'meta')
-    : !fromVod;
-
   const choices = useMemo<CatalogChoice[]>(() => {
     const list: CatalogChoice[] = [];
     for (const addon of addonsQuery.data?.items ?? []) {
@@ -162,15 +161,98 @@ export function AddonsScreen(): React.JSX.Element {
 
   const metaQuery = useQuery({
     queryKey: ['addons', 'meta', selectedItem?.addonId, selectedItem?.type, selectedItem?.id],
-    queryFn: () => fetchAddonMeta(selectedItem!.type, selectedItem!.id, selectedItem!.addonId),
-    enabled: Boolean(selectedItem) && metaSupported,
+    queryFn: async () => {
+      try {
+        return await fetchAddonMeta(selectedItem!.type, selectedItem!.id, selectedItem!.addonId);
+      } catch (error) {
+        const imdbId = selectedItem!.imdbId?.trim();
+        if (imdbId && imdbId !== selectedItem!.id && /^tt\d+$/.test(imdbId)) {
+          return fetchAddonMeta(selectedItem!.type, imdbId);
+        }
+        throw error;
+      }
+    },
+    enabled: Boolean(selectedItem),
     staleTime: 30_000,
     retry: 1,
   });
+  const meta = metaQuery.data?.meta;
+  const isSeries = selectedItem?.type === 'series';
+  const seriesVideos = useMemo<SeriesVideo[]>(() => {
+    if (!selectedItem || selectedItem.type !== 'series' || !meta) return [];
+    return (meta.videos ?? [])
+      .filter(
+        (video) =>
+          typeof video.season === 'number' &&
+          typeof video.episode === 'number' &&
+          video.season > 0 &&
+          video.episode >= 0,
+      )
+      .map((video) => ({
+        id: video.id,
+        title: video.title ?? '',
+        season: video.season as number,
+        episode: video.episode as number,
+        overview: video.overview,
+      }));
+  }, [meta, selectedItem]);
+  const seasons = useMemo(
+    () => [...new Set(seriesVideos.map((video) => video.season))].sort((first, second) => first - second),
+    [seriesVideos],
+  );
+  const activeSeason =
+    seasonNumber !== null && seasons.includes(seasonNumber) ? seasonNumber : seasons[0] ?? null;
+  const episodes = useMemo(
+    () =>
+      seriesVideos
+        .filter((video) => video.season === activeSeason)
+        .sort((first, second) => first.episode - second.episode),
+    [activeSeason, seriesVideos],
+  );
+
+  useEffect(() => {
+    if (!selectedItem || selectedItem.type !== 'series') {
+      setSelectedVideo(null);
+      setSeasonNumber(null);
+      return;
+    }
+    if (!meta) return;
+    if (seriesVideos.length === 0) {
+      setSelectedVideo(null);
+      setSeasonNumber(null);
+      return;
+    }
+    if (selectedVideo && seriesVideos.some((video) => video.id === selectedVideo.id)) {
+      if (seasonNumber !== selectedVideo.season) setSeasonNumber(selectedVideo.season);
+      return;
+    }
+    const firstSeason = seasons[0] ?? seriesVideos[0]?.season ?? 1;
+    const firstEpisode =
+      seriesVideos
+        .filter((video) => video.season === firstSeason)
+        .sort((first, second) => first.episode - second.episode)[0] ?? null;
+    setSeasonNumber(firstSeason);
+    setSelectedVideo(firstEpisode);
+  }, [meta, seasonNumber, seasons, selectedItem, selectedVideo, seriesVideos]);
+
+  const resolvedImdbId = meta?.imdbId?.trim() || selectedItem?.imdbId?.trim() || null;
+  const episodeStreamId = selectedVideo
+    ? selectedVideo.id.startsWith('tt')
+      ? selectedVideo.id
+      : resolvedImdbId
+        ? `${resolvedImdbId}:${selectedVideo.season}:${selectedVideo.episode}`
+        : selectedVideo.id
+    : null;
+  const streamId = selectedItem
+    ? isSeries
+      ? episodeStreamId ?? (meta && seriesVideos.length === 0 ? selectedItem.imdbId ?? selectedItem.id : null)
+      : resolvedImdbId ?? selectedItem.id
+    : null;
+
   const streamsQuery = useQuery({
-    queryKey: ['addons', 'streams', selectedItem?.type, selectedItem?.id],
-    queryFn: () => fetchAddonStreams(selectedItem!.type, selectedItem!.id),
-    enabled: Boolean(selectedItem),
+    queryKey: ['addons', 'streams', selectedItem?.type, streamId],
+    queryFn: () => fetchAddonStreams(selectedItem!.type, streamId!),
+    enabled: Boolean(selectedItem && streamId),
     staleTime: 0,
     retry: 1,
   });
@@ -178,7 +260,7 @@ export function AddonsScreen(): React.JSX.Element {
   const hasTorrentStreams = streams.some((stream) => stream.format === 'torrent');
 
   useEffect(() => {
-    if (!ticket?.metadataPending || !selectedItem || playingIndex === null) return;
+    if (!ticket?.metadataPending || !selectedItem || !streamId || playingIndex === null) return;
     const ticketUrl = ticket.proxyUrl;
     let cancelled = false;
     let attempts = 0;
@@ -188,7 +270,7 @@ export function AddonsScreen(): React.JSX.Element {
       try {
         const metadata = await fetchAddonPlaybackMetadata({
           type: selectedItem.type,
-          id: selectedItem.id,
+          id: streamId,
           index: playingIndex,
         });
         if (cancelled) return;
@@ -213,7 +295,7 @@ export function AddonsScreen(): React.JSX.Element {
       cancelled = true;
       if (timer !== null) clearTimeout(timer);
     };
-  }, [ticket?.metadataPending, ticket?.proxyUrl, selectedItem, playingIndex]);
+  }, [ticket?.metadataPending, ticket?.proxyUrl, selectedItem, streamId, playingIndex]);
 
   const closePlayer = (): void => {
     setTicket(null);
@@ -225,7 +307,7 @@ export function AddonsScreen(): React.JSX.Element {
   };
 
   const playStream = async (index: number): Promise<void> => {
-    if (!selectedItem || playBusy !== null) return;
+    if (!selectedItem || !streamId || playBusy !== null) return;
     const target = streams[index];
     if (target && target.playable === false) return;
     setPlayBusy(index);
@@ -233,7 +315,7 @@ export function AddonsScreen(): React.JSX.Element {
     try {
       const created = await requestAddonPlayback({
         type: selectedItem.type,
-        id: selectedItem.id,
+        id: streamId,
         index,
       });
       setTicket(created);
@@ -253,12 +335,12 @@ export function AddonsScreen(): React.JSX.Element {
   };
 
   const reloadSource = async (options: VodReloadSourceOptions): Promise<void> => {
-    if (!selectedItem || playingIndex === null) return;
+    if (!selectedItem || !streamId || playingIndex === null) return;
     setStreamError(null);
     try {
       const created = await requestAddonPlayback({
         type: selectedItem.type,
-        id: selectedItem.id,
+        id: streamId,
         index: playingIndex,
         ...(options.startSeconds > 0 ? { startSeconds: Math.round(options.startSeconds * 100) / 100 } : {}),
         ...(options.audioTrack !== null && options.audioTrack !== undefined ? { audioTrack: options.audioTrack } : {}),
@@ -274,10 +356,10 @@ export function AddonsScreen(): React.JSX.Element {
 
   const loadSubtitles = useCallback(
     async (track: number, startSeconds: number, durationSeconds: number) => {
-      if (!selectedItem || playingIndex === null) return [];
+      if (!selectedItem || !streamId || playingIndex === null) return [];
       const result = await fetchAddonSubtitleCues({
         type: selectedItem.type,
-        id: selectedItem.id,
+        id: streamId,
         index: playingIndex,
         track,
         start: Math.max(0, Math.round(startSeconds * 100) / 100),
@@ -285,12 +367,30 @@ export function AddonsScreen(): React.JSX.Element {
       });
       return result.cues;
     },
-    [playingIndex, selectedItem],
+    [playingIndex, selectedItem, streamId],
   );
+
+  const selectEpisode = (episode: SeriesVideo): void => {
+    if (selectedVideo?.id === episode.id) return;
+    setSelectedVideo(episode);
+    setSeasonNumber(episode.season);
+    closePlayer();
+  };
+
+  const selectSeason = (season: number): void => {
+    const firstEpisode =
+      seriesVideos
+        .filter((video) => video.season === season)
+        .sort((first, second) => first.episode - second.episode)[0] ?? null;
+    setSeasonNumber(season);
+    if (firstEpisode && selectedVideo?.id !== firstEpisode.id) {
+      setSelectedVideo(firstEpisode);
+      closePlayer();
+    }
+  };
 
   const listError = catalogQuery.error ? translateApiError(catalogQuery.error, t) : null;
   const metaError = metaQuery.error ? translateApiError(metaQuery.error, t) : null;
-  const meta = metaQuery.data?.meta;
 
   return (
     <ScrollView
@@ -325,6 +425,8 @@ export function AddonsScreen(): React.JSX.Element {
                   onPress={() => {
                     setSelectedChoice(key);
                     setSelectedItem(null);
+                    setSelectedVideo(null);
+                    setSeasonNumber(null);
                     closePlayer();
                   }}
                 />
@@ -387,104 +489,224 @@ export function AddonsScreen(): React.JSX.Element {
               variant="secondary"
               onPress={() => {
                 setSelectedItem(null);
+                setSelectedVideo(null);
+                setSeasonNumber(null);
                 closePlayer();
                 if (fromVod) router.back();
               }}
             />
             <Text variant="h3" style={{ flex: 1 }} numberOfLines={2}>{meta?.name ?? selectedItem.name}</Text>
           </View>
-          {metaQuery.isLoading ? <ActivityIndicator color={colors.accent} /> : null}
-          {metaError ? <Banner kind="error" message={metaError} /> : null}
+          {metaQuery.isLoading && !isSeries ? <ActivityIndicator color={colors.accent} /> : null}
+          {metaError ? (
+            <View style={{ gap: 8 }}>
+              <Banner kind="error" message={metaError} />
+              <Button
+                testID="addon-meta-retry"
+                label={t('common.retry')}
+                icon="refresh-outline"
+                size="sm"
+                variant="secondary"
+                onPress={() => void metaQuery.refetch()}
+              />
+            </View>
+          ) : null}
           {meta ? (
             <>
               <Text variant="body" color="textMuted">{meta.description ?? selectedItem.description ?? ''}</Text>
-              {meta.releaseInfo ? <Text variant="caption" color="textMuted">{meta.releaseInfo}</Text> : null}
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                {meta.releaseInfo ? <Text variant="caption" color="textMuted">{meta.releaseInfo}</Text> : null}
+                {meta.genres && meta.genres.length > 0 ? (
+                  <Text variant="caption" color="textMuted">{meta.genres.join(' · ')}</Text>
+                ) : null}
+                {selectedItem.imdbId || meta.imdbId ? (
+                  <Text variant="caption" color="textMuted">{meta.imdbId ?? selectedItem.imdbId}</Text>
+                ) : null}
+              </View>
               {meta.cast && meta.cast.length > 0 ? (
                 <Text variant="caption" color="textMuted">{t('vod.cast')}: {meta.cast.join(', ')}</Text>
               ) : null}
-              {meta.videos && meta.videos.length > 0 ? (
-                <Text variant="caption" color="textMuted">{t('addons.videosCount', { count: meta.videos.length })}</Text>
-              ) : null}
             </>
           ) : null}
-          <Text variant="h3">{t('addons.streams')}</Text>
-          {streamsQuery.isLoading ? <Skeleton height={48} radius={10} /> : null}
-          {streamsQuery.error ? <Banner kind="error" message={translateApiError(streamsQuery.error, t)} /> : null}
-          {hasTorrentStreams ? <Banner kind="warning" message={t('addons.torrentNotice')} /> : null}
-          {streams.length === 0 && !streamsQuery.isLoading ? (
-            <Text variant="caption" color="textMuted">{t('addons.noStreams')}</Text>
-          ) : null}
-          <View style={{ gap: 8 }} testID="addon-streams">
-            {streams.map((stream) => {
-              const isTorrent = stream.format === 'torrent';
-              const canPlay = stream.playable !== false;
-              return (
-                <View
-                  key={`${stream.addonId}-${stream.index}`}
-                  testID={`addon-stream-${stream.index}`}
-                  style={[styles.streamRow, { borderColor: colors.border, backgroundColor: colors.surface2, borderRadius: radii.md }]}
-                >
-                  <Ionicons
-                    name={isTorrent ? 'cloud-download-outline' : stream.format === 'hls' ? 'tv-outline' : 'film-outline'}
-                    size={20}
-                    color={colors.primaryText}
-                  />
-                  <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                    {isTorrent ? (
-                      <>
-                        {stream.name ? (
-                          <Text variant="caption" color="primaryText" numberOfLines={1}>
-                            {stream.name.replace(/\s+/g, ' ').trim()}
-                          </Text>
-                        ) : null}
-                        <Text variant="bodyStrong" numberOfLines={4}>
-                          {stream.title ?? stream.name ?? t('addons.stream')}
-                        </Text>
-                        <Text variant="caption" color="textMuted" numberOfLines={2}>
-                          {stream.addonName} · TORRENT{stream.description ? ` · ${stream.description}` : ''}
-                        </Text>
-                      </>
-                    ) : (
-                      <>
-                        <Text variant="bodyStrong" numberOfLines={2}>
-                          {stream.title ?? stream.name ?? t('addons.stream')}
-                        </Text>
-                        <Text variant="caption" color="textMuted" numberOfLines={2}>
-                          {stream.addonName} · {stream.format.toUpperCase()}
-                          {stream.description ? ` · ${stream.description}` : ''}
-                        </Text>
-                      </>
-                    )}
-                  </View>
-                  {canPlay ? (
-                    <Button
-                      testID={`addon-stream-play-${stream.index}`}
-                      label={t('vod.watch')}
-                      icon="play"
-                      size="sm"
-                      loading={playBusy === stream.index}
-                      disabled={playBusy !== null}
-                      onPress={() => void playStream(stream.index)}
-                    />
-                  ) : null}
-                  {isTorrent && stream.magnetUri ? (
-                    <Button
-                      testID={`addon-stream-magnet-${stream.index}`}
-                      label={t('addons.openMagnet')}
-                      icon="link-outline"
-                      size="sm"
-                      variant="secondary"
-                      disabled={playBusy !== null}
-                      onPress={() => void Linking.openURL(stream.magnetUri as string).catch(() => undefined)}
-                    />
-                  ) : null}
-                  {!canPlay && !stream.magnetUri ? (
-                    <Text variant="caption" color="textMuted">{t('addons.notPlayable')}</Text>
-                  ) : null}
+
+          {isSeries ? (
+            <View style={{ gap: 10 }} testID="addon-series-selector">
+              {metaQuery.isLoading ? (
+                <View style={{ gap: 8 }}>
+                  <Text variant="caption" color="textMuted">{t('addons.seriesMetaLoading')}</Text>
+                  <Skeleton height={32} radius={999} />
+                  <Skeleton height={64} radius={10} />
                 </View>
-              );
-            })}
-          </View>
+              ) : seasons.length > 0 ? (
+                <>
+                  <View style={{ gap: 6 }}>
+                    <Text variant="caption" color="textMuted" style={styles.sectionLabel}>
+                      {t('addons.seasonLabel')}
+                    </Text>
+                    <ChipRow>
+                      {seasons.map((season) => (
+                        <Chip
+                          key={season}
+                          testID={`addon-season-${season}`}
+                          label={t('vod.seasonNumber', { number: season })}
+                          active={activeSeason === season}
+                          onPress={() => selectSeason(season)}
+                        />
+                      ))}
+                    </ChipRow>
+                  </View>
+                  <View style={{ gap: 6 }}>
+                    <Text variant="caption" color="textMuted" style={styles.sectionLabel}>
+                      {t('addons.episodesLabel')}
+                    </Text>
+                    <View style={{ gap: 6 }} testID="addon-episodes">
+                      {episodes.map((episode) => {
+                        const active = selectedVideo?.id === episode.id;
+                        return (
+                          <Pressable
+                            key={episode.id}
+                            testID={`addon-episode-${episode.season}-${episode.episode}`}
+                            accessibilityRole="button"
+                            accessibilityState={{ selected: active }}
+                            onPress={() => selectEpisode(episode)}
+                            style={[
+                              styles.episodeRow,
+                              {
+                                borderColor: active ? colors.primary : colors.border,
+                                backgroundColor: active ? colors.surface2 : 'transparent',
+                                borderRadius: radii.md,
+                              },
+                            ]}
+                          >
+                            <View
+                              style={[
+                                styles.episodeBadge,
+                                {
+                                  backgroundColor: active ? colors.primary : colors.surface2,
+                                  borderRadius: radii.sm,
+                                },
+                              ]}
+                            >
+                              <Text
+                                variant="caption"
+                                style={{ color: active ? colors.onPrimary : colors.text, fontWeight: '700' }}
+                              >
+                                {`T${episode.season}E${episode.episode}`}
+                              </Text>
+                            </View>
+                            <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                              <Text variant="bodyStrong" numberOfLines={1}>
+                                {episode.title || t('addons.episodeTitle', { number: episode.episode })}
+                              </Text>
+                              {episode.overview ? (
+                                <Text variant="caption" color="textMuted" numberOfLines={2}>
+                                  {episode.overview}
+                                </Text>
+                              ) : null}
+                            </View>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  </View>
+                </>
+              ) : meta ? (
+                <Text variant="caption" color="textMuted">{t('addons.noEpisodes')}</Text>
+              ) : null}
+            </View>
+          ) : null}
+
+          {!isSeries || streamId ? (
+            <>
+              <Text variant="h3">
+                {isSeries && selectedVideo
+                  ? t('addons.streamsForEpisode', {
+                      season: selectedVideo.season,
+                      episode: selectedVideo.episode,
+                    })
+                  : t('addons.streams')}
+              </Text>
+              {streamsQuery.isLoading ? <Skeleton height={48} radius={10} /> : null}
+              {streamsQuery.error ? <Banner kind="error" message={translateApiError(streamsQuery.error, t)} /> : null}
+              {hasTorrentStreams ? <Banner kind="warning" message={t('addons.torrentNotice')} /> : null}
+              {streams.length === 0 && !streamsQuery.isLoading ? (
+                <Text variant="caption" color="textMuted">{t('addons.noStreams')}</Text>
+              ) : null}
+              <View style={{ gap: 8 }} testID="addon-streams">
+                {streams.map((stream) => {
+                  const isTorrent = stream.format === 'torrent';
+                  const canPlay = stream.playable !== false;
+                  return (
+                    <View
+                      key={`${stream.addonId}-${stream.index}`}
+                      testID={`addon-stream-${stream.index}`}
+                      style={[styles.streamRow, { borderColor: colors.border, backgroundColor: colors.surface2, borderRadius: radii.md }]}
+                    >
+                      <Ionicons
+                        name={isTorrent ? 'cloud-download-outline' : stream.format === 'hls' ? 'tv-outline' : 'film-outline'}
+                        size={20}
+                        color={colors.primaryText}
+                      />
+                      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                        {isTorrent ? (
+                          <>
+                            {stream.name ? (
+                              <Text variant="caption" color="primaryText" numberOfLines={1}>
+                                {stream.name.replace(/\s+/g, ' ').trim()}
+                              </Text>
+                            ) : null}
+                            <Text variant="bodyStrong" numberOfLines={4}>
+                              {stream.title ?? stream.name ?? t('addons.stream')}
+                            </Text>
+                            <Text variant="caption" color="textMuted" numberOfLines={2}>
+                              {stream.addonName} · TORRENT{stream.description ? ` · ${stream.description}` : ''}
+                            </Text>
+                          </>
+                        ) : (
+                          <>
+                            <Text variant="bodyStrong" numberOfLines={2}>
+                              {stream.title ?? stream.name ?? t('addons.stream')}
+                            </Text>
+                            <Text variant="caption" color="textMuted" numberOfLines={2}>
+                              {stream.addonName} · {stream.format.toUpperCase()}
+                              {stream.description ? ` · ${stream.description}` : ''}
+                            </Text>
+                          </>
+                        )}
+                      </View>
+                      {canPlay ? (
+                        <Button
+                          testID={`addon-stream-play-${stream.index}`}
+                          label={t('vod.watch')}
+                          icon="play"
+                          size="sm"
+                          loading={playBusy === stream.index}
+                          disabled={playBusy !== null}
+                          onPress={() => void playStream(stream.index)}
+                        />
+                      ) : null}
+                      {isTorrent && stream.magnetUri ? (
+                        <Button
+                          testID={`addon-stream-magnet-${stream.index}`}
+                          label={t('addons.openMagnet')}
+                          icon="link-outline"
+                          size="sm"
+                          variant="secondary"
+                          disabled={playBusy !== null}
+                          onPress={() => void Linking.openURL(stream.magnetUri as string).catch(() => undefined)}
+                        />
+                      ) : null}
+                      {!canPlay && !stream.magnetUri ? (
+                        <Text variant="caption" color="textMuted">{t('addons.notPlayable')}</Text>
+                      ) : null}
+                    </View>
+                  );
+                })}
+              </View>
+            </>
+          ) : isSeries && !metaQuery.isLoading && !metaError ? (
+            <Text variant="caption" color="textMuted">{t('addons.selectEpisode')}</Text>
+          ) : null}
         </Panel>
       ) : (
         <View style={{ gap: 10 }} testID="addon-catalog-results">
@@ -510,6 +732,8 @@ export function AddonsScreen(): React.JSX.Element {
                   accessibilityRole="button"
                   onPress={() => {
                     setSelectedItem(item);
+                    setSelectedVideo(null);
+                    setSeasonNumber(null);
                     closePlayer();
                   }}
                   style={({ pressed }) => [
@@ -542,4 +766,7 @@ const styles = StyleSheet.create({
   metaPoster: { height: 130, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
   playerFrame: { width: '100%', aspectRatio: 16 / 9, overflow: 'hidden', borderWidth: 1, backgroundColor: '#000000' },
   streamRow: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, padding: 10, flexWrap: 'wrap' },
+  sectionLabel: { fontWeight: '700', textTransform: 'uppercase', fontSize: 10.5 },
+  episodeRow: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, padding: 10 },
+  episodeBadge: { paddingHorizontal: 8, paddingVertical: 4, minWidth: 58, alignItems: 'center', justifyContent: 'center' },
 });

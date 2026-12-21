@@ -87,6 +87,26 @@ export class AddonCatalogQueryDto {
   @Min(0)
   skip?: number;
 
+  @ApiPropertyOptional({ maxLength: 80 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  genre?: string;
+
+  @ApiPropertyOptional({ minimum: 1900, maximum: 2100 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1900)
+  @Max(2100)
+  year?: number;
+
+  @ApiPropertyOptional({ maxLength: 80 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  language?: string;
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
@@ -106,16 +126,25 @@ export class AddonCatalogItemDto {
   @ApiProperty() addonId: string;
   @ApiProperty() addonName: string;
   @ApiProperty() id: string;
+  @ApiPropertyOptional({ nullable: true }) imdbId?: string | null;
   @ApiProperty() type: string;
   @ApiProperty() name: string;
   @ApiPropertyOptional({ nullable: true }) poster: string | null;
   @ApiPropertyOptional({ nullable: true }) description: string | null;
   @ApiPropertyOptional({ nullable: true }) releaseInfo: string | null;
   @ApiPropertyOptional({ type: [String] }) genres?: string[];
+  @ApiPropertyOptional({ nullable: true }) rating?: string | null;
+}
+
+export class AddonCatalogErrorDto {
+  @ApiProperty() addonId: string;
+  @ApiProperty() addonName: string;
+  @ApiProperty() message: string;
 }
 
 export class AddonCatalogResponseDto {
   @ApiProperty({ type: [AddonCatalogItemDto] }) items: AddonCatalogItemDto[];
+  @ApiPropertyOptional({ type: [AddonCatalogErrorDto] }) errors?: AddonCatalogErrorDto[];
 }
 
 export class AddonStreamDescriptorDto {

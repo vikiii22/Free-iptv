@@ -11,8 +11,8 @@ import type {
   AddonStream,
 } from './addon.types.js';
 
-const MAX_ADDON_RESPONSE_BYTES = 2 * 1024 * 1024;
-const ADDON_TIMEOUT_MS = 8000;
+const MAX_ADDON_RESPONSE_BYTES = 16 * 1024 * 1024;
+const ADDON_TIMEOUT_MS = 20_000;
 
 function normalizeBase(manifestUrl: string): string {
   const url = new URL(manifestUrl);
@@ -43,6 +43,61 @@ function safeHttpUrl(value: unknown): string | null {
   } catch {
     return null;
   }
+}
+
+export function normalizeAddonMeta(item: Record<string, unknown>, type: string, fallbackId: string): AddonMeta {
+  const meta: AddonMeta = {
+    id: sanitizeString(item.id, 200) ?? fallbackId,
+    type: sanitizeString(item.type, 40) ?? type,
+    name: sanitizeString(item.name, 200) ?? fallbackId,
+  };
+  const imdbId = sanitizeString(item.imdb_id, 40) ?? sanitizeString(item.imdbId, 40);
+  if (imdbId) meta.imdbId = imdbId;
+  const poster = safeHttpUrl(item.poster);
+  if (poster) meta.poster = poster;
+  const background = safeHttpUrl(item.background);
+  if (background) meta.background = background;
+  const logo = safeHttpUrl(item.logo);
+  if (logo) meta.logo = logo;
+  const description = sanitizeString(item.description, 4000);
+  if (description) meta.description = description;
+  const releaseInfo = sanitizeString(item.releaseInfo, 80) ?? sanitizeString(item.year, 80);
+  if (releaseInfo) meta.releaseInfo = releaseInfo;
+  const runtime = sanitizeString(item.runtime, 40);
+  if (runtime) meta.runtime = runtime;
+  const rating = sanitizeString(item.imdbRating, 10);
+  if (rating) meta.imdbRating = rating;
+  if (Array.isArray(item.cast)) meta.cast = item.cast.filter((x): x is string => typeof x === 'string').slice(0, 20);
+  if (Array.isArray(item.director)) meta.director = item.director.filter((x): x is string => typeof x === 'string').slice(0, 10);
+  const rawGenres = Array.isArray(item.genres) ? item.genres : Array.isArray(item.genre) ? item.genre : null;
+  if (rawGenres) meta.genres = rawGenres.filter((x): x is string => typeof x === 'string').slice(0, 10);
+  if (Array.isArray(item.videos)) {
+    meta.videos = item.videos
+      .filter((video): video is Record<string, unknown> => Boolean(video && typeof video === 'object' && !Array.isArray(video)))
+      .slice(0, 500)
+      .map((video) => {
+        const season = typeof video.season === 'number' ? video.season : undefined;
+        const episode =
+          typeof video.episode === 'number'
+            ? video.episode
+            : typeof video.number === 'number'
+              ? video.number
+              : undefined;
+        const title = sanitizeString(video.title, 200) ?? sanitizeString(video.name, 200) ?? '';
+        const overview = sanitizeString(video.overview, 2000) ?? sanitizeString(video.description, 2000);
+        const thumbnail = safeHttpUrl(video.thumbnail);
+        return {
+          id: sanitizeString(video.id, 200) ?? '',
+          title,
+          ...(season !== undefined ? { season } : {}),
+          ...(episode !== undefined ? { episode } : {}),
+          ...(overview ? { overview } : {}),
+          ...(thumbnail ? { thumbnail } : {}),
+        };
+      })
+      .filter((video) => video.id);
+  }
+  return meta;
 }
 
 export function validateManifest(raw: unknown): AddonManifest {
@@ -95,6 +150,9 @@ export function validateManifest(raw: unknown): AddonManifest {
     const descriptor: AddonCatalogDescriptor = { type, id: catalogId };
     const catalogName = sanitizeString(catalog.name, 120);
     if (catalogName) descriptor.name = catalogName;
+    if (typeof catalog.pageSize === 'number' && Number.isFinite(catalog.pageSize) && catalog.pageSize > 0) {
+      descriptor.pageSize = Math.min(100, Math.floor(catalog.pageSize));
+    }
     if (Array.isArray(catalog.extra)) {
       descriptor.extra = catalog.extra
         .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object' && !Array.isArray(item)))
@@ -139,13 +197,13 @@ export class HttpAddon implements Addon {
     readonly ownerId: string | null = null,
   ) {}
 
-  private async fetchJson(path: string): Promise<unknown> {
+  private async fetchJson(path: string, timeoutMs = ADDON_TIMEOUT_MS): Promise<unknown> {
     const url = `${this.baseUrl}${path.replace(/^\/+/, '')}`;
     let response: Response;
     try {
       response = await safeFetch(
         url,
-        { method: 'GET', headers: { accept: 'application/json', 'user-agent': 'JoseteV/0.1 (+addons)' }, signal: AbortSignal.timeout(ADDON_TIMEOUT_MS) },
+        { method: 'GET', headers: { accept: 'application/json', 'user-agent': 'JoseteV/0.1 (+addons)' }, signal: AbortSignal.timeout(timeoutMs) },
         { allowPrivate: this.allowPrivate },
       );
     } catch (error) {
@@ -170,9 +228,9 @@ export class HttpAddon implements Addon {
     );
   }
 
-  private async fetchJsonSafe(path: string): Promise<unknown> {
+  private async fetchJsonSafe(path: string, timeoutMs = ADDON_TIMEOUT_MS): Promise<unknown> {
     try {
-      return await this.fetchJson(path);
+      return await this.fetchJson(path, timeoutMs);
     } catch (error) {
       if (error instanceof AppException && error.code === 'ADDON_FETCH_FAILED' && /HTTP 404/.test(error.message)) {
         return null;
@@ -184,22 +242,27 @@ export class HttpAddon implements Addon {
   async catalog(type: string, id: string, extra: Record<string, string> = {}): Promise<{ metas: AddonMetaPreview[] }> {
     const supported = this.manifest.catalogs.some((catalog) => catalog.type === type && catalog.id === id);
     if (!supported) return { metas: [] };
-    const params = new URLSearchParams();
-    if (extra.search?.trim()) params.set('search', extra.search.trim());
-    if (extra.skip?.trim()) params.set('skip', extra.skip.trim());
-    const query = params.toString();
-    const path = `catalog/${encodeURIComponent(type)}/${encodeURIComponent(id)}.json${query ? `?${query}` : ''}`;
-    const raw = (await this.fetchJsonSafe(path)) as { metas?: unknown } | null;
+    const extraParts: string[] = [];
+    for (const [key, value] of Object.entries(extra)) {
+      if (!/^[A-Za-z0-9_-]+$/.test(key)) continue;
+      const trimmed = value?.trim();
+      if (trimmed) extraParts.push(`${key}=${encodeURIComponent(trimmed.slice(0, 200))}`);
+    }
+    const extraPath = extraParts.length > 0 ? `/${extraParts.join('&')}` : '';
+    const path = `catalog/${encodeURIComponent(type)}/${encodeURIComponent(id)}${extraPath}.json`;
+    const raw = (await this.fetchJsonSafe(path, 35_000)) as { metas?: unknown } | null;
     const metasRaw = Array.isArray(raw?.metas) ? raw.metas : [];
     const metas: AddonMetaPreview[] = [];
-    for (const entry of metasRaw.slice(0, 100)) {
+    for (const entry of metasRaw.slice(0, 500)) {
       if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
       const item = entry as Record<string, unknown>;
-      const metaId = sanitizeString(item.id, 200);
+      const metaId = sanitizeString(item.id, 200) ?? sanitizeString(item.imdb_id, 200);
       const metaType = sanitizeString(item.type, 40) ?? type;
       const name = sanitizeString(item.name, 200);
       if (!metaId || !name) continue;
       const meta: AddonMetaPreview = { id: metaId, type: metaType, name };
+      const imdbId = sanitizeString(item.imdb_id, 40) ?? sanitizeString(item.imdbId, 40);
+      if (imdbId) meta.imdbId = imdbId;
       const poster = safeHttpUrl(item.poster);
       if (poster) meta.poster = poster;
       if (item.posterShape === 'square' || item.posterShape === 'poster' || item.posterShape === 'landscape') {
@@ -207,10 +270,11 @@ export class HttpAddon implements Addon {
       }
       const description = sanitizeString(item.description, 500);
       if (description) meta.description = description;
-      const releaseInfo = sanitizeString(item.releaseInfo, 80);
+      const releaseInfo = sanitizeString(item.releaseInfo, 80) ?? sanitizeString(item.year, 80);
       if (releaseInfo) meta.releaseInfo = releaseInfo;
-      if (Array.isArray(item.genres)) {
-        meta.genres = item.genres.filter((genre): genre is string => typeof genre === 'string').slice(0, 10);
+      const rawGenres = Array.isArray(item.genres) ? item.genres : Array.isArray(item.genre) ? item.genre : null;
+      if (rawGenres) {
+        meta.genres = rawGenres.filter((genre): genre is string => typeof genre === 'string').slice(0, 10);
       }
       const rating = sanitizeString(item.imdbRating, 10);
       if (rating) meta.imdbRating = rating;
@@ -230,36 +294,7 @@ export class HttpAddon implements Addon {
       throw new AppException('ADDON_META_NOT_FOUND', 404, 'Elemento no encontrado en el addon');
     }
     const item = raw.meta as Record<string, unknown>;
-    const meta: AddonMeta = {
-      id: sanitizeString(item.id, 200) ?? id,
-      type: sanitizeString(item.type, 40) ?? type,
-      name: sanitizeString(item.name, 200) ?? id,
-    };
-    const poster = safeHttpUrl(item.poster);
-    if (poster) meta.poster = poster;
-    const background = safeHttpUrl(item.background);
-    if (background) meta.background = background;
-    const description = sanitizeString(item.description, 4000);
-    if (description) meta.description = description;
-    const releaseInfo = sanitizeString(item.releaseInfo, 80);
-    if (releaseInfo) meta.releaseInfo = releaseInfo;
-    if (Array.isArray(item.cast)) meta.cast = item.cast.filter((x): x is string => typeof x === 'string').slice(0, 20);
-    if (Array.isArray(item.director)) meta.director = item.director.filter((x): x is string => typeof x === 'string').slice(0, 10);
-    if (Array.isArray(item.genres)) meta.genres = item.genres.filter((x): x is string => typeof x === 'string').slice(0, 10);
-    if (Array.isArray(item.videos)) {
-      meta.videos = item.videos
-        .filter((video): video is Record<string, unknown> => Boolean(video && typeof video === 'object' && !Array.isArray(video)))
-        .slice(0, 200)
-        .map((video) => ({
-          id: sanitizeString(video.id, 200) ?? '',
-          title: sanitizeString(video.title, 200) ?? '',
-          ...(typeof video.season === 'number' ? { season: video.season } : {}),
-          ...(typeof video.episode === 'number' ? { episode: video.episode } : {}),
-          ...(sanitizeString(video.overview, 2000) ? { overview: sanitizeString(video.overview, 2000) ?? undefined } : {}),
-          ...(safeHttpUrl(video.thumbnail) ? { thumbnail: safeHttpUrl(video.thumbnail) ?? undefined } : {}),
-        }))
-        .filter((video) => video.id && video.title);
-    }
+    const meta = normalizeAddonMeta(item, type, id);
     return { meta };
   }
 

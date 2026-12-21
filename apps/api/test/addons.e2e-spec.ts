@@ -10,7 +10,7 @@ const MANIFEST = {
   description: 'Addon HTTP local para e2e',
   resources: ['catalog', { name: 'meta', types: ['movie'] }, { name: 'stream', types: ['movie'] }],
   types: ['movie'],
-  catalogs: [{ type: 'movie', id: 'test', name: 'Catálogo de prueba' }],
+  catalogs: [{ type: 'movie', id: 'test', name: 'Catálogo de prueba', pageSize: 20, extra: [{ name: 'genre', options: ['Acción'] }, { name: 'skip' }] }],
 };
 
 describe('Addons HTTP externos: instalar, agregar catálogo/meta/streams, reproducir por proxy y administrar (e2e)', () => {
@@ -51,13 +51,29 @@ describe('Addons HTTP externos: instalar, agregar catálogo/meta/streams, reprod
         res.end(JSON.stringify(body));
       };
       if (path === '/manifest.json') return json(200, MANIFEST);
-      if (path === '/catalog/movie/test.json') {
-        const search = (url.searchParams.get('search') ?? '').toLowerCase();
+      const catalogPath = /^\/catalog\/movie\/test(?:\/(.*))?\.json$/.exec(decodeURIComponent(path));
+      if (catalogPath) {
+        const extras = new URLSearchParams(catalogPath[1] ?? '');
+        const search = (extras.get('search') ?? '').toLowerCase();
+        const genre = extras.get('genre') ?? '';
+        const skip = Number(extras.get('skip') ?? 0) || 0;
         const metas = [
-          { id: 'test:alpha', type: 'movie', name: 'Alpha', description: 'Película alpha', poster: 'https://img.example/a.jpg' },
+          {
+            id: 'test:alpha',
+            imdb_id: 'tt1234567',
+            type: 'movie',
+            name: 'Alpha',
+            description: 'Película alpha',
+            poster: 'https://img.example/a.jpg',
+            genre: ['Acción'],
+            year: '2024',
+            imdbRating: '8.1',
+          },
           { id: 'test:beta', type: 'movie', name: 'Beta', description: 'Película beta' },
-        ].filter((meta) => !search || meta.name.toLowerCase().includes(search));
-        return json(200, { metas });
+        ]
+          .filter((meta) => !search || meta.name.toLowerCase().includes(search))
+          .filter((meta) => !genre || (genre === 'Acción' && meta.id === 'test:alpha'));
+        return json(200, { metas: metas.slice(skip, skip + 50) });
       }
       if (path === '/meta/movie/test%3Aalpha.json' || path === '/meta/movie/test:alpha.json') {
         return json(200, {
@@ -168,12 +184,31 @@ describe('Addons HTTP externos: instalar, agregar catálogo/meta/streams, reprod
       .set(userAuth)
       .expect(200);
     expect(catalog.body.items).toHaveLength(2);
-    expect(catalog.body.items[0]).toMatchObject({ addonId: 'org.example.testaddon', addonName: 'Addon de prueba', id: 'test:alpha', name: 'Alpha' });
+    expect(catalog.body.items[0]).toMatchObject({
+      addonId: 'org.example.testaddon',
+      addonName: 'Addon de prueba',
+      id: 'test:alpha',
+      imdbId: 'tt1234567',
+      name: 'Alpha',
+      releaseInfo: '2024',
+      genres: ['Acción'],
+      rating: '8.1',
+    });
     const filtered = await request(ctx.app.getHttpServer())
       .get(`${API}/addons/catalog?type=movie&id=test&search=bet`)
       .set(userAuth)
       .expect(200);
     expect(filtered.body.items.map((item: { name: string }) => item.name)).toEqual(['Beta']);
+    const byGenre = await request(ctx.app.getHttpServer())
+      .get(`${API}/addons/catalog?type=movie&id=test&genre=${encodeURIComponent('Acción')}`)
+      .set(userAuth)
+      .expect(200);
+    expect(byGenre.body.items.map((item: { name: string }) => item.name)).toEqual(['Alpha']);
+    const bySkip = await request(ctx.app.getHttpServer())
+      .get(`${API}/addons/catalog?type=movie&id=test&skip=1`)
+      .set(userAuth)
+      .expect(200);
+    expect(bySkip.body.items.map((item: { name: string }) => item.name)).toEqual(['Beta']);
 
     const meta = await request(ctx.app.getHttpServer()).get(`${API}/addons/meta/movie/${encodeURIComponent('test:alpha')}`).set(userAuth).expect(200);
     expect(meta.body).toMatchObject({ addonId: 'org.example.testaddon', meta: { name: 'Alpha', description: 'Sinopsis alpha' } });

@@ -2932,6 +2932,34 @@
             }
           },
           {
+            "name": "genre",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 80,
+              "type": "string"
+            }
+          },
+          {
+            "name": "year",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1900,
+              "maximum": 2100,
+              "type": "number"
+            }
+          },
+          {
+            "name": "language",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 80,
+              "type": "string"
+            }
+          },
+          {
             "name": "addonId",
             "required": false,
             "in": "query",
@@ -2946,7 +2974,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/AddonCatalogResponseDto"
                 }
               }
             }
@@ -8684,6 +8712,98 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/AddonManifestPublicDto"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "AddonCatalogItemDto": {
+        "type": "object",
+        "properties": {
+          "addonId": {
+            "type": "string"
+          },
+          "addonName": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "imdbId": {
+            "type": "object",
+            "nullable": true
+          },
+          "type": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "poster": {
+            "type": "object",
+            "nullable": true
+          },
+          "description": {
+            "type": "object",
+            "nullable": true
+          },
+          "releaseInfo": {
+            "type": "object",
+            "nullable": true
+          },
+          "genres": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "rating": {
+            "type": "object",
+            "nullable": true
+          }
+        },
+        "required": [
+          "addonId",
+          "addonName",
+          "id",
+          "type",
+          "name"
+        ]
+      },
+      "AddonCatalogErrorDto": {
+        "type": "object",
+        "properties": {
+          "addonId": {
+            "type": "string"
+          },
+          "addonName": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "addonId",
+          "addonName",
+          "message"
+        ]
+      },
+      "AddonCatalogResponseDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AddonCatalogItemDto"
+            }
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AddonCatalogErrorDto"
             }
           }
         },

@@ -2694,6 +2694,28 @@ export interface components {
         AddonListDto: {
             items: components["schemas"]["AddonManifestPublicDto"][];
         };
+        AddonCatalogItemDto: {
+            addonId: string;
+            addonName: string;
+            id: string;
+            imdbId?: Record<string, never> | null;
+            type: string;
+            name: string;
+            poster?: Record<string, never> | null;
+            description?: Record<string, never> | null;
+            releaseInfo?: Record<string, never> | null;
+            genres?: string[];
+            rating?: Record<string, never> | null;
+        };
+        AddonCatalogErrorDto: {
+            addonId: string;
+            addonName: string;
+            message: string;
+        };
+        AddonCatalogResponseDto: {
+            items: components["schemas"]["AddonCatalogItemDto"][];
+            errors?: components["schemas"]["AddonCatalogErrorDto"][];
+        };
         AddonStreamDescriptorDto: {
             index: number;
             addonId: string;
@@ -4939,6 +4961,9 @@ export interface operations {
                 id: string;
                 search?: string;
                 skip?: number;
+                genre?: string;
+                year?: number;
+                language?: string;
                 addonId?: string;
             };
             header?: never;
@@ -4952,7 +4977,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["AddonCatalogResponseDto"];
                 };
             };
         };

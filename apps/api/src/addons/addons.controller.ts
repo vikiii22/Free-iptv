@@ -5,6 +5,7 @@ import { CurrentUser } from '../common/decorators.js';
 import type { AddonCatalogItemDto } from './dto/addon.dto.js';
 import {
   AddonCatalogQueryDto,
+  AddonCatalogResponseDto,
   AddonListDto,
   AddonMetaQueryDto,
   AddonPlaybackDto,
@@ -30,20 +31,24 @@ export class AddonsController {
   }
 
   @Get('catalog')
-  @ApiOkResponse({ type: Object })
+  @ApiOkResponse({ type: AddonCatalogResponseDto })
   async catalog(
     @CurrentUser() user: AuthUser,
     @Query() query: AddonCatalogQueryDto,
-  ): Promise<{ items: AddonCatalogItemDto[] }> {
-    return {
-      items: await this.addonsService.catalog(
-        query.type,
-        query.id,
-        { search: query.search, skip: query.skip },
-        query.addonId,
-        user.id,
-      ),
-    };
+  ): Promise<AddonCatalogResponseDto> {
+    return this.addonsService.catalog(
+      query.type,
+      query.id,
+      {
+        search: query.search,
+        skip: query.skip,
+        genre: query.genre,
+        year: query.year,
+        language: query.language,
+      },
+      query.addonId,
+      user.id,
+    );
   }
 
   @Get('meta/:type/:id')

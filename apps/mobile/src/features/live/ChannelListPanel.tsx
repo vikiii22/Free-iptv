@@ -228,23 +228,12 @@ function ChannelRow({
     (channel.healthStatus === 'offline' ? t('live.health.offline') : t('live.onAir'));
 
   return (
-    <Pressable
-      testID={`channel-item-${channel.number}`}
-      accessibilityRole="button"
-      accessibilityState={{ selected: active }}
-      accessibilityLabel={`${channel.number} ${channel.name}`}
-      onPress={onPress}
-      onFocus={() => setFocused(true)}
-      onBlur={() => setFocused(false)}
-      style={({ pressed }) => [
+    <View
+      style={[
         styles.row,
         {
           borderRadius: radii.md,
-          backgroundColor: active
-            ? withAlpha(colors.primary, 0.17)
-            : pressed
-              ? colors.surface2
-              : 'transparent',
+          backgroundColor: active ? withAlpha(colors.primary, 0.17) : 'transparent',
           borderColor: focused ? colors.focus : active ? withAlpha(colors.primary, 0.5) : 'transparent',
         },
       ]}
@@ -252,28 +241,39 @@ function ChannelRow({
       {active ? (
         <View style={[styles.activeBar, { backgroundColor: colors.accent, borderRadius: radii.pill }]} />
       ) : null}
-      <Text
-        variant="caption"
-        color={active ? 'primaryText' : 'textMuted'}
-        style={styles.number}
-        numberOfLines={1}
+      <Pressable
+        testID={`channel-item-${channel.number}`}
+        accessibilityRole="button"
+        accessibilityState={{ selected: active }}
+        accessibilityLabel={`${channel.number} ${channel.name}`}
+        onPress={onPress}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        style={({ pressed }) => [styles.rowMain, { opacity: pressed ? 0.8 : 1 }]}
       >
-        {channel.number}
-      </Text>
-      <ChannelLogo channel={channel} size={40} />
-      <View style={styles.info}>
-        <View style={styles.nameRow}>
-          <Text variant="bodyStrong" numberOfLines={1} style={styles.name}>
-            {channel.name}
-          </Text>
-          {channel.healthStatus === 'offline' ? (
-            <Ionicons name="cloud-offline-outline" size={14} color={colors.warning} />
-          ) : null}
-        </View>
-        <Text variant="caption" color="textMuted" numberOfLines={1}>
-          {secondary}
+        <Text
+          variant="caption"
+          color={active ? 'primaryText' : 'textMuted'}
+          style={styles.number}
+          numberOfLines={1}
+        >
+          {channel.number}
         </Text>
-      </View>
+        <ChannelLogo channel={channel} size={40} />
+        <View style={styles.info}>
+          <View style={styles.nameRow}>
+            <Text variant="bodyStrong" numberOfLines={1} style={styles.name}>
+              {channel.name}
+            </Text>
+            {channel.healthStatus === 'offline' ? (
+              <Ionicons name="cloud-offline-outline" size={14} color={colors.warning} />
+            ) : null}
+          </View>
+          <Text variant="caption" color="textMuted" numberOfLines={1}>
+            {secondary}
+          </Text>
+        </View>
+      </Pressable>
       <Pressable
         testID={`channel-favorite-${channel.number}`}
         accessibilityRole="button"
@@ -281,10 +281,7 @@ function ChannelRow({
         accessibilityState={{ selected: channel.isFavorite, disabled: favoriteBusy }}
         disabled={favoriteBusy}
         hitSlop={8}
-        onPress={(event) => {
-          event.stopPropagation();
-          onToggleFavorite();
-        }}
+        onPress={onToggleFavorite}
         style={styles.favoriteButton}
       >
         {favoriteBusy ? (
@@ -297,7 +294,7 @@ function ChannelRow({
           />
         )}
       </Pressable>
-    </Pressable>
+    </View>
   );
 }
 
@@ -331,6 +328,7 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     minHeight: 60,
   },
+  rowMain: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10 },
   activeBar: { position: 'absolute', left: 0, top: 10, bottom: 10, width: 3 },
   number: { minWidth: 26, textAlign: 'center' },
   info: { flex: 1, minWidth: 0, gap: 1 },

@@ -4,6 +4,8 @@ export interface AddonCatalogDescriptor {
   type: string;
   id: string;
   name?: string;
+  pageSize?: number;
+  extra?: Array<{ name: string; isRequired?: boolean; options?: string[] }>;
 }
 
 export interface AddonPublic {
@@ -32,18 +34,21 @@ export interface AddonCatalogItem {
   addonId: string;
   addonName: string;
   id: string;
+  imdbId?: string | null;
   type: string;
   name: string;
   poster: string | null;
   description: string | null;
   releaseInfo: string | null;
   genres?: string[];
+  rating?: string | null;
 }
 
 export interface AddonMeta {
   id: string;
   type: string;
   name: string;
+  imdbId?: string;
   poster?: string;
   background?: string;
   description?: string;
@@ -112,7 +117,22 @@ export function fetchAddons(): Promise<{ items: AddonPublic[] }> {
   return apiFetch('/addons');
 }
 
-export function fetchAddonCatalog(params: { type: string; id: string; search?: string; addonId?: string }): Promise<{ items: AddonCatalogItem[] }> {
+export interface AddonCatalogError {
+  addonId: string;
+  addonName: string;
+  message: string;
+}
+
+export function fetchAddonCatalog(params: {
+  type: string;
+  id: string;
+  search?: string;
+  addonId?: string;
+  skip?: number;
+  genre?: string;
+  year?: number;
+  language?: string;
+}): Promise<{ items: AddonCatalogItem[]; errors?: AddonCatalogError[] }> {
   return apiFetch(`/addons/catalog${qs(params)}`);
 }
 

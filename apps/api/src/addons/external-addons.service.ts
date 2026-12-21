@@ -9,7 +9,7 @@ import { assertPublicUrl, safeFetch } from '../common/url-safety.js';
 import { ENV } from '../config/config.module.js';
 import type { EnvConfig } from '../config/env.js';
 import { ProxyTokenService } from '../proxy/proxy-token.service.js';
-import type { Addon, AddonManifest } from './addon.types.js';
+import type { Addon, AddonManifest, AddonMeta } from './addon.types.js';
 import { AddonRegistry } from './addon.registry.js';
 import { TorrentStreamService } from './torrent-stream.service.js';
 import type {
@@ -24,7 +24,7 @@ import type {
   AddonSubtitleQueryDto,
   AdminAddonDto,
 } from './dto/addon.dto.js';
-import { HttpAddon, normalizeBase, validateManifest } from './http.addon.js';
+import { HttpAddon, normalizeAddonMeta, normalizeBase, validateManifest } from './http.addon.js';
 import { AddonRecord } from './schemas/addon.schema.js';
 
 interface AddonRecordLean {
@@ -325,55 +325,133 @@ export class ExternalAddonsService implements OnApplicationBootstrap {
     }
   }
 
-  async catalog(type: string, id: string, extra: { search?: string; skip?: number }, addonId?: string, userId?: string): Promise<AddonCatalogItemDto[]> {
+  async catalog(
+    type: string,
+    id: string,
+    extra: { search?: string; skip?: number; genre?: string; year?: number; language?: string },
+    addonId?: string,
+    userId?: string,
+  ): Promise<{ items: AddonCatalogItemDto[]; errors: Array<{ addonId: string; addonName: string; message: string }> }> {
     const visible = (addon: Addon): boolean => !addon.ownerId || addon.ownerId === userId;
     const addons = (addonId ? [this.registry.get(addonId)].filter((item): item is Addon => Boolean(item)) : this.registry.list()).filter(visible);
     const items: AddonCatalogItemDto[] = [];
+    const errors: Array<{ addonId: string; addonName: string; message: string }> = [];
     for (const addon of addons) {
       if (!addon.catalog) continue;
-      if (!addon.manifest.catalogs.some((catalog) => catalog.type === type && catalog.id === id)) continue;
+      const descriptor = addon.manifest.catalogs.find((catalog) => catalog.type === type && catalog.id === id);
+      if (!descriptor) continue;
       try {
-        const result = await addon.catalog(
-          type,
-          id,
-          {
-            ...(extra.search?.trim() ? { search: extra.search.trim() } : {}),
-            ...(extra.skip !== undefined ? { skip: String(extra.skip) } : {}),
-          },
-          { userId },
-        );
+        const extraParams: Record<string, string> = {};
+        const defs = descriptor.extra ?? [];
+        const findExtra = (name: string) => defs.find((entry) => entry.name.toLowerCase() === name);
+        const matches = (def: { options?: string[] } | undefined, value: string): boolean =>
+          Boolean(def) && (!def?.options || def.options.length === 0 || def.options.some((option) => option.toLowerCase() === value.toLowerCase()));
+        if (extra.skip !== undefined && extra.skip > 0 && findExtra('skip')) {
+          extraParams.skip = String(extra.skip);
+        }
+        if (extra.search?.trim()) extraParams[findExtra('search')?.name ?? 'search'] = extra.search.trim();
+        if (extra.genre?.trim()) {
+          const genreDef = findExtra('genre');
+          if (matches(genreDef, extra.genre.trim())) extraParams[genreDef!.name] = extra.genre.trim();
+        }
+        if (extra.year !== undefined) {
+          const yearDef = findExtra('year');
+          if (matches(yearDef, String(extra.year))) {
+            extraParams[yearDef!.name] = String(extra.year);
+          } else {
+            const genreDef = findExtra('genre');
+            if (genreDef?.options?.some((option) => option === String(extra.year))) {
+              extraParams[genreDef.name] = String(extra.year);
+            }
+          }
+        }
+        if (extra.language?.trim()) {
+          const languageDef = findExtra('language');
+          if (matches(languageDef, extra.language.trim())) extraParams[languageDef!.name] = extra.language.trim();
+        }
+        const result = await addon.catalog(type, id, extraParams, { userId });
         for (const meta of result.metas ?? []) {
-          if (items.length >= 100) break;
+          if (items.length >= 500) break;
           items.push({
             addonId: addon.manifest.id,
             addonName: addon.manifest.name,
             id: meta.id,
+            imdbId: meta.imdbId ?? null,
             type: meta.type,
             name: meta.name,
             poster: meta.poster ?? null,
             description: meta.description ?? null,
             releaseInfo: meta.releaseInfo ?? null,
             ...(meta.genres ? { genres: meta.genres } : {}),
+            ...(meta.imdbRating ? { rating: meta.imdbRating } : {}),
           });
         }
-      } catch {
-        // Un addon caído no bloquea al resto.
+      } catch (error) {
+        errors.push({
+          addonId: addon.manifest.id,
+          addonName: addon.manifest.name,
+          message:
+            error instanceof AppException
+              ? error.message
+              : 'No se pudo cargar el catálogo del addon',
+        });
       }
     }
-    return items;
+    return { items, errors };
+  }
+
+  private async fetchFallbackMeta(type: string, id: string): Promise<AddonMeta | null> {
+    if ((type !== 'movie' && type !== 'series') || !/^tt\d{5,}$/.test(id)) return null;
+    const url = `https://v3-cinemeta.strem.io/meta/${encodeURIComponent(type)}/${encodeURIComponent(id)}.json`;
+    try {
+      const response = await safeFetch(
+        url,
+        { method: 'GET', headers: { accept: 'application/json', 'user-agent': 'JoseteV/0.1 (+addons)' }, signal: AbortSignal.timeout(8000) },
+        { allowPrivate: false },
+      );
+      if (!response.ok) {
+        void response.body?.cancel().catch(() => undefined);
+        return null;
+      }
+      const buffer = await readResponseBuffer(response, 2 * 1024 * 1024);
+      const raw = JSON.parse(buffer.toString('utf8')) as { meta?: unknown };
+      if (!raw.meta || typeof raw.meta !== 'object' || Array.isArray(raw.meta)) return null;
+      return normalizeAddonMeta(raw.meta as Record<string, unknown>, type, id);
+    } catch {
+      return null;
+    }
   }
 
   async meta(type: string, id: string, addonId?: string, userId?: string): Promise<{ addonId: string; meta: Record<string, unknown> }> {
-    let addon: Addon | undefined;
     if (addonId) {
-      addon = this.registry.get(addonId);
-      if (!addon || (addon.ownerId && addon.ownerId !== userId) || !addon.meta) {
+      const addon = this.registry.get(addonId);
+      if (!addon || (addon.ownerId && addon.ownerId !== userId)) {
         throw new AppException('ADDON_META_NOT_FOUND', 404, 'No se encontró la ficha solicitada');
       }
-      const response = await addon.meta(type, id, { userId });
-      return { addonId: addon.manifest.id, meta: response.meta as unknown as Record<string, unknown> };
+      if (addon.meta) {
+        try {
+          const response = await addon.meta(type, id, { userId });
+          return { addonId: addon.manifest.id, meta: response.meta as unknown as Record<string, unknown> };
+        } catch (error) {
+          const recoverable =
+            error instanceof AppException &&
+            ['ADDON_META_NOT_FOUND', 'ADDON_FETCH_FAILED', 'ADDON_INVALID_RESPONSE'].includes(error.code);
+          if (!recoverable) throw error;
+        }
+      }
+      const fallback = await this.fetchFallbackMeta(type, id);
+      if (fallback) return { addonId: addon.manifest.id, meta: fallback as unknown as Record<string, unknown> };
+      throw new AppException('ADDON_META_NOT_FOUND', 404, 'No se encontró la ficha solicitada');
     }
-    return this.registry.meta(type, id, { userId }) as Promise<{ addonId: string; meta: Record<string, unknown> }>;
+    try {
+      return (await this.registry.meta(type, id, { userId })) as { addonId: string; meta: Record<string, unknown> };
+    } catch (error) {
+      const recoverable = error instanceof AppException && error.code === 'ADDON_META_NOT_FOUND';
+      if (!recoverable) throw error;
+      const fallback = await this.fetchFallbackMeta(type, id);
+      if (fallback) return { addonId: 'com.linvo.cinemeta', meta: fallback as unknown as Record<string, unknown> };
+      throw error;
+    }
   }
 
   async streams(type: string, id: string, userId?: string): Promise<AddonStreamDescriptorDto[]> {
