@@ -127,7 +127,6 @@ export function VlcSeekBar({
           setDragSeconds(null);
         }}
         onLayout={onLayout}
-        {...panResponder.panHandlers}
         style={[
           styles.touchArea,
           {
@@ -136,23 +135,27 @@ export function VlcSeekBar({
           },
         ]}
       >
-        <View style={[styles.track, { backgroundColor: colors.surface2, borderRadius: radii.pill }]}>
-          <View
-            style={[
-              styles.fill,
-              { width: `${ratio * 100}%`, backgroundColor: colors.primary, borderRadius: radii.pill },
-            ]}
-          />
-          <View
-            style={[
-              styles.thumb,
-              {
-                left: `${ratio * 100}%`,
-                backgroundColor: colors.primaryText,
-                borderColor: colors.primary,
-              },
-            ]}
-          />
+        {/* El PanResponder va en un View interno: Pressable sobrescribe los
+            handlers de responder y bloquearía el arrastre/tap de la barra. */}
+        <View style={styles.touchSurface} {...panResponder.panHandlers}>
+          <View style={[styles.track, { backgroundColor: colors.surface2, borderRadius: radii.pill }]}>
+            <View
+              style={[
+                styles.fill,
+                { width: `${ratio * 100}%`, backgroundColor: colors.primary, borderRadius: radii.pill },
+              ]}
+            />
+            <View
+              style={[
+                styles.thumb,
+                {
+                  left: `${ratio * 100}%`,
+                  backgroundColor: colors.primaryText,
+                  borderColor: colors.primary,
+                },
+              ]}
+            />
+          </View>
         </View>
       </Pressable>
       <View style={styles.times}>
@@ -174,6 +177,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 4,
     borderWidth: 2,
+  },
+  touchSurface: {
+    minHeight: 26,
+    justifyContent: 'center',
   },
   track: { height: 5, justifyContent: 'center' },
   fill: { height: 5 },
