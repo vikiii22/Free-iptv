@@ -5,6 +5,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  FlatList,
   Platform,
   Pressable,
   ScrollView,
@@ -32,7 +33,14 @@ import { DEFAULT_LIVE_BUFFER_SECONDS } from '@/features/player/liveBuffer';
 import { useI18n } from '@/i18n';
 import { useTheme } from '@/theme/ThemeProvider';
 import { withAlpha } from '@/theme/color';
-import { ChannelListPanel } from './ChannelListPanel';
+import {
+  ChannelListControls,
+  ChannelListEmptyState,
+  ChannelListHint,
+  ChannelListPanel,
+  ChannelListSkeleton,
+  ChannelRow,
+} from './ChannelListPanel';
 import { ChannelLogo } from './ChannelLogo';
 import { ProgramStrip } from './ProgramStrip';
 
@@ -370,6 +378,7 @@ export function LiveScreen(): React.JSX.Element {
           <LivePlayer
             key={`${selectedChannel.id}:${attempt}`}
             src={playbackQuery.data.proxyUrl}
+            directSrc={playbackQuery.data.directProxyUrl}
             fallbackSrc={playbackQuery.data.transcodeProxyUrl}
             title={selectedChannel.name}
             live
@@ -500,49 +509,110 @@ export function LiveScreen(): React.JSX.Element {
     </View>
   );
 
+  const pageHeader = (
+    <View style={styles.pageHeader}>
+      <View style={styles.pageHeaderRow}>
+        <View style={{ flex: 1, gap: 4 }}>
+          <Text variant="h1">{t('live.title')}</Text>
+          <Text variant="body" color="textMuted">
+            {t('live.subtitle')}
+          </Text>
+        </View>
+        <Button
+          testID="live-my-sources"
+          label={t('live.mySources')}
+          icon="list-outline"
+          size="sm"
+          variant="secondary"
+          onPress={() => router.push('/my-sources' as never)}
+        />
+      </View>
+    </View>
+  );
+
+  if (!wide) {
+    return (
+      <View style={[styles.root, { backgroundColor: colors.bg }]} testID="live-screen">
+        <FlatList
+          testID="live-channel-list"
+          style={styles.main}
+          contentContainerStyle={[
+            styles.mainContent,
+            { padding: compact ? 14 : 18, paddingBottom: 24 },
+          ]}
+          data={channelsQuery.isLoading ? [] : channels}
+          keyExtractor={(channel) => channel.id}
+          renderItem={({ item }) => (
+            <ChannelRow
+              channel={item}
+              active={item.id === selectedId}
+              favoriteBusy={favoriteBusyId === item.id}
+              onPress={() => selectChannel(item.id)}
+              onToggleFavorite={() => void handleToggleFavorite(item)}
+            />
+          )}
+          ListHeaderComponent={
+            <View style={{ gap: compact ? 14 : 18, paddingBottom: 10 }}>
+              {pageHeader}
+              {playerBlock}
+              <ChannelListControls
+                channelCount={channels.length}
+                categories={categories}
+                search={searchInput}
+                onSearchChange={setSearchInput}
+                categoryId={categoryId}
+                onCategoryChange={setCategoryId}
+                favoritesOnly={favoritesOnly}
+                onToggleFavorites={() => setFavoritesOnly((value) => !value)}
+                error={channelsError}
+              />
+              {channelsQuery.isLoading ? <ChannelListSkeleton /> : null}
+            </View>
+          }
+          ListEmptyComponent={
+            !channelsQuery.isLoading ? (
+              <ChannelListEmptyState
+                favoritesOnly={favoritesOnly}
+                error={channelsError}
+                onRetry={() => void channelsQuery.refetch()}
+              />
+            ) : undefined
+          }
+          ListFooterComponent={
+            !channelsQuery.isLoading && channels.length > 0 ? <ChannelListHint /> : undefined
+          }
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          initialNumToRender={10}
+          maxToRenderPerBatch={10}
+          windowSize={7}
+          removeClippedSubviews={Platform.OS === 'android'}
+        />
+      </View>
+    );
+  }
+
   return (
     <View style={[styles.root, { backgroundColor: colors.bg }]} testID="live-screen">
-      {wide ? (
-        <View
-          style={[
-            styles.sidePanel,
-            { backgroundColor: colors.surface, borderRightColor: colors.border },
-          ]}
-        >
-          <View style={styles.sidePanelInner}>{listPanel}</View>
-        </View>
-      ) : null}
+      <View
+        style={[
+          styles.sidePanel,
+          { backgroundColor: colors.surface, borderRightColor: colors.border },
+        ]}
+      >
+        <View style={styles.sidePanelInner}>{listPanel}</View>
+      </View>
 
       <ScrollView
         style={styles.main}
         contentContainerStyle={[
           styles.mainContent,
-          { padding: wide ? 22 : compact ? 14 : 18, gap: compact ? 14 : 18 },
+          { padding: 22, gap: 18 },
         ]}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.pageHeader}>
-          <View style={styles.pageHeaderRow}>
-            <View style={{ flex: 1, gap: 4 }}>
-              <Text variant="h1">{t('live.title')}</Text>
-              <Text variant="body" color="textMuted">
-                {t('live.subtitle')}
-              </Text>
-            </View>
-            <Button
-              testID="live-my-sources"
-              label={t('live.mySources')}
-              icon="list-outline"
-              size="sm"
-              variant="secondary"
-              onPress={() => router.push('/my-sources' as never)}
-            />
-          </View>
-        </View>
-
+        {pageHeader}
         {playerBlock}
-
-        {!wide ? <View style={styles.mobilePanel}>{listPanel}</View> : null}
       </ScrollView>
     </View>
   );
@@ -583,5 +653,4 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderWidth: 1,
   },
-  mobilePanel: { height: 460 },
 });

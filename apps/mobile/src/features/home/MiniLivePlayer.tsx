@@ -81,6 +81,10 @@ export function MiniLivePlayer({ channel, width, onOpenLive }: MiniLivePlayerPro
     setAttempt((value) => value + 1);
   }, []);
 
+  const handlePlayerError = (): void => {
+    setPlayerError(true);
+  };
+
   return (
     <View testID="home-mini-player" style={{ width }}>
       <View
@@ -98,6 +102,7 @@ export function MiniLivePlayer({ channel, width, onOpenLive }: MiniLivePlayerPro
           <LivePlayer
             key={`${channel.id}:${attempt}:${ticket.proxyUrl}`}
             src={ticket.proxyUrl}
+            directSrc={ticket.directProxyUrl}
             fallbackSrc={ticket.transcodeProxyUrl}
             title={channel.name}
             live
@@ -105,7 +110,7 @@ export function MiniLivePlayer({ channel, width, onOpenLive }: MiniLivePlayerPro
             bufferSeconds={liveBufferSeconds}
             onBufferSecondsChange={handleLiveBufferChange}
             onPlaying={() => setHasPlayed(true)}
-            onError={() => setPlayerError(true)}
+            onError={handlePlayerError}
           />
         ) : null}
 

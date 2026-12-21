@@ -1,265 +1,88 @@
-import { Ionicons } from '@expo/vector-icons';
-import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text as RNText, View } from 'react-native';
-import { useVideoPlayer, VideoView, type AudioTrack, type SubtitleTrack } from 'expo-video';
-import { useEvent } from 'expo';
-import { useI18n } from '@/i18n';
-import { TrackPickerModal } from './TrackPicker';
-import { trackLabel } from './trackLabel';
-import { liveBufferPresets, normalizeLiveBufferSeconds } from './liveBuffer';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ExpoLivePlayer } from './ExpoLivePlayer';
+import {
+  initialNativeLiveStage,
+  initialVlcLiveStage,
+  nativeLiveSource,
+  nextNativeLiveStage,
+  nextVlcLiveSource,
+  type NativeLiveStage,
+  type VlcLiveStage,
+} from './nativePlayback';
+import { initialPlayerEngine, shouldFallbackToVlc, type ActiveEngine } from './playerEngine';
+import { usePlayerEngineMode } from './usePlayerEngine';
 import type { LivePlayerProps } from './player.types';
+import { VlcLivePlayer } from './VlcLivePlayer';
 
 /**
- * Reproductor nativo (Android/iOS/Android TV) basado en expo-video.
- * En web se usa LivePlayer.web.tsx (hls.js + controles propios).
+ * Reproductor nativo adaptativo: ExoPlayer (expo-video) y VLC según el ajuste
+ * `playerEngine` y con fallback automático de ExoPlayer a VLC.
  */
-export function LivePlayer({ src, title, live = true, startMuted = false, bufferSeconds: bufferSecondsProp, onBufferSecondsChange, onPlaying, onError }: LivePlayerProps): React.JSX.Element {
-  const { t } = useI18n();
-  const player = useVideoPlayer(src, (instance) => {
-    instance.loop = false;
-    instance.muted = startMuted;
-    instance.play();
-  });
-
-  const [bufferSeconds, setBufferSeconds] = useState(() => normalizeLiveBufferSeconds(bufferSecondsProp));
-  useEffect(() => {
-    setBufferSeconds(normalizeLiveBufferSeconds(bufferSecondsProp));
-  }, [bufferSecondsProp]);
-  useEffect(() => {
-    try {
-      player.bufferOptions = {
-        preferredForwardBufferDuration: bufferSeconds,
-        minBufferForPlayback: Math.min(2, Math.max(1, Math.floor(bufferSeconds / 2))),
-        waitsToMinimizeStalling: true,
-      };
-    } catch {
-      // El reproductor nativo puede no soportar bufferOptions en esta plataforma.
-    }
-  }, [player, bufferSeconds]);
-
-  const { status } = useEvent(player, 'statusChange', { status: player.status });
-  const { isPlaying } = useEvent(player, 'playingChange', { isPlaying: player.playing });
-  const [availableAudio, setAvailableAudio] = useState<AudioTrack[]>([]);
-  const [availableSubtitles, setAvailableSubtitles] = useState<SubtitleTrack[]>([]);
-  const [selectedAudio, setSelectedAudio] = useState<AudioTrack | null>(null);
-  const [selectedSubtitle, setSelectedSubtitle] = useState<SubtitleTrack | null>(null);
-  const [picker, setPicker] = useState<'audio' | 'subtitle' | 'settings' | null>(null);
-
-  useEffect(() => {
-    if (isPlaying) onPlaying?.();
-  }, [isPlaying, onPlaying]);
-
-  useEffect(() => {
-    if (status === 'error') onError?.('playback-error');
-  }, [status, onError]);
-
-  useEffect(() => {
-    const sync = (): void => {
-      setAvailableAudio([...(player.availableAudioTracks ?? [])]);
-      setAvailableSubtitles([...(player.availableSubtitleTracks ?? [])]);
-      setSelectedAudio(player.audioTrack ?? null);
-      setSelectedSubtitle(player.subtitleTrack ?? null);
-    };
-    sync();
-    const subs = [
-      player.addListener('sourceLoad', sync),
-      player.addListener('availableAudioTracksChange', sync),
-      player.addListener('availableSubtitleTracksChange', sync),
-      player.addListener('audioTrackChange', (payload) => setSelectedAudio(payload.audioTrack)),
-      player.addListener('subtitleTrackChange', (payload) => setSelectedSubtitle(payload.subtitleTrack)),
-    ];
-    return () => {
-      for (const subscription of subs) subscription.remove();
-    };
-  }, [player]);
-
-  const audioLabelFor = useCallback(
-    (track: AudioTrack | null, index: number): string => {
-      if (!track) return t('player.auto');
-      return trackLabel(track.name ?? track.label, track.language, `${t('vod.audio')} ${index + 1}`);
-    },
-    [t],
+export function LivePlayer(props: LivePlayerProps): React.JSX.Element {
+  const { src, directSrc, fallbackSrc, ...rest } = props;
+  const { mode, vlcAvailable } = usePlayerEngineMode();
+  const [engine, setEngine] = useState<ActiveEngine>(() => initialPlayerEngine(mode, vlcAvailable));
+  const [nativeStage, setNativeStage] = useState<NativeLiveStage>(() =>
+    initialNativeLiveStage({ proxyUrl: src, directProxyUrl: directSrc }),
   );
-  const subtitleLabelFor = useCallback(
-    (track: SubtitleTrack | null, index: number): string => {
-      if (!track) return t('vod.subtitlesOff');
-      return trackLabel(track.name ?? track.label, track.language, `${t('vod.subtitles')} ${index + 1}`);
+  const [vlcStage, setVlcStage] = useState<VlcLiveStage>(() => initialVlcLiveStage(directSrc));
+  const onErrorRef = useRef(props.onError);
+  onErrorRef.current = props.onError;
+
+  useEffect(() => {
+    setEngine(initialPlayerEngine(mode, vlcAvailable));
+    setNativeStage(initialNativeLiveStage({ proxyUrl: src, directProxyUrl: directSrc }));
+    setVlcStage(initialVlcLiveStage(directSrc));
+  }, [src, directSrc, fallbackSrc, mode, vlcAvailable]);
+
+  const handleEngineError = useCallback(
+    (message?: string): void => {
+      if (engine === 'native') {
+        if (shouldFallbackToVlc(mode, 'native', vlcAvailable)) {
+          setEngine('vlc');
+          setVlcStage(initialVlcLiveStage(directSrc));
+          return;
+        }
+        const next = nextNativeLiveStage(nativeStage, Boolean(fallbackSrc));
+        if (next) {
+          setNativeStage(next);
+          return;
+        }
+        onErrorRef.current?.(message ?? 'playback-error');
+        return;
+      }
+
+      const hasHls = Boolean(src) && (directSrc === undefined || src !== directSrc);
+      const next = nextVlcLiveSource(vlcStage, hasHls);
+      if (next) {
+        setVlcStage(next);
+        return;
+      }
+      onErrorRef.current?.(message ?? 'playback-error');
     },
-    [t],
+    [directSrc, engine, fallbackSrc, mode, nativeStage, src, vlcAvailable, vlcStage],
   );
 
-  const activeAudioIndex = selectedAudio
-    ? availableAudio.findIndex((track) => track.id === selectedAudio.id && track.language === selectedAudio.language)
-    : -1;
-  const activeSubtitleIndex = selectedSubtitle
-    ? availableSubtitles.findIndex(
-        (track) => track.id === selectedSubtitle.id && track.language === selectedSubtitle.language,
-      )
-    : -1;
-  const showAudioButton = availableAudio.length > 1;
-  const showSubtitleButton = availableSubtitles.length > 0;
-  const showTopBar = Boolean(title) || showAudioButton || showSubtitleButton || live;
+  if (engine === 'vlc') {
+    const vlcSrc = vlcStage === 'direct' && directSrc ? directSrc : src;
+    return (
+      <VlcLivePlayer
+        key={`vlc:${vlcStage}:${vlcSrc}`}
+        {...rest}
+        src={vlcSrc}
+        onError={handleEngineError}
+      />
+    );
+  }
 
+  const nativeSource = nativeLiveSource(nativeStage, src, fallbackSrc, directSrc);
   return (
-    <View style={styles.root}>
-      <VideoView
-        player={player}
-        style={StyleSheet.absoluteFill}
-        contentFit="contain"
-        nativeControls
-        allowsPictureInPicture
-        startsPictureInPictureAutomatically
-      />
-      {showTopBar ? (
-        <View style={styles.topBar} pointerEvents="box-none">
-          <RNText numberOfLines={1} style={styles.title}>
-            {title ?? ''}
-          </RNText>
-          {live ? (
-            <Pressable
-              testID="live-settings-button"
-              accessibilityRole="button"
-              accessibilityLabel={t('player.settings')}
-              onPress={() => setPicker('settings')}
-              style={styles.trackButton}
-            >
-              <Ionicons name="options-outline" size={14} color="#FFFFFF" />
-              <RNText style={styles.trackText}>{bufferSeconds}s</RNText>
-            </Pressable>
-          ) : null}
-          {showAudioButton ? (
-            <Pressable
-              testID="live-audio-button"
-              accessibilityRole="button"
-              accessibilityLabel={t('vod.audio')}
-              onPress={() => setPicker('audio')}
-              style={styles.trackButton}
-            >
-              <Ionicons name="volume-high-outline" size={14} color="#FFFFFF" />
-              <RNText style={styles.trackText}>
-                {audioLabelFor(selectedAudio, activeAudioIndex < 0 ? 0 : activeAudioIndex)}
-              </RNText>
-            </Pressable>
-          ) : null}
-          {showSubtitleButton ? (
-            <Pressable
-              testID="live-subtitle-button"
-              accessibilityRole="button"
-              accessibilityLabel={t('vod.subtitles')}
-              onPress={() => setPicker('subtitle')}
-              style={styles.trackButton}
-            >
-              <Ionicons name="text-outline" size={14} color="#FFFFFF" />
-              <RNText style={styles.trackText}>{subtitleLabelFor(selectedSubtitle, activeSubtitleIndex)}</RNText>
-            </Pressable>
-          ) : null}
-        </View>
-      ) : null}
-      {status === 'loading' ? (
-        <View pointerEvents="none" style={styles.loading}>
-          <ActivityIndicator size="large" color="#FFFFFF" />
-        </View>
-      ) : null}
-      <TrackPickerModal
-        visible={picker === 'audio'}
-        title={t('vod.audio')}
-        onClose={() => setPicker(null)}
-        options={availableAudio.map((track, index) => ({
-          key: track.id ?? `${track.language}:${index}`,
-          label: audioLabelFor(track, index),
-          active: activeAudioIndex === index,
-          testID: `live-audio-option-${index}`,
-          onPress: () => {
-            player.audioTrack = track;
-            setSelectedAudio(track);
-            setPicker(null);
-          },
-        }))}
-      />
-      <TrackPickerModal
-        visible={picker === 'settings'}
-        title={t('player.buffer')}
-        onClose={() => setPicker(null)}
-        options={liveBufferPresets().map((seconds) => ({
-          key: String(seconds),
-          label: `${seconds} s`,
-          active: bufferSeconds === seconds,
-          testID: `live-buffer-option-${seconds}`,
-          onPress: () => {
-            const next = normalizeLiveBufferSeconds(seconds);
-            setBufferSeconds(next);
-            onBufferSecondsChange?.(next);
-            setPicker(null);
-          },
-        }))}
-      />
-      <TrackPickerModal
-        visible={picker === 'subtitle'}
-        title={t('vod.subtitles')}
-        onClose={() => setPicker(null)}
-        options={[
-          {
-            key: 'off',
-            label: t('vod.subtitlesOff'),
-            active: activeSubtitleIndex < 0,
-            onPress: () => {
-              player.subtitleTrack = null;
-              setSelectedSubtitle(null);
-              setPicker(null);
-            },
-          },
-          ...availableSubtitles.map((track, index) => ({
-            key: track.id ?? `${track.language}:${index}`,
-            label: subtitleLabelFor(track, index),
-            active: activeSubtitleIndex === index,
-            testID: `live-subtitle-option-${index}`,
-            onPress: () => {
-              player.subtitleTrack = track;
-              setSelectedSubtitle(track);
-              setPicker(null);
-            },
-          })),
-        ]}
-      />
-    </View>
+    <ExpoLivePlayer
+      key={`native:${nativeStage}:${nativeSource.src}:${nativeSource.contentType}`}
+      {...rest}
+      src={nativeSource.src}
+      contentType={nativeSource.contentType}
+      onError={handleEngineError}
+    />
   );
 }
-
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#000000' },
-  loading: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  topBar: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-  },
-  title: { flex: 1, color: '#FFFFFF', fontSize: 13, fontWeight: '600' },
-  trackButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.3)',
-    backgroundColor: 'rgba(7,11,24,0.72)',
-  },
-  trackText: { color: '#FFFFFF', fontSize: 11.5, fontWeight: '600' },
-});
