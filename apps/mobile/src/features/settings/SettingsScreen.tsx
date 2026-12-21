@@ -15,6 +15,7 @@ import { AppearanceSection } from './AppearanceSection';
 import { DevicesSection } from './DevicesSection';
 import { ParentalSection } from './ParentalSection';
 import { PasswordSection } from './PasswordSection';
+import { PlayerSection } from './PlayerSection';
 import { ProfileSection } from './ProfileSection';
 
 export function SettingsScreen(): React.JSX.Element {
@@ -75,6 +76,7 @@ export function SettingsScreen(): React.JSX.Element {
 
         <ProfileSection />
         <AppearanceSection />
+        <PlayerSection />
         <PasswordSection />
         <ParentalSection />
         <DevicesSection />
