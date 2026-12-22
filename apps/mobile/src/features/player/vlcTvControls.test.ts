@@ -56,6 +56,15 @@ test('TrackPicker muestra foco visible y enfoca la pista activa en TV', () => {
   assert.match(source, /borderWidth: focused \? 2 : 1/);
 });
 
+test('VLC móvil usa SurfaceView para renderizar vídeo en Android', () => {
+  const surface = read('./vlcSurface.ts');
+  const live = read('./VlcLivePlayer.tsx');
+  const vod = read('../vod/VlcVodPlayer.tsx');
+  assert.match(surface, /Platform\.OS === 'android' && !Platform\.isTV \? 'surface' : undefined/);
+  assert.match(live, /surfaceType=\{VLC_SURFACE_TYPE\}/);
+  assert.match(vod, /surfaceType=\{VLC_SURFACE_TYPE\}/);
+});
+
 test('los controles no se auto-ocultan mientras se avanza la barra', () => {
   const seek = read('./VlcSeekBar.tsx');
   const controls = read('./VlcPlayerControls.tsx');

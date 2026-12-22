@@ -58,7 +58,6 @@ describe('Listas M3U personales y gestión admin (e2e)', () => {
     await createActiveUser(ctx, { email: 'admin@test.local', username: 'admin', role: 'admin', maxDevices: 50 });
     await createActiveUser(ctx, { email: 'alice@test.local', username: 'alice', maxDevices: 30 });
     await createActiveUser(ctx, { email: 'bob@test.local', username: 'bob', maxDevices: 30 });
-    adminAuth = { Authorization: `Bearer ${(await loginAgent(ctx.app, 'admin@test.local')).body.accessToken as string}` };
     aliceAuth = { Authorization: `Bearer ${(await loginAgent(ctx.app, 'alice@test.local')).body.accessToken as string}` };
     bobAuth = { Authorization: `Bearer ${(await loginAgent(ctx.app, 'bob@test.local')).body.accessToken as string}` };
 
@@ -76,6 +75,7 @@ describe('Listas M3U personales y gestión admin (e2e)', () => {
     lists.set('/admin-upload.m3u', m3u(base, [{ id: 'adminfile', name: 'Canal Admin Editado' }]));
 
     const admin = await loginAgent(ctx.app, 'admin@test.local');
+    adminAuth = { Authorization: `Bearer ${admin.body.accessToken as string}` };
     const globalSource = await admin.agent
       .post(`${API}/admin/sources`)
       .set(adminAuth)

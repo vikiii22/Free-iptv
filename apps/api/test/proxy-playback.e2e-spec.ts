@@ -228,6 +228,10 @@ describe('Proxy HLS, playback y addon interno (e2e)', () => {
       .get(`${proxyUrl.pathname}${proxyUrl.search}`)
       .expect(403);
     expect(afterLogout.body.code).toBe('STREAM_TOKEN_INVALID');
+
+    // La sesión única se cerró; dejamos una sesión nueva para el resto de pruebas.
+    const relogin = await loginAgent(ctx.app, 'user@test.local');
+    userAuth = { Authorization: `Bearer ${relogin.body.accessToken as string}` };
   });
 
   it('un canal sin ofertas activas devuelve CHANNEL_UNAVAILABLE y el ticket caducado se rechaza', async () => {

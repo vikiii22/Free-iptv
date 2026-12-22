@@ -262,8 +262,14 @@ describe('Panel admin: RBAC, usuarios, planes, mantenimiento, dashboard, aparien
       .post(`${API}/auth/login`)
       .set('X-Client-Platform', 'native')
       .send({ identifier: 'plan@test.local', password: 'Password1' })
-      .expect(403);
-    expect(secondLogin.body.code).toBe('DEVICE_LIMIT_REACHED');
+      .expect(200);
+    expect(secondLogin.body.accessToken).toBeTruthy();
+    const replacedPlanSession = await request(ctx.app.getHttpServer())
+      .get(`${API}/channels`)
+      .set(planAuth)
+      .expect(401);
+    expect(replacedPlanSession.body.code).toBe('SESSION_REVOKED');
+    planAuth = { Authorization: `Bearer ${secondLogin.body.accessToken as string}` };
 
     await request(ctx.app.getHttpServer())
       .patch(`${API}/admin/users/${planUserId}`)

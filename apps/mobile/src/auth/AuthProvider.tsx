@@ -7,7 +7,7 @@ import React, {
   useState,
   type PropsWithChildren,
 } from 'react';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import {
   apiFetch,
   configureApiClient,
@@ -21,6 +21,8 @@ import {
   setAdminRefreshToken,
   setCsrfToken,
   setRefreshToken,
+  setRememberedIdentifier,
+  setRememberedPassword,
 } from '@/api/tokenStore';
 import type {
   ChangePasswordRequest,
@@ -82,6 +84,9 @@ export function AuthProvider({ children }: PropsWithChildren): React.JSX.Element
       },
       onAuthExpired: () => {
         setAccessToken(null);
+        void setRefreshToken(null).catch(() => undefined);
+        if (isWeb) setCsrfToken(null);
+        void setAdminRefreshToken(null).catch(() => undefined);
         setUser(null);
         setSessions([]);
         setImpersonatedBy(null);
@@ -110,6 +115,35 @@ export function AuthProvider({ children }: PropsWithChildren): React.JSX.Element
     };
   }, []);
 
+  // Sesión única: si otra sesión sustituye a esta, la API responderá 401 y el cliente
+  // cerrará la sesión local. Se comprueba periódicamente y al volver a primer plano.
+  useEffect(() => {
+    if (status !== 'authenticated') return undefined;
+    let cancelled = false;
+    const verifySession = async (): Promise<void> => {
+      try {
+        const data = await apiFetch<PublicUserDto>('/auth/me');
+        if (cancelled) return;
+        setUser((current) =>
+          current && JSON.stringify(current) === JSON.stringify(data) ? current : data,
+        );
+      } catch {
+        // apiFetch ya dispara onAuthExpired cuando la sesión deja de ser válida.
+      }
+    };
+    const timer = setInterval(() => {
+      void verifySession();
+    }, 20_000);
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void verifySession();
+    });
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+      subscription.remove();
+    };
+  }, [status]);
+
   const login = useCallback(async (input: LoginInput) => {
     const device = await getOrCreateDeviceInfo();
     const data = await apiFetch<LoginResponseDto>('/auth/login', {
@@ -128,6 +162,8 @@ export function AuthProvider({ children }: PropsWithChildren): React.JSX.Element
     } else {
       await setRefreshToken(data.refreshToken ?? null, Boolean(input.rememberMe));
     }
+    await setRememberedIdentifier(input.rememberMe ? input.identifier.trim() : null);
+    await setRememberedPassword(input.rememberMe ? input.password : null);
     setUser(data.user);
     setImpersonatedBy(data.impersonatedBy ?? null);
     await setAdminRefreshToken(null).catch(() => undefined);

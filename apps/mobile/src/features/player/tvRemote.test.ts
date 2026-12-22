@@ -63,6 +63,23 @@ test('VOD y addons mantienen flujo normal sin doble OK para reproducir', () => {
   }
 });
 
+test('LiveScreen móvil ofrece un acceso directo al reproductor al hacer scroll', () => {
+  const live = read('../live/LiveScreen.tsx');
+  assert.match(live, /live-scroll-to-player/);
+  assert.match(live, /live\.goToPlayer/);
+  assert.match(live, /scrollToOffset\(\{ offset: 0, animated: true \}\)/);
+  assert.match(live, /onScroll=\{handleMobileListScroll\}/);
+});
+
+test('web usa un useTVEventHandler seguro sin importar el hook nativo', () => {
+  const live = read('../live/LiveScreen.tsx');
+  assert.match(live, /useTVEventHandler \} from '@\/features\/player\/useTvEventHandler'/);
+  assert.doesNotMatch(live, /useTVEventHandler,\s*\n\s*useWindowDimensions/);
+  const webHook = read('./useTvEventHandler.web.ts');
+  assert.doesNotMatch(webHook, /from 'react-native'/);
+  assert.match(webHook, /export function useTVEventHandler/);
+});
+
 test('el panel de Live en TV muestra foco en favorito y zapping', () => {
   const live = read('../live/LiveScreen.tsx');
   const list = read('../live/ChannelListPanel.tsx');

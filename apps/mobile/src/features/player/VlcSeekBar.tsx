@@ -5,7 +5,6 @@ import {
   Pressable,
   StyleSheet,
   TVFocusGuideView,
-  useTVEventHandler,
   View,
   type LayoutChangeEvent,
 } from 'react-native';
@@ -13,6 +12,7 @@ import { Text } from '@/components/ui/Text';
 import { useI18n } from '@/i18n';
 import { withAlpha } from '@/theme/color';
 import { useTheme } from '@/theme/ThemeProvider';
+import { useTVEventHandler } from './useTvEventHandler';
 import { clampSeekSeconds, previewSeekSeconds, seekStepSeconds, tvSeekAction } from './vlcSeek';
 
 const AUTO_SEEK_DELAY_MS = 200;

@@ -56,7 +56,6 @@ describe('PasswordService y TokenService', () => {
       null as never,
       mail as never,
       null as never,
-      null as never,
     );
     await expect(service.resendVerification('cualquiera@example.com')).rejects.toMatchObject({
       code: 'MAIL_NOT_CONFIGURED',

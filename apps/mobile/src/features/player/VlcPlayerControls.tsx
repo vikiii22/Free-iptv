@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, useTVEventHandler, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import type { VlcStatus, VlcTrack } from 'rn-vlc-plyr';
 import { Text } from '@/components/ui/Text';
 import { useI18n } from '@/i18n';
@@ -8,6 +8,7 @@ import { useTheme } from '@/theme/ThemeProvider';
 import { TrackPickerModal } from './TrackPicker';
 import { trackLabel } from './trackLabel';
 import { previewSeekSeconds } from './vlcSeek';
+import { useTVEventHandler } from './useTvEventHandler';
 import { VlcSeekBar } from './VlcSeekBar';
 
 interface VlcPlayerControlsProps {

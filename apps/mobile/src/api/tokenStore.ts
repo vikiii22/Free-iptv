@@ -4,6 +4,8 @@ import type { DeviceInfo, DeviceType } from './types';
 
 const REFRESH_KEY = 'josetev.refresh';
 const DEVICE_KEY = 'josetev.deviceId';
+const REMEMBERED_IDENTIFIER_KEY = 'josetev.rememberedIdentifier';
+const REMEMBERED_PASSWORD_KEY = 'josetev.rememberedPassword';
 
 let memoryRefreshToken: string | null = null;
 let persistMode = true;
@@ -30,6 +32,46 @@ export async function getRefreshToken(): Promise<string | null> {
     return await SecureStore.getItemAsync(REFRESH_KEY);
   } catch {
     return null;
+  }
+}
+
+export async function getRememberedIdentifier(): Promise<string | null> {
+  try {
+    return await SecureStore.getItemAsync(REMEMBERED_IDENTIFIER_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export async function setRememberedIdentifier(identifier: string | null): Promise<void> {
+  try {
+    if (!identifier) {
+      await SecureStore.deleteItemAsync(REMEMBERED_IDENTIFIER_KEY);
+      return;
+    }
+    await SecureStore.setItemAsync(REMEMBERED_IDENTIFIER_KEY, identifier);
+  } catch {
+    // Si el almacenamiento seguro falla, el login sigue funcionando sin recordar usuario.
+  }
+}
+
+export async function getRememberedPassword(): Promise<string | null> {
+  try {
+    return await SecureStore.getItemAsync(REMEMBERED_PASSWORD_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export async function setRememberedPassword(password: string | null): Promise<void> {
+  try {
+    if (!password) {
+      await SecureStore.deleteItemAsync(REMEMBERED_PASSWORD_KEY);
+      return;
+    }
+    await SecureStore.setItemAsync(REMEMBERED_PASSWORD_KEY, password);
+  } catch {
+    // Si el almacenamiento seguro falla, no se guarda la contraseña.
   }
 }
 

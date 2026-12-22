@@ -1,7 +1,13 @@
 import { useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { translateApiError } from '@/api/errors';
+import {
+  getRememberedIdentifier,
+  getRememberedPassword,
+  setRememberedIdentifier,
+  setRememberedPassword,
+} from '@/api/tokenStore';
 import { useAuth } from '@/auth/AuthProvider';
 import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
@@ -22,6 +28,27 @@ export function LoginScreen(): React.JSX.Element {
   const [rememberMe, setRememberMe] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void Promise.all([getRememberedIdentifier(), getRememberedPassword()]).then(([savedIdentifier, savedPassword]) => {
+      if (!active) return;
+      if (savedIdentifier) setIdentifier((current) => current || savedIdentifier);
+      if (savedPassword) setPassword((current) => current || savedPassword);
+      if (savedIdentifier || savedPassword) setRememberMe(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleRememberChange = (checked: boolean): void => {
+    setRememberMe(checked);
+    if (!checked) {
+      void setRememberedIdentifier(null);
+      void setRememberedPassword(null);
+    }
+  };
 
   const handleSubmit = async (): Promise<void> => {
     if (submitting) return;
@@ -83,7 +110,7 @@ export function LoginScreen(): React.JSX.Element {
             <Checkbox
               testID="login-remember"
               checked={rememberMe}
-              onChange={setRememberMe}
+              onChange={handleRememberChange}
               label={t('auth.login.remember')}
             />
             <Pressable

@@ -13,6 +13,7 @@ import {
 } from 'rn-vlc-plyr';
 import type { LivePlayerProps } from './player.types';
 import { usePlaybackWatchdog } from './usePlaybackWatchdog';
+import { VLC_SURFACE_TYPE } from './vlcSurface';
 import { VlcPlayerControls } from './VlcPlayerControls';
 
 /**
@@ -199,7 +200,12 @@ export function VlcLivePlayer({
 
   return (
     <View style={styles.root} testID="vlc-live-player">
-      <VlcPlayerView player={player} style={StyleSheet.absoluteFill} resizeMode="contain" />
+      <VlcPlayerView
+        player={player}
+        style={StyleSheet.absoluteFill}
+        resizeMode="contain"
+        surfaceType={VLC_SURFACE_TYPE}
+      />
       {controls(false)}
       {usesModal ? (
         <VlcFullscreenModal
@@ -207,6 +213,7 @@ export function VlcLivePlayer({
           player={player}
           onClose={() => setInternalFullscreen(false)}
           resizeMode="contain"
+          surfaceType={VLC_SURFACE_TYPE}
         >
           {controls(true)}
         </VlcFullscreenModal>

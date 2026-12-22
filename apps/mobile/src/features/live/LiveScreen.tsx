@@ -3,18 +3,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  BackHandler,
-  FlatList,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  useTVEventHandler,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import { ActivityIndicator, BackHandler, FlatList, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { ApiError } from '@/api/client';
 import { translateApiError } from '@/api/errors';
 import { sendLiveHeartbeat } from '@/api/playback';
@@ -33,6 +22,7 @@ import { Text } from '@/components/ui/Text';
 import { useTvImmersive } from '@/components/layout/TvImmersiveContext';
 import { LivePlayer } from '@/features/player/LivePlayer';
 import { DEFAULT_LIVE_BUFFER_SECONDS } from '@/features/player/liveBuffer';
+import { useTVEventHandler } from '@/features/player/useTvEventHandler';
 import {
   channelNumberBufferToNumber,
   nextChannelNumberBuffer,
@@ -81,6 +71,8 @@ export function LiveScreen(): React.JSX.Element {
   const [tvFullscreen, setTvFullscreen] = useState(false);
   const [tvHintVisible, setTvHintVisible] = useState(false);
   const [searchFocused, setSearchFocused] = useState(false);
+  const mobileListRef = useRef<FlatList<LiveChannel>>(null);
+  const [showPlayerShortcut, setShowPlayerShortcut] = useState(false);
   const numberBufferRef = useRef('');
   const numberTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const liveBufferSeconds = user?.playerSettings?.liveBufferSeconds ?? DEFAULT_LIVE_BUFFER_SECONDS;
@@ -647,10 +639,20 @@ export function LiveScreen(): React.JSX.Element {
     </View>
   );
 
+  const handleMobileListScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>): void => {
+    const next = event.nativeEvent.contentOffset.y > 80;
+    setShowPlayerShortcut((current) => (current === next ? current : next));
+  }, []);
+
+  const scrollToMobilePlayer = useCallback((): void => {
+    mobileListRef.current?.scrollToOffset({ offset: 0, animated: true });
+  }, []);
+
   if (!wide) {
     return (
       <View style={[styles.root, { backgroundColor: colors.bg }]} testID="live-screen">
         <FlatList
+          ref={mobileListRef}
           testID="live-channel-list"
           style={styles.main}
           contentContainerStyle={[
@@ -702,11 +704,36 @@ export function LiveScreen(): React.JSX.Element {
           }
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
+          onScroll={handleMobileListScroll}
+          scrollEventThrottle={16}
           initialNumToRender={10}
           maxToRenderPerBatch={10}
           windowSize={7}
           removeClippedSubviews={Platform.OS === 'android'}
         />
+        {showPlayerShortcut ? (
+          <Pressable
+            testID="live-scroll-to-player"
+            accessibilityRole="button"
+            accessibilityLabel={t('live.goToPlayer')}
+            onPress={scrollToMobilePlayer}
+            style={({ pressed }) => [
+              styles.scrollToPlayerButton,
+              {
+                backgroundColor: colors.primary,
+                borderColor: colors.focus,
+                borderRadius: radii.pill,
+                opacity: pressed ? 0.85 : 1,
+              },
+            ]}
+          >
+            <Ionicons name="tv-outline" size={18} color={colors.onPrimary} />
+            <Text variant="bodyStrong" style={{ color: colors.onPrimary }}>
+              {t('live.goToPlayer')}
+            </Text>
+            <Ionicons name="arrow-up" size={16} color={colors.onPrimary} />
+          </Pressable>
+        ) : null}
       </View>
     );
   }
@@ -802,5 +829,22 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
+  },
+  scrollToPlayerButton: {
+    position: 'absolute',
+    right: 16,
+    bottom: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderWidth: 2,
+    zIndex: 20,
+    elevation: 6,
+    shadowColor: '#000000',
+    shadowOpacity: 0.35,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
   },
 });

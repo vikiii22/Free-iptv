@@ -269,60 +269,69 @@ describe('Auth core (e2e)', () => {
     expect(afterReuse.body.code).toBe('INVALID_REFRESH');
   });
 
-  it('límite de dispositivos, liberación de slot caducado y logout', async () => {
+  it('sesión única: un nuevo login expulsa la sesión anterior y logout la cierra', async () => {
     const agent = request.agent(app.getHttpServer());
-    await registerVerifiedUser(agent, 'limit@example.com', 'limituser');
+    await registerVerifiedUser(agent, 'single@example.com', 'singleuser');
     const user = await userModel.findOneAndUpdate(
-      { email: 'limit@example.com' },
-      { $set: { maxDevices: 2 } },
+      { email: 'single@example.com' },
+      { $set: { maxDevices: 3 } },
       { new: true },
     );
-    expect(user?.maxDevices).toBe(2);
+    expect(user?.maxDevices).toBe(3);
 
     const client = native();
     const loginOne = await client
       .post(`${API}/auth/login`)
       .set('X-Client-Platform', 'native')
-      .send({ identifier: 'limituser', password: 'Password1', rememberMe: true, device: { name: 'Uno', type: 'web' } })
+      .send({ identifier: 'singleuser', password: 'Password1', rememberMe: true, device: { name: 'Uno', type: 'web' } })
       .expect(200);
     const loginTwo = await client
       .post(`${API}/auth/login`)
       .set('X-Client-Platform', 'native')
-      .send({ identifier: 'limituser', password: 'Password1', rememberMe: true, device: { name: 'Dos', type: 'web' } })
+      .send({ identifier: 'singleuser', password: 'Password1', rememberMe: true, device: { name: 'Dos', type: 'tv' } })
       .expect(200);
-    const third = await client
-      .post(`${API}/auth/login`)
+    expect(loginTwo.body.refreshToken).toBeTruthy();
+
+    const oldMe = await client
+      .get(`${API}/auth/me`)
+      .set('Authorization', `Bearer ${loginOne.body.accessToken as string}`)
+      .expect(401);
+    expect(oldMe.body.code).toBe('SESSION_REVOKED');
+    await client
+      .post(`${API}/auth/refresh`)
       .set('X-Client-Platform', 'native')
-      .send({ identifier: 'limituser', password: 'Password1', rememberMe: true, device: { name: 'Tres', type: 'tv' } })
-      .expect(403);
-    expect(third.body.code).toBe('DEVICE_LIMIT_REACHED');
-    expect(third.body.details).toMatchObject({ maxDevices: 2, activeSessions: 2 });
+      .send({ refreshToken: loginOne.body.refreshToken })
+      .expect(401);
+
+    const singleUser = await userModel.findOne({ email: 'single@example.com' }).lean().exec();
+    const activeSessions = await sessionModel
+      .countDocuments({ userId: singleUser?._id, revokedAt: null })
+      .exec();
+    expect(activeSessions).toBe(1);
+    const activeSession = await sessionModel
+      .findOne({ userId: singleUser?._id, revokedAt: null })
+      .lean()
+      .exec();
+    expect(activeSession?.slot).toBe(0);
+
+    await client
+      .get(`${API}/auth/me`)
+      .set('Authorization', `Bearer ${loginTwo.body.accessToken as string}`)
+      .expect(200);
 
     const logout = await client
       .post(`${API}/auth/logout`)
       .set('X-Client-Platform', 'native')
-      .send({ refreshToken: loginOne.body.refreshToken })
+      .send({ refreshToken: loginTwo.body.refreshToken })
       .expect(200);
     expect(logout.body).toEqual({ ok: true });
-
-    const loginAgain = await client
-      .post(`${API}/auth/login`)
-      .set('X-Client-Platform', 'native')
-      .send({ identifier: 'limituser', password: 'Password1', rememberMe: true, device: { name: 'Cuatro', type: 'tv' } })
-      .expect(200);
-
-    const sessionIds = [loginTwo.body.refreshToken, loginAgain.body.refreshToken].map(
-      (token: string) => token.split('.')[0],
-    );
-    await sessionModel.updateMany({ _id: { $in: sessionIds } }, { $set: { expiresAt: new Date(Date.now() - 1000) } });
     await client
-      .post(`${API}/auth/login`)
-      .set('X-Client-Platform', 'native')
-      .send({ identifier: 'limituser', password: 'Password1', rememberMe: true, device: { name: 'Cinco', type: 'tv' } })
-      .expect(200);
+      .get(`${API}/auth/me`)
+      .set('Authorization', `Bearer ${loginTwo.body.accessToken as string}`)
+      .expect(401);
   });
 
-  it('sesiones por usuario: listar, revocar remotamente, aislamiento y logout-all', async () => {
+  it('sesiones por usuario: una sola activa, aislamiento y logout-all', async () => {
     const agentA = request.agent(app.getHttpServer());
     await registerVerifiedUser(agentA, 'sessions-a@example.com', 'sessionsa');
     const agentB = request.agent(app.getHttpServer());
@@ -345,27 +354,22 @@ describe('Auth core (e2e)', () => {
       .get(`${API}/auth/sessions`)
       .set('Authorization', `Bearer ${loginA2.body.accessToken as string}`)
       .expect(200);
-    expect(list.body.items).toHaveLength(2);
-    expect(list.body.items.filter((item: { current: boolean }) => item.current)).toHaveLength(1);
-    const other = list.body.items.find((item: { current: boolean }) => !item.current);
+    expect(list.body.items).toHaveLength(1);
+    expect(list.body.items[0].current).toBe(true);
+    const current = list.body.items[0];
 
     const forbidden = await agentB
-      .delete(`${API}/auth/sessions/${other.id as string}`)
+      .delete(`${API}/auth/sessions/${current.id as string}`)
       .set('Authorization', `Bearer ${loginB.body.accessToken as string}`)
       .expect(404);
     expect(forbidden.body.code).toBe('SESSION_NOT_FOUND');
 
-    const current = list.body.items.find((item: { current: boolean }) => item.current);
     const revokeCurrent = await agentA
       .delete(`${API}/auth/sessions/${current.id as string}`)
       .set('Authorization', `Bearer ${loginA2.body.accessToken as string}`)
       .expect(400);
     expect(revokeCurrent.body.code).toBe('CANNOT_REVOKE_CURRENT');
 
-    await agentA
-      .delete(`${API}/auth/sessions/${other.id as string}`)
-      .set('Authorization', `Bearer ${loginA2.body.accessToken as string}`)
-      .expect(200);
     await agentA
       .get(`${API}/auth/me`)
       .set('Authorization', `Bearer ${loginA1.body.accessToken as string}`)
@@ -400,14 +404,14 @@ describe('Auth core (e2e)', () => {
 
     const wrong = await client
       .post(`${API}/auth/change-password`)
-      .set('Authorization', `Bearer ${loginOne.body.accessToken as string}`)
+      .set('Authorization', `Bearer ${loginTwo.body.accessToken as string}`)
       .send({ currentPassword: 'Incorrect1', newPassword: 'NewPassword2' })
       .expect(401);
     expect(wrong.body.code).toBe('INVALID_CURRENT_PASSWORD');
 
     await client
       .post(`${API}/auth/change-password`)
-      .set('Authorization', `Bearer ${loginOne.body.accessToken as string}`)
+      .set('Authorization', `Bearer ${loginTwo.body.accessToken as string}`)
       .send({ currentPassword: 'Password1', newPassword: 'NewPassword2' })
       .expect(200);
 
@@ -415,11 +419,11 @@ describe('Auth core (e2e)', () => {
       .post(`${API}/auth/refresh`)
       .set('X-Client-Platform', 'native')
       .send({ refreshToken: loginTwo.body.refreshToken })
-      .expect(401);
+      .expect(200);
     await client
       .get(`${API}/auth/me`)
       .set('Authorization', `Bearer ${loginOne.body.accessToken as string}`)
-      .expect(200);
+      .expect(401);
 
     const oldLogin = await client
       .post(`${API}/auth/login`)

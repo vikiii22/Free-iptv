@@ -28,7 +28,6 @@ import { LoginAttempt } from './schemas/login-attempt.schema.js';
 import { Session } from './schemas/session.schema.js';
 import { User } from './schemas/user.schema.js';
 import { TokenService } from './token.service.js';
-import { PlansService } from '../plans/plans.service.js';
 
 export interface AuthResult {
   user: PublicUserDto;
@@ -79,7 +78,6 @@ export class AuthService {
     private readonly themeService: ThemeService,
     private readonly mailService: MailService,
     private readonly inviteCodesService: InviteCodesService,
-    private readonly plansService: PlansService,
   ) {}
 
   private get exposeDevTokens(): boolean {
@@ -271,46 +269,27 @@ export class AuthService {
     await attempt.save();
   }
 
-  private async createSessionWithSlot(
+  /**
+   * Sesión única por usuario: cada login/impersonación revoca cualquier sesión
+   * activa anterior y ocupa siempre el slot 0. Si dos creaciones compiten a la
+   * vez, el índice único parcial obliga a reintentar y gana la última.
+   */
+  private async createSingleSession(
     userId: Types.ObjectId,
-    maxDevices: number,
     input: CreateSessionInput,
   ): Promise<Session & { _id: Types.ObjectId }> {
     const now = new Date();
-    await this.sessionModel
-      .updateMany(
-        { userId, revokedAt: null, expiresAt: { $lte: now } },
-        { $set: { revokedAt: now, revokedReason: 'expired' } },
-      )
-      .exec();
-
-    const limit = Math.max(1, maxDevices);
-    for (let attempt = 0; attempt <= limit + 2; attempt += 1) {
-      const active = await this.sessionModel
-        .find({ userId, revokedAt: null })
-        .select('slot')
-        .lean()
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      await this.sessionModel
+        .updateMany(
+          { userId, revokedAt: null },
+          { $set: { revokedAt: now, revokedReason: 'replaced_by_new_session' } },
+        )
         .exec();
-      const used = new Set(active.map((item) => item.slot));
-      let slot: number | undefined;
-      for (let candidate = 0; candidate < limit; candidate += 1) {
-        if (!used.has(candidate)) {
-          slot = candidate;
-          break;
-        }
-      }
-      if (slot === undefined) {
-        throw new AppException(
-          'DEVICE_LIMIT_REACHED',
-          403,
-          `Has alcanzado el límite de ${limit} dispositivos simultáneos. Cierra alguna sesión para continuar.`,
-          { maxDevices: limit, activeSessions: active.length },
-        );
-      }
       try {
         const created = await this.sessionModel.create({
           userId,
-          slot,
+          slot: 0,
           ...input,
           lastActiveAt: now,
           revokedAt: null,
@@ -323,10 +302,9 @@ export class AuthService {
       }
     }
     throw new AppException(
-      'DEVICE_LIMIT_REACHED',
-      403,
+      'SESSION_CREATE_FAILED',
+      503,
       'No se pudo abrir una sesión nueva; inténtalo de nuevo',
-      { maxDevices: limit },
     );
   }
 
@@ -383,10 +361,7 @@ export class AuthService {
     const deviceName =
       device.name?.trim() ||
       (mode === 'web' ? 'Navegador web' : 'Dispositivo móvil');
-    const plan = await this.plansService.resolveForUser(user._id.toString());
-    const maxDevices = user.maxDevices ?? plan?.maxDevices ?? settings.defaultMaxDevices;
-
-    const session = await this.createSessionWithSlot(user._id as Types.ObjectId, maxDevices, {
+    const session = await this.createSingleSession(user._id as Types.ObjectId, {
       refreshTokenHash: this.tokens.sha256(secret),
       familyId: randomUUID(),
       deviceId: device.id?.trim() || null,
@@ -524,16 +499,10 @@ export class AuthService {
       throw new AppException('ACCOUNT_EXPIRED', 403, 'La cuenta ha caducado');
     }
     const settings = await this.settingsService.getGlobal();
-    const plan = await this.plansService.resolveForUser(target._id.toString());
-    const baseLimit = target.maxDevices ?? plan?.maxDevices ?? settings.defaultMaxDevices;
-    const activeTargetSessions = await this.sessionModel
-      .countDocuments({ userId: target._id, revokedAt: null, expiresAt: { $gt: now } })
-      .exec();
-    const maxDevices = Math.max(baseLimit, activeTargetSessions + 1);
     const expiresAt = new Date(now.getTime() + settings.refreshTtlDays * 24 * 60 * 60 * 1000);
     const secret = this.tokens.randomToken();
     const adminObjectId = new Types.ObjectId(admin.id);
-    const session = await this.createSessionWithSlot(target._id as Types.ObjectId, maxDevices, {
+    const session = await this.createSingleSession(target._id as Types.ObjectId, {
       refreshTokenHash: this.tokens.sha256(secret),
       familyId: randomUUID(),
       deviceId: null,

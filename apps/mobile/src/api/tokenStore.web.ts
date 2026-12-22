@@ -2,6 +2,7 @@ import type { DeviceInfo } from './types';
 
 const CSRF_KEY = 'jv_csrf';
 const DEVICE_KEY = 'josetev.deviceId';
+const REMEMBERED_IDENTIFIER_KEY = 'josetev.rememberedIdentifier';
 
 export async function setRefreshToken(_token: string | null, _persist?: boolean): Promise<void> {
   // En web el refresh token vive en una cookie httpOnly gestionada por el servidor.
@@ -9,6 +10,36 @@ export async function setRefreshToken(_token: string | null, _persist?: boolean)
 
 export async function getRefreshToken(): Promise<string | null> {
   return null;
+}
+
+export async function getRememberedIdentifier(): Promise<string | null> {
+  try {
+    return typeof localStorage !== 'undefined' ? localStorage.getItem(REMEMBERED_IDENTIFIER_KEY) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function setRememberedIdentifier(identifier: string | null): Promise<void> {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    if (!identifier) {
+      localStorage.removeItem(REMEMBERED_IDENTIFIER_KEY);
+      return;
+    }
+    localStorage.setItem(REMEMBERED_IDENTIFIER_KEY, identifier);
+  } catch {
+    // Sin localStorage no se recuerda el usuario.
+  }
+}
+
+export async function getRememberedPassword(): Promise<string | null> {
+  // En web no se guarda la contraseña en localStorage por seguridad.
+  return null;
+}
+
+export async function setRememberedPassword(_password: string | null): Promise<void> {
+  // En web la sesión persistente usa la cookie httpOnly del servidor.
 }
 
 function readCookie(name: string): string | null {

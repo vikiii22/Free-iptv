@@ -12,6 +12,7 @@ import {
   type VlcTracksInfo,
 } from 'rn-vlc-plyr';
 import { usePlaybackWatchdog } from '@/features/player/usePlaybackWatchdog';
+import { VLC_SURFACE_TYPE } from '@/features/player/vlcSurface';
 import { VlcPlayerControls } from '@/features/player/VlcPlayerControls';
 import { clampSeekSeconds } from '@/features/player/vlcSeek';
 import type { PlayerVodProps } from './playerVod.types';
@@ -252,7 +253,12 @@ export function VlcVodPlayer({
 
   return (
     <View style={styles.root} testID="vlc-vod-player">
-      <VlcPlayerView player={player} style={StyleSheet.absoluteFill} resizeMode="contain" />
+      <VlcPlayerView
+        player={player}
+        style={StyleSheet.absoluteFill}
+        resizeMode="contain"
+        surfaceType={VLC_SURFACE_TYPE}
+      />
       {controls(false)}
       {usesModal ? (
         <VlcFullscreenModal
@@ -260,6 +266,7 @@ export function VlcVodPlayer({
           player={player}
           onClose={() => setInternalFullscreen(false)}
           resizeMode="contain"
+          surfaceType={VLC_SURFACE_TYPE}
         >
           {controls(true)}
         </VlcFullscreenModal>
