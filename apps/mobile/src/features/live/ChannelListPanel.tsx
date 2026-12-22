@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -26,6 +26,9 @@ const LIST_VIRTUALIZATION = {
   maxToRenderPerBatch: 10,
   windowSize: 7,
 };
+const CHANNEL_ROW_HEIGHT = 82;
+const CHANNEL_ROW_GAP = 4;
+const CHANNEL_ITEM_HEIGHT = CHANNEL_ROW_HEIGHT + CHANNEL_ROW_GAP;
 
 interface ChannelListControlsProps {
   channelCount: number;
@@ -36,6 +39,7 @@ interface ChannelListControlsProps {
   onCategoryChange: (categoryId: string | null) => void;
   favoritesOnly: boolean;
   onToggleFavorites: () => void;
+  onSearchFocusChange?: (focused: boolean) => void;
   error?: string | null;
 }
 
@@ -48,6 +52,7 @@ export function ChannelListControls({
   onCategoryChange,
   favoritesOnly,
   onToggleFavorites,
+  onSearchFocusChange,
   error,
 }: ChannelListControlsProps): React.JSX.Element {
   const { t } = useI18n();
@@ -71,6 +76,8 @@ export function ChannelListControls({
         autoCorrect={false}
         returnKeyType="search"
         accessibilityLabel={t('live.searchPlaceholder')}
+        onFocus={() => onSearchFocusChange?.(true)}
+        onBlur={() => onSearchFocusChange?.(false)}
       />
 
       <ScrollView
@@ -164,10 +171,11 @@ export function ChannelListEmptyState({
 export function ChannelListHint(): React.JSX.Element {
   const { colors } = useTheme();
   const { t } = useI18n();
+  const hint = Platform.isTV ? t('live.zappingHintTv') : t('live.zappingHint');
 
   return (
     <Text variant="caption" color="textMuted" style={[styles.hint, { borderTopColor: colors.border }]}>
-      {t('live.zappingHint')}
+      {hint}
     </Text>
   );
 }
@@ -187,6 +195,8 @@ interface ChannelListPanelProps {
   onSelect: (channelId: string) => void;
   onToggleFavorite: (channel: LiveChannel) => void;
   favoriteBusyId?: string | null;
+  onSearchFocusChange?: (focused: boolean) => void;
+  autoFocusSelected?: boolean;
   onRetry: () => void;
 }
 
@@ -205,8 +215,34 @@ export function ChannelListPanel({
   onSelect,
   onToggleFavorite,
   favoriteBusyId = null,
+  onSearchFocusChange,
+  autoFocusSelected = false,
   onRetry,
 }: ChannelListPanelProps): React.JSX.Element {
+  const listRef = useRef<FlatList<LiveChannel>>(null);
+  const lastAutoScrollKeyRef = useRef<string | null>(null);
+  const [listHeight, setListHeight] = useState(0);
+
+  useEffect(() => {
+    if (loading || !selectedId || listHeight <= 0) return;
+    const index = channels.findIndex((channel) => channel.id === selectedId);
+    if (index < 0) {
+      lastAutoScrollKeyRef.current = null;
+      return;
+    }
+    const key = `${selectedId}:${index}:${channels.length}`;
+    if (lastAutoScrollKeyRef.current === key) return;
+    lastAutoScrollKeyRef.current = key;
+    const contentHeight = CHANNEL_ITEM_HEIGHT * channels.length;
+    const maxOffset = Math.max(0, contentHeight - listHeight);
+    const centeredOffset =
+      index * CHANNEL_ITEM_HEIGHT - (listHeight - CHANNEL_ITEM_HEIGHT) / 2;
+    listRef.current?.scrollToOffset({
+      offset: Math.min(maxOffset, Math.max(0, centeredOffset)),
+      animated: false,
+    });
+  }, [channels, listHeight, loading, selectedId]);
+
   return (
     <View style={styles.root} testID="channel-list-panel">
       <ChannelListControls
@@ -218,6 +254,7 @@ export function ChannelListPanel({
         onCategoryChange={onCategoryChange}
         favoritesOnly={favoritesOnly}
         onToggleFavorites={onToggleFavorites}
+        onSearchFocusChange={onSearchFocusChange}
         error={error}
       />
 
@@ -227,6 +264,7 @@ export function ChannelListPanel({
         <ChannelListEmptyState favoritesOnly={favoritesOnly} error={error} onRetry={onRetry} />
       ) : (
         <FlatList
+          ref={listRef}
           style={styles.list}
           contentContainerStyle={styles.listContent}
           data={channels}
@@ -236,13 +274,21 @@ export function ChannelListPanel({
               channel={item}
               active={item.id === selectedId}
               favoriteBusy={favoriteBusyId === item.id}
+              preferFocus={autoFocusSelected && item.id === selectedId}
               onPress={() => onSelect(item.id)}
+              onLongPress={() => onToggleFavorite(item)}
               onToggleFavorite={() => onToggleFavorite(item)}
             />
           )}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
           removeClippedSubviews={Platform.OS === 'android'}
+          getItemLayout={(_, index) => ({
+            length: CHANNEL_ITEM_HEIGHT,
+            offset: CHANNEL_ITEM_HEIGHT * index,
+            index,
+          })}
+          onLayout={(event) => setListHeight(event.nativeEvent.layout.height)}
           testID="live-channel-list"
           {...LIST_VIRTUALIZATION}
         />
@@ -297,13 +343,17 @@ export function ChannelRow({
   channel,
   active,
   favoriteBusy,
+  preferFocus = false,
   onPress,
+  onLongPress,
   onToggleFavorite,
 }: {
   channel: LiveChannel;
   active: boolean;
   favoriteBusy: boolean;
+  preferFocus?: boolean;
   onPress: () => void;
+  onLongPress?: () => void;
   onToggleFavorite: () => void;
 }): React.JSX.Element {
   const { colors, radii } = useTheme();
@@ -333,7 +383,9 @@ export function ChannelRow({
         accessibilityRole="button"
         accessibilityState={{ selected: active }}
         accessibilityLabel={`${channel.number} ${channel.name}`}
+        hasTVPreferredFocus={preferFocus}
         onPress={onPress}
+        onLongPress={onLongPress}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         style={({ pressed }) => [styles.rowMain, { opacity: pressed ? 0.8 : 1 }]}
@@ -356,8 +408,13 @@ export function ChannelRow({
               <Ionicons name="cloud-offline-outline" size={14} color={colors.warning} />
             ) : null}
           </View>
-          <Text variant="caption" color="textMuted" numberOfLines={1}>
-            {secondary}
+          <Text
+            variant="caption"
+            color={active ? 'primaryText' : 'textMuted'}
+            numberOfLines={1}
+            style={active ? { fontWeight: '700' } : undefined}
+          >
+            {active ? `● ${t('live.onAir')} · ${secondary}` : secondary}
           </Text>
         </View>
       </Pressable>
@@ -369,7 +426,16 @@ export function ChannelRow({
         disabled={favoriteBusy}
         hitSlop={8}
         onPress={onToggleFavorite}
-        style={styles.favoriteButton}
+        style={({ pressed, focused }) => [
+          styles.favoriteButton,
+          {
+            borderRadius: radii.pill,
+            borderColor: focused ? colors.focus : 'transparent',
+            borderWidth: focused ? 2 : 1,
+            backgroundColor: focused ? withAlpha(colors.focus, 0.16) : 'transparent',
+            opacity: pressed ? 0.8 : 1,
+          },
+        ]}
       >
         {favoriteBusy ? (
           <ActivityIndicator size="small" color={colors.textMuted} />
@@ -422,8 +488,8 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 8,
     borderWidth: 2,
-    minHeight: 60,
-    marginBottom: 4,
+    height: CHANNEL_ROW_HEIGHT,
+    marginBottom: CHANNEL_ROW_GAP,
   },
   rowMain: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10 },
   activeBar: { position: 'absolute', left: 0, top: 10, bottom: 10, width: 3 },

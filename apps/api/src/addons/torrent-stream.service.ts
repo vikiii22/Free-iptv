@@ -8,6 +8,7 @@ import { Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
 import ffmpegStatic from 'ffmpeg-static';
 import WebTorrent, { type Torrent, type TorrentFile } from 'webtorrent';
 import { AppException } from '../common/app-exception.js';
+import { installWebTorrentPeerHandshakeGuard } from './webtorrent-guard.js';
 
 const METADATA_TIMEOUT_MS = 30_000;
 const PROBE_TIMEOUT_MS = 20_000;
@@ -202,6 +203,7 @@ export class TorrentStreamService implements OnModuleDestroy {
   private readonly cleanupTimer: NodeJS.Timeout;
 
   constructor() {
+    installWebTorrentPeerHandshakeGuard();
     this.cleanupTimer = setInterval(() => void this.cleanup(), 30_000);
     this.cleanupTimer.unref?.();
   }

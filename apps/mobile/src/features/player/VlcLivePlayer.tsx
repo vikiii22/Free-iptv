@@ -24,6 +24,10 @@ export function VlcLivePlayer({
   title,
   live = true,
   startMuted = false,
+  fullscreen: fullscreenProp,
+  onToggleFullscreen,
+  onControlsVisibilityChange,
+  onTvZap,
   onPlaying,
   onError,
 }: LivePlayerProps): React.JSX.Element {
@@ -59,10 +63,12 @@ export function VlcLivePlayer({
     selectedAudioTrack: -1,
     selectedSubtitleTrack: -1,
   });
-  const [fullscreen, setFullscreen] = useState(false);
+  const [internalFullscreen, setInternalFullscreen] = useState(false);
   const [seekResetKey, setSeekResetKey] = useState(0);
   const playingReportedRef = useRef(false);
   const errorReportedRef = useRef(false);
+  const isFullscreen = fullscreenProp ?? internalFullscreen;
+  const usesModal = fullscreenProp === undefined;
 
   useEffect(() => {
     setMuted(Boolean(startMuted));
@@ -70,7 +76,7 @@ export function VlcLivePlayer({
     setDurationMs(0);
     setSeekable(false);
     setTracks({ audioTracks: [], subtitleTracks: [], selectedAudioTrack: -1, selectedSubtitleTrack: -1 });
-    setFullscreen(false);
+    setInternalFullscreen(false);
     setSeekResetKey(0);
     playingReportedRef.current = false;
     errorReportedRef.current = false;
@@ -149,8 +155,16 @@ export function VlcLivePlayer({
     [player],
   );
 
+  const toggleFullscreen = useCallback((): void => {
+    if (onToggleFullscreen) {
+      onToggleFullscreen();
+      return;
+    }
+    setInternalFullscreen((value) => !value);
+  }, [onToggleFullscreen]);
+
   const playing = status === 'playing' || status === 'opening' || status === 'buffering';
-  const controls = (fullscreenMode: boolean) => (
+  const controls = (inModal: boolean) => (
     <VlcPlayerControls
       title={title}
       live={live}
@@ -159,8 +173,10 @@ export function VlcLivePlayer({
       muted={muted}
       onTogglePlay={togglePlay}
       onToggleMute={toggleMute}
-      fullscreen={fullscreenMode}
-      onToggleFullscreen={() => setFullscreen((value) => !value)}
+      fullscreen={inModal || isFullscreen}
+      onToggleFullscreen={toggleFullscreen}
+      onControlsVisibilityChange={onControlsVisibilityChange}
+      onTvZap={isFullscreen ? onTvZap : undefined}
       seekable={!live && seekable}
       positionSeconds={positionMs / 1000}
       durationSeconds={durationMs / 1000}
@@ -177,7 +193,7 @@ export function VlcLivePlayer({
         player.setSubtitleTrack(id);
         setTracks((current) => ({ ...current, selectedSubtitleTrack: id }));
       }}
-      testIDPrefix={fullscreenMode ? 'vlc-live-fullscreen' : 'vlc-live'}
+      testIDPrefix={inModal ? 'vlc-live-fullscreen' : 'vlc-live'}
     />
   );
 
@@ -185,14 +201,16 @@ export function VlcLivePlayer({
     <View style={styles.root} testID="vlc-live-player">
       <VlcPlayerView player={player} style={StyleSheet.absoluteFill} resizeMode="contain" />
       {controls(false)}
-      <VlcFullscreenModal
-        visible={fullscreen}
-        player={player}
-        onClose={() => setFullscreen(false)}
-        resizeMode="contain"
-      >
-        {controls(true)}
-      </VlcFullscreenModal>
+      {usesModal ? (
+        <VlcFullscreenModal
+          visible={internalFullscreen}
+          player={player}
+          onClose={() => setInternalFullscreen(false)}
+          resizeMode="contain"
+        >
+          {controls(true)}
+        </VlcFullscreenModal>
+      ) : null}
     </View>
   );
 }

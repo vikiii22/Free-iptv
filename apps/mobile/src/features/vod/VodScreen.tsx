@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Modal, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { FlatList, Modal, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { translateApiError } from '@/api/errors';
 import {
   addonCatalogItemToFavoriteInput,
@@ -25,6 +25,7 @@ import { AddonVodCard } from '@/features/vod/AddonVodCard';
 import { AddonsManager } from '@/features/addons/AddonsManager';
 import { VodCard } from '@/features/vod/VodCard';
 import { useI18n } from '@/i18n';
+import { withAlpha } from '@/theme/color';
 import { useTheme } from '@/theme/ThemeProvider';
 
 type KindFilter = 'all' | 'movie' | 'series';
@@ -164,12 +165,17 @@ function Chip({ label, active, onPress, testID }: ChipProps): React.JSX.Element 
       accessibilityRole="button"
       accessibilityState={{ selected: active }}
       onPress={onPress}
-      style={({ pressed }) => [
+      style={({ pressed, focused }) => [
         styles.chip,
         {
           borderRadius: radii.pill,
-          borderColor: active ? colors.primary : colors.border,
-          backgroundColor: active ? colors.primary : colors.surface,
+          borderColor: focused ? colors.focus : active ? colors.primary : colors.border,
+          borderWidth: focused ? 2 : 1,
+          backgroundColor: focused
+            ? withAlpha(colors.focus, 0.12)
+            : active
+              ? colors.primary
+              : colors.surface,
           opacity: pressed ? 0.82 : 1,
         },
       ]}
@@ -191,6 +197,7 @@ interface AddonCatalogRailProps {
   railCardWidth: number;
   compact: boolean;
   eager?: boolean;
+  autoFocus?: boolean;
   favoriteKeys: Set<string>;
   favoriteBusyKey: string | null;
   onOpen: (item: AddonCatalogItem) => void;
@@ -208,6 +215,7 @@ function AddonCatalogRail({
   railCardWidth,
   compact,
   eager = false,
+  autoFocus = false,
   favoriteKeys,
   favoriteBusyKey,
   onOpen,
@@ -372,22 +380,36 @@ function AddonCatalogRail({
         </View>
       ) : (
         <>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.railContent}>
-            {filteredItems.map((item) => {
+          <FlatList
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.railContent}
+            data={filteredItems}
+            keyExtractor={(item) => addonFavoriteKey(item)}
+            extraData={{ favoriteKeys, favoriteBusyKey }}
+            initialNumToRender={compact ? 4 : 6}
+            maxToRenderPerBatch={compact ? 4 : 6}
+            windowSize={3}
+            getItemLayout={(_, index) => ({
+              length: railCardWidth,
+              offset: (railCardWidth + 12) * index,
+              index,
+            })}
+            renderItem={({ item, index }) => {
               const favoriteKey = addonFavoriteKey(item);
               return (
                 <AddonVodCard
-                  key={favoriteKey}
                   item={item}
                   width={railCardWidth}
+                  preferFocus={autoFocus && index === 0}
                   onOpen={() => onOpen(item)}
                   isFavorite={favoriteKeys.has(favoriteKey)}
                   favoriteBusy={favoriteBusyKey === favoriteKey}
                   onToggleFavorite={() => onToggleFavorite(item)}
                 />
               );
-            })}
-          </ScrollView>
+            }}
+          />
           {query.hasNextPage ? (
             <View style={styles.loadMore}>
               <Button
@@ -897,19 +919,34 @@ export function VodScreen(): React.JSX.Element {
                 </View>
               ) : (
                 <>
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.railContent}>
-                    {internalItems.map((item) => (
-                      <View key={item.id} style={{ width: railCardWidth }}>
+                  <FlatList
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.railContent}
+                    data={internalItems}
+                    keyExtractor={(item) => item.id}
+                    extraData={{ favoriteBusyId }}
+                    initialNumToRender={compact ? 4 : 6}
+                    maxToRenderPerBatch={compact ? 4 : 6}
+                    windowSize={3}
+                    getItemLayout={(_, index) => ({
+                      length: railCardWidth,
+                      offset: (railCardWidth + 12) * index,
+                      index,
+                    })}
+                    renderItem={({ item, index }) => (
+                      <View style={{ width: railCardWidth }}>
                         <VodCard
                           item={item}
                           width={railCardWidth}
+                          preferFocus={Platform.isTV && index === 0}
                           onOpen={() => openMedia(item)}
                           onToggleFavorite={() => void toggleFavorite(item)}
                           favoriteBusy={favoriteBusyId === item.id}
                         />
                       </View>
-                    ))}
-                  </ScrollView>
+                    )}
+                  />
                   {catalogQuery.hasNextPage ? (
                     <View style={styles.loadMore}>
                       <Button
@@ -928,7 +965,7 @@ export function VodScreen(): React.JSX.Element {
             </View>
           ) : null}
 
-          {visibleCatalogs.map((catalog) => (
+          {visibleCatalogs.map((catalog, index) => (
             <AddonCatalogRail
               key={catalog.key}
               catalog={catalog}
@@ -940,6 +977,7 @@ export function VodScreen(): React.JSX.Element {
               railCardWidth={railCardWidth}
               compact={compact}
               eager={Boolean(search)}
+              autoFocus={Platform.isTV && !internalHasItems && index === 0}
               favoriteKeys={favoriteAddonKeys}
               favoriteBusyKey={addonFavoriteBusyKey}
               onOpen={openAddonItem}
@@ -982,6 +1020,7 @@ export function VodScreen(): React.JSX.Element {
           <Pressable
             style={StyleSheet.absoluteFill}
             accessibilityLabel={t('common.close')}
+            focusable={false}
             onPress={() => {
               setFilterOpen(false);
               setFilterView('main');
@@ -1007,6 +1046,14 @@ export function VodScreen(): React.JSX.Element {
                   accessibilityRole="button"
                   accessibilityLabel={t('common.back')}
                   onPress={() => setFilterView('main')}
+                  style={({ focused }) => [
+                    styles.modalIconButton,
+                    {
+                      borderColor: focused ? colors.focus : 'transparent',
+                      borderWidth: focused ? 2 : 1,
+                      borderRadius: radii.pill,
+                    },
+                  ]}
                 >
                   <Ionicons name="chevron-back" size={20} color={colors.text} />
                 </Pressable>
@@ -1022,6 +1069,14 @@ export function VodScreen(): React.JSX.Element {
                   setFilterOpen(false);
                   setFilterView('main');
                 }}
+                style={({ focused }) => [
+                  styles.modalIconButton,
+                  {
+                    borderColor: focused ? colors.focus : 'transparent',
+                    borderWidth: focused ? 2 : 1,
+                    borderRadius: radii.pill,
+                  },
+                ]}
               >
                 <Ionicons name="close" size={20} color={colors.textMuted} />
               </Pressable>
@@ -1042,12 +1097,22 @@ export function VodScreen(): React.JSX.Element {
                     setDraftFilters((current) => ({ ...current, year: null }));
                     setFilterView('main');
                   }}
-                  style={[
+                  style={({ pressed, focused }) => [
                     styles.yearOption,
                     {
-                      borderColor: draftFilters.year === null ? colors.primary : colors.border,
-                      backgroundColor: draftFilters.year === null ? colors.surface2 : 'transparent',
+                      borderColor: focused
+                        ? colors.focus
+                        : draftFilters.year === null
+                          ? colors.primary
+                          : colors.border,
+                      borderWidth: focused ? 2 : 1,
+                      backgroundColor: focused
+                        ? withAlpha(colors.focus, 0.12)
+                        : draftFilters.year === null
+                          ? colors.surface2
+                          : 'transparent',
                       borderRadius: radii.md,
+                      opacity: pressed ? 0.82 : 1,
                     },
                   ]}
                 >
@@ -1068,12 +1133,22 @@ export function VodScreen(): React.JSX.Element {
                       setDraftFilters((current) => ({ ...current, year: item }));
                       setFilterView('main');
                     }}
-                    style={[
+                    style={({ pressed, focused }) => [
                       styles.yearOption,
                       {
-                        borderColor: draftFilters.year === item ? colors.primary : colors.border,
-                        backgroundColor: draftFilters.year === item ? colors.surface2 : 'transparent',
+                        borderColor: focused
+                          ? colors.focus
+                          : draftFilters.year === item
+                            ? colors.primary
+                            : colors.border,
+                        borderWidth: focused ? 2 : 1,
+                        backgroundColor: focused
+                          ? withAlpha(colors.focus, 0.12)
+                          : draftFilters.year === item
+                            ? colors.surface2
+                            : 'transparent',
                         borderRadius: radii.md,
+                        opacity: pressed ? 0.82 : 1,
                       },
                     ]}
                   >
@@ -1176,11 +1251,18 @@ export function VodScreen(): React.JSX.Element {
                       accessibilityRole="button"
                       accessibilityLabel={t('vod.filterYear')}
                       onPress={() => setFilterView('years')}
-                      style={({ pressed }) => [
+                      style={({ pressed, focused }) => [
                         styles.selectButton,
                         {
-                          borderColor: draftFilters.year !== null ? colors.primary : colors.border,
-                          backgroundColor: colors.surface2,
+                          borderColor: focused
+                            ? colors.focus
+                            : draftFilters.year !== null
+                              ? colors.primary
+                              : colors.border,
+                          borderWidth: focused ? 2 : 1,
+                          backgroundColor: focused
+                            ? withAlpha(colors.focus, 0.12)
+                            : colors.surface2,
                           borderRadius: radii.pill,
                           opacity: pressed ? 0.82 : 1,
                         },
@@ -1319,6 +1401,7 @@ const styles = StyleSheet.create({
   },
   modalCard: { width: '100%', maxWidth: 440, padding: 16, gap: 12, borderWidth: 1 },
   modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  modalIconButton: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center' },
   modalBody: { flexShrink: 1 },
   modalFooter: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 4 },
   yearList: { flexGrow: 0 },

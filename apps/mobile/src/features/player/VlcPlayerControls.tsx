@@ -1,12 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, useTVEventHandler, View } from 'react-native';
 import type { VlcStatus, VlcTrack } from 'rn-vlc-plyr';
 import { Text } from '@/components/ui/Text';
 import { useI18n } from '@/i18n';
 import { useTheme } from '@/theme/ThemeProvider';
 import { TrackPickerModal } from './TrackPicker';
 import { trackLabel } from './trackLabel';
+import { previewSeekSeconds } from './vlcSeek';
 import { VlcSeekBar } from './VlcSeekBar';
 
 interface VlcPlayerControlsProps {
@@ -29,6 +30,8 @@ interface VlcPlayerControlsProps {
   subtitleTracks: VlcTrack[];
   selectedSubtitleId: number;
   onSelectSubtitle: (id: number) => void;
+  onControlsVisibilityChange?: (visible: boolean) => void;
+  onTvZap?: (delta: number) => void;
   testIDPrefix?: string;
 }
 
@@ -57,20 +60,52 @@ export function VlcPlayerControls({
   subtitleTracks,
   selectedSubtitleId,
   onSelectSubtitle,
+  onControlsVisibilityChange,
+  onTvZap,
   testIDPrefix = 'vlc',
 }: VlcPlayerControlsProps): React.JSX.Element {
   const { t } = useI18n();
   const { colors, radii } = useTheme();
   const [controlsVisible, setControlsVisible] = useState(true);
   const [picker, setPicker] = useState<'audio' | 'subtitle' | null>(null);
+  const [seekScrubbing, setSeekScrubbing] = useState(false);
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const focusWithinRef = useRef(false);
+  const seekScrubbingRef = useRef(false);
+  const playPauseRef = useRef<React.ComponentRef<typeof Pressable>>(null);
+  const revealRef = useRef<React.ComponentRef<typeof Pressable>>(null);
+  const controlsVisibilityRef = useRef(onControlsVisibilityChange);
+  controlsVisibilityRef.current = onControlsVisibilityChange;
   const loading = status === 'opening' || status === 'buffering';
   const activeAudio = audioTracks.find((track) => track.id === selectedAudioId);
   const activeSubtitle = subtitleTracks.find((track) => track.id === selectedSubtitleId);
   const showAudioButton = audioTracks.length > 1;
   const showSubtitleButton = subtitleTracks.length > 0;
   const showSeek = Boolean(seekable && onSeek);
+
+  const focusNode = useCallback((ref: React.RefObject<React.ComponentRef<typeof Pressable> | null>): void => {
+    requestAnimationFrame(() => {
+      const node = ref.current as unknown as { requestTVFocus?: () => void } | null;
+      node?.requestTVFocus?.();
+    });
+  }, []);
+
+  useEffect(() => {
+    controlsVisibilityRef.current?.(controlsVisible);
+  }, [controlsVisible]);
+
+  useEffect(() => {
+    if (controlsVisible || !fullscreen) return undefined;
+    focusNode(revealRef);
+    return undefined;
+  }, [controlsVisible, focusNode, fullscreen]);
+
+  useEffect(() => {
+    if (!fullscreen) return undefined;
+    setControlsVisible(true);
+    focusNode(playPauseRef);
+    return undefined;
+  }, [focusNode, fullscreen]);
 
   const clearHideTimer = useCallback((): void => {
     if (hideTimerRef.current !== null) {
@@ -79,15 +114,21 @@ export function VlcPlayerControls({
     }
   }, []);
 
+  const handleSeekScrubbingChange = useCallback((scrubbing: boolean): void => {
+    seekScrubbingRef.current = scrubbing;
+    setSeekScrubbing(scrubbing);
+  }, []);
+
   const scheduleHide = useCallback((): void => {
     clearHideTimer();
-    if (!playing || picker !== null || focusWithinRef.current) return;
+    if (!playing || picker !== null || seekScrubbing || (focusWithinRef.current && !fullscreen)) return;
     hideTimerRef.current = setTimeout(() => {
       hideTimerRef.current = null;
-      if (focusWithinRef.current) return;
+      if (seekScrubbingRef.current) return;
+      if (focusWithinRef.current && !fullscreen) return;
       setControlsVisible(false);
     }, 3000);
-  }, [clearHideTimer, picker, playing]);
+  }, [clearHideTimer, fullscreen, picker, playing, seekScrubbing]);
 
   useEffect(() => {
     if (!playing || picker !== null) {
@@ -99,10 +140,20 @@ export function VlcPlayerControls({
     return clearHideTimer;
   }, [clearHideTimer, picker, playing, scheduleHide]);
 
+  useEffect(() => {
+    if (seekScrubbing) clearHideTimer();
+  }, [clearHideTimer, seekScrubbing]);
+
   const reveal = useCallback((): void => {
     setControlsVisible(true);
     scheduleHide();
   }, [scheduleHide]);
+
+  const revealWithFocus = useCallback((): void => {
+    setControlsVisible(true);
+    scheduleHide();
+    focusNode(playPauseRef);
+  }, [focusNode, scheduleHide]);
 
   const toggleControls = useCallback((): void => {
     if (!controlsVisible) {
@@ -114,6 +165,37 @@ export function VlcPlayerControls({
       setControlsVisible(false);
     }
   }, [clearHideTimer, controlsVisible, playing, reveal]);
+
+  useTVEventHandler((event) => {
+    const type = event.eventType;
+    if (type === 'playPause') {
+      onTogglePlay();
+      return;
+    }
+    if (type === 'play') {
+      if (!playing) onTogglePlay();
+      return;
+    }
+    if (type === 'pause') {
+      if (playing) onTogglePlay();
+      return;
+    }
+    if (picker !== null || controlsVisible) return;
+    if (type === 'select') {
+      revealWithFocus();
+      return;
+    }
+    if ((type === 'left' || type === 'right') && showSeek && onSeek) {
+      const duration = Number.isFinite(durationSeconds) && durationSeconds > 0 ? durationSeconds : 0;
+      const next = previewSeekSeconds(positionSeconds, type === 'right' ? 1 : -1, duration);
+      onSeek(next);
+      revealWithFocus();
+      return;
+    }
+    if ((type === 'up' || type === 'down') && onTvZap) {
+      onTvZap(type === 'down' ? 1 : -1);
+    }
+  });
 
   const action = (callback: () => void): void => {
     callback();
@@ -156,6 +238,7 @@ export function VlcPlayerControls({
       onFocusCapture={() => {
         focusWithinRef.current = true;
         clearHideTimer();
+        if (fullscreen) scheduleHide();
       }}
       onBlurCapture={() => {
         focusWithinRef.current = false;
@@ -164,10 +247,11 @@ export function VlcPlayerControls({
     >
       {!controlsVisible ? (
         <Pressable
+          ref={revealRef}
           testID={`${testIDPrefix}-controls-reveal`}
           accessibilityRole="button"
           accessibilityLabel={t('player.showControls')}
-          onPress={reveal}
+          onPress={revealWithFocus}
           style={StyleSheet.absoluteFill}
         />
       ) : (
@@ -262,10 +346,12 @@ export function VlcPlayerControls({
                   onSeek?.(seconds);
                   reveal();
                 }}
+                onScrubbingChange={handleSeekScrubbingChange}
               />
             ) : null}
             <View style={styles.actions}>
               <Pressable
+                ref={playPauseRef}
                 testID={`${testIDPrefix}-play-pause`}
                 accessibilityRole="button"
                 accessibilityLabel={playing ? t('player.pause') : t('player.play')}

@@ -23,3 +23,46 @@ test('VlcPlayerControls no enfoca el fondo y da foco visible e inicial en TV', (
   assert.match(source, /trackButtonStyle\(focused/);
   assert.match(source, /centerButtonStyle\(focused/);
 });
+
+test('VlcPlayerControls atiende mando con controles ocultos sin romper VlcSeekBar', () => {
+  const source = read('./VlcPlayerControls.tsx');
+  assert.match(source, /useTVEventHandler/);
+  assert.match(source, /type === 'playPause'/);
+  assert.match(source, /previewSeekSeconds/);
+  assert.match(source, /onTvZap/);
+  assert.match(source, /onControlsVisibilityChange/);
+  assert.match(source, /requestTVFocus/);
+  assert.match(source, /revealWithFocus/);
+});
+
+test('VlcSeekBar aplica el seek automáticamente y muestra preview de tiempo y recorrido', () => {
+  const source = read('./VlcSeekBar.tsx');
+  assert.match(source, /AUTO_SEEK_DELAY_MS/);
+  assert.match(source, /scheduleAutoSeek/);
+  assert.match(source, /flushPendingSeek/);
+  assert.match(source, /onSeekRef\.current\(/);
+  assert.match(source, /-preview/);
+  assert.match(source, /previewBubble/);
+  assert.match(source, /previewRange/);
+  assert.match(source, /positionMarker/);
+  assert.match(source, /previewSeekSeconds\([\s\S]*tvPreviewRef\.current/);
+});
+
+test('TrackPicker muestra foco visible y enfoca la pista activa en TV', () => {
+  const source = read('./TrackPicker.tsx');
+  assert.match(source, /focusable=\{false\}/);
+  assert.match(source, /hasTVPreferredFocus=\{Platform\.isTV && index === preferredIndex\}/);
+  assert.match(source, /focused \? colors\.focus/);
+  assert.match(source, /borderWidth: focused \? 2 : 1/);
+});
+
+test('los controles no se auto-ocultan mientras se avanza la barra', () => {
+  const seek = read('./VlcSeekBar.tsx');
+  const controls = read('./VlcPlayerControls.tsx');
+  assert.match(seek, /onScrubbingChange/);
+  assert.match(seek, /reportScrubbing\(true\)/);
+  assert.match(seek, /reportScrubbing\(false\)/);
+  assert.match(controls, /seekScrubbingRef/);
+  assert.match(controls, /if \(!playing \|\| picker !== null \|\| seekScrubbing/);
+  assert.match(controls, /onScrubbingChange=\{handleSeekScrubbingChange\}/);
+});

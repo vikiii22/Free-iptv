@@ -164,7 +164,42 @@ function ProgramBlock({ program, dayStartMs, now, onPress }: ProgramBlockProps):
   );
 }
 
-interface ChannelColumnProps {
+interface ChannelHeaderProps {
+  channel: EpgGridChannel;
+}
+
+function ChannelHeader({ channel }: ChannelHeaderProps): React.JSX.Element {
+  const { colors } = useTheme();
+  const { t } = useI18n();
+  return (
+    <View
+      style={[
+        styles.column,
+        styles.channelHeader,
+        {
+          width: CHANNEL_WIDTH,
+          height: HEADER_HEIGHT,
+          backgroundColor: colors.surface,
+          borderBottomColor: colors.border,
+          borderRightColor: colors.border,
+        },
+      ]}
+    >
+      <ChannelLogo channel={channel} size={34} />
+      <View style={styles.channelHeaderText}>
+        <Text variant="bodyStrong" numberOfLines={1}>
+          {channel.name}
+        </Text>
+        <Text variant="caption" color="textMuted" numberOfLines={1}>
+          Nº {channel.number}
+          {channel.hasCatchup ? ` · ${t('guide.catchup')}` : ''}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+interface ChannelTimelineProps {
   channel: EpgGridChannel;
   dayStartMs: number;
   now: number;
@@ -172,81 +207,67 @@ interface ChannelColumnProps {
   onSelect: (program: EpgProgramSummary, channelName: string) => void;
 }
 
-function ChannelColumn({
+function ChannelTimeline({
   channel,
   dayStartMs,
   now,
   nowTop,
   onSelect,
-}: ChannelColumnProps): React.JSX.Element {
-  const { colors, radii } = useTheme();
+}: ChannelTimelineProps): React.JSX.Element {
+  const { colors } = useTheme();
   const { t } = useI18n();
 
   return (
-    <View style={[styles.column, { width: CHANNEL_WIDTH, borderRightColor: colors.border }]}>
-      <View
-        style={[
-          styles.channelHeader,
-          {
-            height: HEADER_HEIGHT,
-            backgroundColor: colors.surface,
-            borderBottomColor: colors.border,
-          },
-        ]}
-      >
-        <ChannelLogo channel={channel} size={34} />
-        <View style={styles.channelHeaderText}>
-          <Text variant="bodyStrong" numberOfLines={1}>
-            {channel.name}
+    <View
+      style={[
+        styles.column,
+        {
+          width: CHANNEL_WIDTH,
+          height: TIMELINE_HEIGHT,
+          position: 'relative',
+          borderRightColor: colors.border,
+        },
+      ]}
+    >
+      {HOURS.map((hour) => (
+        <View
+          key={hour}
+          pointerEvents="none"
+          style={[
+            styles.hourLine,
+            { top: hour * HOUR_HEIGHT, backgroundColor: colors.border },
+          ]}
+        />
+      ))}
+
+      {nowTop !== null ? (
+        <View pointerEvents="none" style={[styles.nowLine, { top: nowTop }]}>
+          <View style={[styles.nowDot, { backgroundColor: colors.danger }]} />
+          <View style={[styles.nowBar, { backgroundColor: colors.danger }]} />
+        </View>
+      ) : null}
+
+      {channel.programs.length === 0 ? (
+        <View style={styles.emptyColumn} pointerEvents="none">
+          <Ionicons name="calendar-clear-outline" size={24} color={colors.textMuted} />
+          <Text variant="caption" color="textMuted" align="center">
+            {t('guide.noPrograms')}
           </Text>
-          <Text variant="caption" color="textMuted" numberOfLines={1}>
-            Nº {channel.number}
-            {channel.hasCatchup ? ` · ${t('guide.catchup')}` : ''}
+          <Text variant="caption" color="textMuted" align="center" style={{ fontSize: 10.5 }}>
+            {t('guide.noProgramsHint')}
           </Text>
         </View>
-      </View>
-
-      <View style={{ height: TIMELINE_HEIGHT, position: 'relative' }}>
-        {HOURS.map((hour) => (
-          <View
-            key={hour}
-            pointerEvents="none"
-            style={[
-              styles.hourLine,
-              { top: hour * HOUR_HEIGHT, backgroundColor: colors.border },
-            ]}
+      ) : (
+        channel.programs.map((program) => (
+          <ProgramBlock
+            key={program.id}
+            program={program}
+            dayStartMs={dayStartMs}
+            now={now}
+            onPress={() => onSelect(program, channel.name)}
           />
-        ))}
-
-        {nowTop !== null ? (
-          <View pointerEvents="none" style={[styles.nowLine, { top: nowTop }]}>
-            <View style={[styles.nowDot, { backgroundColor: colors.danger }]} />
-            <View style={[styles.nowBar, { backgroundColor: colors.danger }]} />
-          </View>
-        ) : null}
-
-        {channel.programs.length === 0 ? (
-          <View style={styles.emptyColumn} pointerEvents="none">
-            <Ionicons name="calendar-clear-outline" size={24} color={colors.textMuted} />
-            <Text variant="caption" color="textMuted" align="center">
-              {t('guide.noPrograms')}
-            </Text>
-            <Text variant="caption" color="textMuted" align="center" style={{ fontSize: 10.5 }}>
-              {t('guide.noProgramsHint')}
-            </Text>
-          </View>
-        ) : (
-          channel.programs.map((program) => (
-            <ProgramBlock
-              key={program.id}
-              program={program}
-              dayStartMs={dayStartMs}
-              now={now}
-              onPress={() => onSelect(program, channel.name)}
-            />
-          ))
-        )}
-      </View>
+        ))
+      )}
     </View>
   );
 }
@@ -311,6 +332,9 @@ export function GuideScreen(): React.JSX.Element {
   const debouncedSearch = useDebouncedValue(searchInput.trim(), 300);
   const [selected, setSelected] = useState<SelectedProgram | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const [timelineContentHeight, setTimelineContentHeight] = useState(0);
+  const [timelineViewportHeight, setTimelineViewportHeight] = useState(0);
+  const [gridViewportHeight, setGridViewportHeight] = useState(0);
   const tzOffset = useMemo(() => new Date().getTimezoneOffset(), []);
 
   const verticalRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
@@ -340,6 +364,7 @@ export function GuideScreen(): React.JSX.Element {
 
   const grid = gridQuery.data;
   const channels = grid?.channels ?? [];
+  const gridWidth = GUTTER_WIDTH + channels.length * CHANNEL_WIDTH;
   const dayStartMs = grid ? new Date(grid.startAt).getTime() : 0;
   const isToday = grid?.date === today;
   const nowTop = isToday ? ((now - dayStartMs) / 3_600_000) * HOUR_HEIGHT : null;
@@ -352,21 +377,25 @@ export function GuideScreen(): React.JSX.Element {
     setSelected({ program, channelName });
   }, []);
 
-  // Auto-scroll a la hora actual/top al cargar la cuadrícula, al cambiar de día y al salir de búsqueda.
+  // Auto-scroll a la hora actual al cargar la cuadrícula, al cambiar de día y al salir de búsqueda.
+  const guideGridKey = grid ? `${grid.date}:${grid.startAt}:${channels.length}` : '';
   useEffect(() => {
-    if (searchActive || !grid || grid.date !== date) return;
+    if (searchActive || !grid || grid.date !== date || timelineContentHeight <= 0) return;
     const timer = setTimeout(() => {
       const nowMs = Date.now();
-      const localToday = toLocalDateString(new Date(nowMs));
       const startMs = new Date(grid.startAt).getTime();
-      const y =
-        grid.date === localToday
-          ? Math.max(0, ((nowMs - startMs) / 3_600_000) * HOUR_HEIGHT - 90)
-          : 0;
-      verticalRef.current?.scrollTo({ y, animated: false });
-    }, 60);
+      const isTodayNow = grid.date === toLocalDateString(new Date(nowMs));
+      const rawY = isTodayNow
+        ? ((nowMs - startMs) / 3_600_000) * HOUR_HEIGHT - HOUR_HEIGHT / 2
+        : 0;
+      const maxY = Math.max(0, timelineContentHeight - Math.max(1, timelineViewportHeight));
+      verticalRef.current?.scrollTo({
+        y: Math.min(maxY, Math.max(0, rawY)),
+        animated: false,
+      });
+    }, 80);
     return () => clearTimeout(timer);
-  }, [searchActive, grid, date]);
+  }, [date, guideGridKey, searchActive, timelineContentHeight, timelineViewportHeight]);
 
   const changeDate = useCallback((days: number): void => {
     setDate((current) => addDays(current, days));
@@ -570,51 +599,81 @@ export function GuideScreen(): React.JSX.Element {
                   <Banner kind="error" message={gridError} />
                 </View>
               ) : null}
-              <ScrollView
-                ref={verticalRef}
-                style={styles.verticalScroll}
-                contentContainerStyle={{ paddingBottom: 10 }}
-                showsVerticalScrollIndicator
+              <View
+                style={styles.timelineShell}
+                onLayout={(event) => setGridViewportHeight(event.nativeEvent.layout.height)}
               >
-                <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={styles.gridRow}>
-                  <View style={[styles.gutter, { width: GUTTER_WIDTH }]}>
-                    <View
-                      style={[
-                        styles.gutterHeader,
-                        { height: HEADER_HEIGHT, backgroundColor: colors.surface, borderBottomColor: colors.border, borderRightColor: colors.border },
-                      ]}
-                    />
-                    <View
-                      style={[
-                        styles.gutterTimeline,
-                        { height: TIMELINE_HEIGHT, borderRightColor: colors.border },
-                      ]}
-                    >
-                      {HOURS.map((hour) => (
-                        <Text
-                          key={hour}
-                          variant="caption"
-                          color="textMuted"
-                          style={[styles.hourLabel, { top: hour * HOUR_HEIGHT - 8 }]}
-                        >
-                          {pad(hour)}:00
-                        </Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator style={{ flex: 1 }}>
+                  <View
+                    style={{
+                      width: gridWidth,
+                      height: gridViewportHeight > 0 ? gridViewportHeight : undefined,
+                    }}
+                  >
+                    <View style={[styles.gridRow, { backgroundColor: colors.surface }]}>
+                      <View
+                        style={[
+                          styles.gutterHeader,
+                          {
+                            width: GUTTER_WIDTH,
+                            height: HEADER_HEIGHT,
+                            backgroundColor: colors.surface,
+                            borderBottomColor: colors.border,
+                            borderRightColor: colors.border,
+                          },
+                        ]}
+                      />
+                      {channels.map((channel) => (
+                        <ChannelHeader key={channel.id} channel={channel} />
                       ))}
                     </View>
-                  </View>
+                    <ScrollView
+                      ref={verticalRef}
+                      style={{ height: Math.max(120, gridViewportHeight - HEADER_HEIGHT) }}
+                      contentContainerStyle={{ paddingBottom: 10 }}
+                      showsVerticalScrollIndicator
+                      nestedScrollEnabled
+                      onLayout={(event) => setTimelineViewportHeight(event.nativeEvent.layout.height)}
+                      onContentSizeChange={(_, height) => setTimelineContentHeight(height)}
+                    >
+                      <View style={styles.gridRow}>
+                        <View
+                          style={[
+                            styles.gutterTimeline,
+                            {
+                              width: GUTTER_WIDTH,
+                              height: TIMELINE_HEIGHT,
+                              borderRightColor: colors.border,
+                            },
+                          ]}
+                        >
+                          {HOURS.map((hour) => (
+                            <Text
+                              key={hour}
+                              variant="caption"
+                              color="textMuted"
+                              style={[styles.hourLabel, { top: hour * HOUR_HEIGHT - 8 }]}
+                            >
+                              {pad(hour)}:00
+                            </Text>
+                          ))}
+                        </View>
 
-                  {channels.map((channel) => (
-                    <ChannelColumn
-                      key={channel.id}
-                      channel={channel}
-                      dayStartMs={dayStartMs}
-                      now={now}
-                      nowTop={nowTop}
-                      onSelect={handleSelect}
-                    />
-                  ))}
+                        {channels.map((channel) => (
+                          <ChannelTimeline
+                            key={channel.id}
+                            channel={channel}
+                            dayStartMs={dayStartMs}
+                            now={now}
+                            nowTop={nowTop}
+                            onSelect={handleSelect}
+                          />
+                        ))}
+                      </View>
+                    </ScrollView>
+                  </View>
                 </ScrollView>
-              </ScrollView>
+              </View>
             </View>
           </View>
         )}
@@ -649,6 +708,7 @@ const styles = StyleSheet.create({
   gap: { gap: 10 },
   gridArea: { flex: 1, minHeight: 0, gap: 10 },
   gridFrame: { flex: 1, minHeight: 240, borderWidth: 1, overflow: 'hidden' },
+  timelineShell: { flex: 1, minHeight: 0 },
   verticalScroll: { flex: 1 },
   gridRow: { flexDirection: 'row' },
   skeletonRow: { flexDirection: 'row', gap: 10 },

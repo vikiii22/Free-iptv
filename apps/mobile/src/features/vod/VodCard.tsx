@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import type { VodCard as VodCardType } from '@/api/types';
 import { Text } from '@/components/ui/Text';
 import { resolveMediaUrl } from '@/config';
@@ -15,6 +15,7 @@ interface VodCardProps {
   onOpen: () => void;
   onToggleFavorite?: () => void;
   favoriteBusy?: boolean;
+  preferFocus?: boolean;
   testID?: string;
 }
 
@@ -24,11 +25,13 @@ export function VodCard({
   onOpen,
   onToggleFavorite,
   favoriteBusy = false,
+  preferFocus = false,
   testID,
 }: VodCardProps): React.JSX.Element {
   const { colors, radii } = useTheme();
   const { t } = useI18n();
   const [imageFailed, setImageFailed] = useState(false);
+  const [focused, setFocused] = useState(false);
   const uri = resolveMediaUrl(item.poster);
   const showImage = Boolean(uri) && !imageFailed;
   const posterHeight = Math.round(width * 1.45);
@@ -42,13 +45,17 @@ export function VodCard({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={item.title}
+        hasTVPreferredFocus={preferFocus}
         onPress={onOpen}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
         style={({ pressed }) => [
           styles.posterWrap,
           {
             height: posterHeight,
             borderRadius: radii.md,
-            borderColor: colors.border,
+            borderColor: focused ? colors.focus : colors.border,
+            borderWidth: focused ? 2 : 1,
             backgroundColor: colors.surface2,
             opacity: pressed ? 0.85 : 1,
           },
@@ -59,6 +66,7 @@ export function VodCard({
             source={{ uri: uri as string }}
             style={StyleSheet.absoluteFill}
             contentFit="cover"
+            cachePolicy="disk"
             transition={180}
             onError={() => setImageFailed(true)}
             accessibilityIgnoresInvertColors
@@ -100,7 +108,7 @@ export function VodCard({
         ) : null}
       </Pressable>
 
-      <Pressable accessibilityRole="button" onPress={onOpen} style={{ marginTop: 7 }}>
+      <Pressable accessibilityRole="button" focusable={!Platform.isTV} onPress={onOpen} style={{ marginTop: 7 }}>
         <Text variant="bodyStrong" numberOfLines={1} style={{ fontSize: 14 }}>
           {item.title}
         </Text>
@@ -115,6 +123,7 @@ export function VodCard({
           testID={`vod-card-play-${item.id}`}
           accessibilityRole="button"
           accessibilityLabel={t('vod.watch')}
+          focusable={!Platform.isTV}
           onPress={onOpen}
           style={({ pressed }) => [
             styles.actionButton,
@@ -138,6 +147,7 @@ export function VodCard({
             accessibilityLabel={item.isFavorite ? t('vod.favoriteRemove') : t('vod.favoriteAdd')}
             accessibilityState={{ selected: item.isFavorite, disabled: favoriteBusy }}
             disabled={favoriteBusy}
+            focusable={!Platform.isTV}
             onPress={onToggleFavorite}
             style={({ pressed }) => [
               styles.iconButton,
@@ -159,6 +169,7 @@ export function VodCard({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t('vod.info')}
+          focusable={!Platform.isTV}
           onPress={onOpen}
           style={({ pressed }) => [
             styles.iconButton,

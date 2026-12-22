@@ -4,7 +4,7 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Linking, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Linking, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { ApiError } from '@/api/client';
 import { translateApiError } from '@/api/errors';
 import { endPlaybackSession, startPlaybackSession, updatePlaybackSession } from '@/api/playback';
@@ -21,6 +21,7 @@ import { useTheme } from '@/theme/ThemeProvider';
 import { withAlpha } from '@/theme/color';
 import { ParentalPinModal } from './ParentalPinModal';
 import { PlayerVod } from './PlayerVod';
+import { useTvVodFullscreen } from './useTvVodFullscreen';
 
 function formatAge(ageRating: number | null, effective: number): string {
   if (ageRating === 0) return 'TP';
@@ -57,6 +58,11 @@ export function VodDetailScreen(): React.JSX.Element {
   const [pinError, setPinError] = useState<string | null>(null);
   const [favoriteBusy, setFavoriteBusy] = useState(false);
   const [favoriteError, setFavoriteError] = useState<string | null>(null);
+  const {
+    tvFullscreen,
+    handlePlaying: handleTvVodPlaying,
+    toggleFullscreen,
+  } = useTvVodFullscreen({ active: Boolean(ticket), resetKey: ticket?.proxyUrl ?? null });
 
   const sessionIdRef = useRef<string | null>(null);
   const progressRef = useRef<{ position: number; duration: number }>({ position: 0, duration: 0 });
@@ -314,8 +320,18 @@ export function VodDetailScreen(): React.JSX.Element {
 
   return (
     <View style={[styles.root, { backgroundColor: colors.bg }]} testID="vod-detail-screen">
-      <ScrollView contentContainerStyle={{ paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
-        <View style={[styles.backdropWrap, { height: compact ? 190 : 280, backgroundColor: withAlpha(colors.primary, 0.28) }]}>
+      <ScrollView
+        contentContainerStyle={tvFullscreen ? styles.fullscreenScrollContent : { paddingBottom: 40 }}
+        scrollEnabled={!tvFullscreen}
+        showsVerticalScrollIndicator={!tvFullscreen}
+      >
+        <View
+          style={[
+            styles.backdropWrap,
+            { height: compact ? 190 : 280, backgroundColor: withAlpha(colors.primary, 0.28) },
+            tvFullscreen ? styles.hidden : null,
+          ]}
+        >
           {backdropUri ? (
             <Image source={{ uri: backdropUri }} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} />
           ) : null}
@@ -335,8 +351,15 @@ export function VodDetailScreen(): React.JSX.Element {
           </Pressable>
         </View>
 
-        <View style={[styles.content, { paddingHorizontal: padding, marginTop: compact ? -40 : -70, gap: compact ? 16 : 20 }]}>
-          <View style={styles.topRow}>
+        <View
+          style={[
+            styles.content,
+            tvFullscreen
+              ? styles.fullscreenContent
+              : { paddingHorizontal: padding, marginTop: compact ? -40 : -70, gap: compact ? 16 : 20 },
+          ]}
+        >
+          <View style={[styles.topRow, tvFullscreen ? styles.hidden : null]}>
             {posterUri && !compact ? (
               <Image
                 source={{ uri: posterUri }}
@@ -437,10 +460,12 @@ export function VodDetailScreen(): React.JSX.Element {
               testID="vod-player-section"
               style={[
                 styles.playerSection,
-                { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: radii.lg },
+                tvFullscreen
+                  ? styles.fullscreenPlayerSection
+                  : { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: radii.lg },
               ]}
             >
-              <View style={styles.playerHeader}>
+              <View style={[styles.playerHeader, tvFullscreen ? styles.hidden : null]}>
                 <Text variant="bodyStrong" numberOfLines={1} style={{ flex: 1 }}>
                   {ticket.title}
                 </Text>
@@ -454,7 +479,14 @@ export function VodDetailScreen(): React.JSX.Element {
                   <Ionicons name="close" size={18} color={colors.text} />
                 </Pressable>
               </View>
-              <View style={[styles.playerFrame, { borderColor: colors.border, borderRadius: radii.md }]}>
+              <View
+                style={[
+                  styles.playerFrame,
+                  tvFullscreen
+                    ? styles.fullscreenPlayerFrame
+                    : { borderColor: colors.border, borderRadius: radii.md, aspectRatio: 16 / 9 },
+                ]}
+              >
                 <PlayerVod
                   key={ticket.proxyUrl}
                   src={ticket.proxyUrl}
@@ -463,6 +495,9 @@ export function VodDetailScreen(): React.JSX.Element {
                   startPosition={ticket.positionSeconds}
                   subtitles={ticket.subtitles}
                   audioTracks={ticket.audioTracks}
+                  onPlaying={handleTvVodPlaying}
+                  fullscreen={Platform.isTV ? tvFullscreen : undefined}
+                  onToggleFullscreen={Platform.isTV ? toggleFullscreen : undefined}
                   onProgress={(positionSeconds, durationSeconds) => {
                     progressRef.current = {
                       position: positionSeconds,
@@ -482,7 +517,7 @@ export function VodDetailScreen(): React.JSX.Element {
             </View>
           ) : null}
 
-          <View style={styles.section}>
+          <View style={[styles.section, tvFullscreen ? styles.hidden : null]}>
             <Text variant="h3">{t('vod.overview')}</Text>
             <Text variant="body" color={detail.overview ? 'text' : 'textMuted'}>
               {detail.overview || t('program.noDescription')}
@@ -490,7 +525,7 @@ export function VodDetailScreen(): React.JSX.Element {
           </View>
 
           {detail.cast.length > 0 || detail.director.length > 0 ? (
-            <View style={styles.creditsRow}>
+            <View style={[styles.creditsRow, tvFullscreen ? styles.hidden : null]}>
               {detail.director.length > 0 ? (
                 <View style={styles.creditBlock}>
                   <Text variant="label" color="textMuted" style={{ textTransform: 'uppercase' }}>
@@ -511,7 +546,7 @@ export function VodDetailScreen(): React.JSX.Element {
           ) : null}
 
           {isSeries ? (
-            <View style={styles.section}>
+            <View style={[styles.section, tvFullscreen ? styles.hidden : null]}>
               <Text variant="h3">{t('vod.seasons')}</Text>
               {detail.seasons.length === 0 ? (
                 <Text variant="body" color="textMuted">
@@ -530,12 +565,14 @@ export function VodDetailScreen(): React.JSX.Element {
                             accessibilityRole="button"
                             accessibilityState={{ selected: active }}
                             onPress={() => setSeasonNumber(season.seasonNumber)}
-                            style={[
+                            style={({ pressed, focused }) => [
                               styles.seasonChip,
                               {
                                 borderRadius: radii.pill,
-                                borderColor: active ? colors.primary : colors.border,
+                                borderColor: focused ? colors.focus : active ? colors.primary : colors.border,
+                                borderWidth: focused ? 2 : 1,
                                 backgroundColor: active ? colors.primary : colors.surface,
+                                opacity: pressed ? 0.85 : 1,
                               },
                             ]}
                           >
@@ -598,15 +635,24 @@ function EpisodeRow({ episode, busy, disabled, active, onPlay }: EpisodeRowProps
   const { t } = useI18n();
   const stillUri = resolveMediaUrl(episode.still);
   return (
-    <View
+    <Pressable
       testID={`vod-episode-${episode.id}`}
-      style={[
+      accessibilityRole="button"
+      accessibilityState={{ selected: active, disabled: disabled || !episode.available }}
+      disabled={disabled || !episode.available}
+      onPress={onPlay}
+      style={({ pressed, focused }) => [
         styles.episodeRow,
         {
-          borderColor: active ? colors.primary : colors.border,
-          backgroundColor: active ? withAlpha(colors.primary, 0.1) : colors.surface,
+          borderColor: focused ? colors.focus : active ? colors.primary : colors.border,
+          borderWidth: focused ? 2 : 1,
+          backgroundColor: focused
+            ? withAlpha(colors.focus, 0.12)
+            : active
+              ? withAlpha(colors.primary, 0.1)
+              : colors.surface,
           borderRadius: radii.md,
-          opacity: episode.available ? 1 : 0.6,
+          opacity: episode.available ? (pressed ? 0.85 : 1) : 0.6,
         },
       ]}
     >
@@ -651,12 +697,32 @@ function EpisodeRow({ episode, busy, disabled, active, onPlay }: EpisodeRowProps
         disabled={disabled || !episode.available}
         onPress={onPlay}
       />
-    </View>
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  hidden: { display: 'none' },
+  fullscreenScrollContent: { flexGrow: 1, paddingBottom: 0 },
+  fullscreenContent: { flex: 1, width: '100%', maxWidth: '100%', alignSelf: 'stretch', paddingHorizontal: 0, marginTop: 0, gap: 0 },
+  fullscreenPlayerSection: {
+    flex: 1,
+    width: '100%',
+    padding: 0,
+    gap: 0,
+    borderWidth: 0,
+    borderRadius: 0,
+    backgroundColor: '#000000',
+  },
+  fullscreenPlayerFrame: {
+    flex: 1,
+    width: '100%',
+    aspectRatio: undefined,
+    borderWidth: 0,
+    borderRadius: 0,
+    backgroundColor: '#000000',
+  },
   backdropWrap: { width: '100%', overflow: 'hidden', position: 'relative' },
   backButton: {
     position: 'absolute',
@@ -682,7 +748,7 @@ const styles = StyleSheet.create({
   playerSection: { borderWidth: 1, padding: 12, gap: 10 },
   playerHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   closeButton: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
-  playerFrame: { width: '100%', aspectRatio: 16 / 9, overflow: 'hidden', borderWidth: 1, backgroundColor: '#000000' },
+  playerFrame: { width: '100%', overflow: 'hidden', borderWidth: 1, backgroundColor: '#000000' },
   section: { gap: 8 },
   creditsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 18 },
   creditBlock: { flex: 1, minWidth: 200, gap: 3 },

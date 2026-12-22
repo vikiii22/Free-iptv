@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Card } from '@/components/ui/Card';
 import { Text } from '@/components/ui/Text';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -22,10 +22,22 @@ export function splitList(value: string): string[] {
     .filter(Boolean);
 }
 
-export function Panel({ title, subtitle, children, testID }: { title?: string; subtitle?: string; children: React.ReactNode; testID?: string }): React.JSX.Element {
+export function Panel({
+  title,
+  subtitle,
+  children,
+  testID,
+  style,
+}: {
+  title?: string;
+  subtitle?: string;
+  children: React.ReactNode;
+  testID?: string;
+  style?: StyleProp<ViewStyle>;
+}): React.JSX.Element {
   const { colors } = useTheme();
   return (
-    <Card style={styles.panel} testID={testID}>
+    <Card style={[styles.panel, style]} testID={testID}>
       {title ? (
         <View style={{ gap: 2 }}>
           <Text variant="h3">{title}</Text>
@@ -62,11 +74,12 @@ export function Chip({
       accessibilityState={{ selected: active, disabled: Boolean(disabled) }}
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [
+      style={({ pressed, focused }) => [
         styles.chip,
         {
           borderRadius: radii.pill,
-          borderColor: active ? colors.primary : colors.border,
+          borderColor: focused ? colors.focus : active ? colors.primary : colors.border,
+          borderWidth: focused ? 2 : 1,
           backgroundColor: active ? colors.primary : colors.surface2,
           opacity: disabled ? 0.45 : pressed ? 0.8 : 1,
         },

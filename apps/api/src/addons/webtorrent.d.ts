@@ -38,3 +38,11 @@ declare module 'webtorrent' {
     destroy(callback?: (error?: Error) => void): void;
   }
 }
+
+declare module 'webtorrent/lib/peer.js' {
+  export default class Peer {
+    constructor(id: string, type: string, secure?: number);
+    handshake(): void;
+    destroy(error?: Error): void;
+  }
+}

@@ -33,4 +33,10 @@ describe('normalizeAddonMeta', () => {
       videos: [{ id: 'tt9813792:1:1', title: 'Long Day’s Journey Into Night', season: 1, episode: 1 }],
     });
   });
+
+  it('normaliza edad/PEGI desde ageRating o certification', () => {
+    expect(normalizeAddonMeta({ ageRating: 16 }, 'movie', 'tt1').ageRating).toBe('16');
+    expect(normalizeAddonMeta({ certification: 'PG-13' }, 'movie', 'tt2').ageRating).toBe('PG-13');
+    expect(normalizeAddonMeta({ maturityRating: 'TV-MA' }, 'series', 'tt3').ageRating).toBe('TV-MA');
+  });
 });

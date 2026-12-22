@@ -4,7 +4,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { FlatList, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import {
   addonCatalogItemToFavoriteInput,
   addonFavoriteKey,
@@ -80,26 +80,43 @@ function HomeAddonRail({
       <View style={styles.rowHeader}>
         <Text variant="h2">{catalog.title}</Text>
       </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rowContent}>
-        {query.isLoading
-          ? Array.from({ length: compact ? 3 : 6 }, (_, index) => (
-              <Skeleton key={index} width={cardWidth} height={Math.round(cardWidth * 1.45)} radius={radii.md} />
-            ))
-          : items.slice(0, 12).map((item) => {
-              const key = addonFavoriteKey(item);
-              return (
-                <AddonVodCard
-                  key={key}
-                  item={item}
-                  width={cardWidth}
-                  onOpen={() => onOpen(item)}
-                  isFavorite={favoriteKeys.has(key)}
-                  favoriteBusy={favoriteBusyKey === key}
-                  onToggleFavorite={() => onToggleFavorite(item)}
-                />
-              );
-            })}
-      </ScrollView>
+      {query.isLoading ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rowContent}>
+          {Array.from({ length: compact ? 3 : 6 }, (_, index) => (
+            <Skeleton key={index} width={cardWidth} height={Math.round(cardWidth * 1.45)} radius={radii.md} />
+          ))}
+        </ScrollView>
+      ) : (
+        <FlatList
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.rowContent}
+          data={items.slice(0, 12)}
+          keyExtractor={(item) => addonFavoriteKey(item)}
+          extraData={{ favoriteKeys, favoriteBusyKey }}
+          initialNumToRender={compact ? 4 : 6}
+          maxToRenderPerBatch={compact ? 4 : 6}
+          windowSize={3}
+          getItemLayout={(_, index) => ({
+            length: cardWidth,
+            offset: (cardWidth + 12) * index,
+            index,
+          })}
+          renderItem={({ item }) => {
+            const key = addonFavoriteKey(item);
+            return (
+              <AddonVodCard
+                item={item}
+                width={cardWidth}
+                onOpen={() => onOpen(item)}
+                isFavorite={favoriteKeys.has(key)}
+                favoriteBusy={favoriteBusyKey === key}
+                onToggleFavorite={() => onToggleFavorite(item)}
+              />
+            );
+          }}
+        />
+      )}
     </View>
   );
 }
@@ -383,6 +400,7 @@ export function HomeScreen(): React.JSX.Element {
                   source={{ uri: heroImage }}
                   style={StyleSheet.absoluteFill}
                   contentFit="cover"
+                  cachePolicy="disk"
                   transition={250}
                   accessibilityIgnoresInvertColors
                 />
@@ -521,12 +539,13 @@ export function HomeScreen(): React.JSX.Element {
                         accessibilityRole="button"
                         accessibilityLabel={channel.name}
                         onPress={() => openLiveChannel(channel.id)}
-                        style={({ pressed }) => [
+                        style={({ pressed, focused }) => [
                           styles.channelCard,
                           {
                             width: compact ? 160 : 184,
-                            borderColor: colors.border,
-                            backgroundColor: colors.surface,
+                            borderColor: focused ? colors.focus : colors.border,
+                            borderWidth: focused ? 2 : 1,
+                            backgroundColor: focused ? withAlpha(colors.focus, 0.12) : colors.surface,
                             borderRadius: radii.md,
                             opacity: pressed ? 0.85 : 1,
                           },
@@ -561,7 +580,15 @@ export function HomeScreen(): React.JSX.Element {
                     <Pressable
                       accessibilityRole="button"
                       onPress={() => router.push('/vod' as never)}
-                      style={styles.rowLink}
+                      style={({ pressed, focused }) => [
+                        styles.rowLink,
+                        {
+                          borderColor: focused ? colors.focus : 'transparent',
+                          borderWidth: focused ? 2 : 1,
+                          backgroundColor: focused ? withAlpha(colors.focus, 0.12) : 'transparent',
+                          opacity: pressed ? 0.8 : 1,
+                        },
+                      ]}
                     >
                       <Text variant="caption" color="primaryText">
                         {t('home.seeAll')}
@@ -570,22 +597,31 @@ export function HomeScreen(): React.JSX.Element {
                     </Pressable>
                   ) : null}
                 </View>
-                <ScrollView
+                <FlatList
                   horizontal
                   showsHorizontalScrollIndicator={false}
                   contentContainerStyle={styles.rowContent}
-                >
-                  {items.map((item) => (
+                  data={items}
+                  keyExtractor={(item) => `${row.id}-${item.id}-${item.progress?.episodeId ?? ''}`}
+                  extraData={{ favoriteBusyId }}
+                  initialNumToRender={compact ? 4 : 6}
+                  maxToRenderPerBatch={compact ? 4 : 6}
+                  windowSize={3}
+                  getItemLayout={(_, index) => ({
+                    length: cardWidth,
+                    offset: (cardWidth + 12) * index,
+                    index,
+                  })}
+                  renderItem={({ item }) => (
                     <VodCard
-                      key={`${row.id}-${item.id}-${item.progress?.episodeId ?? ''}`}
                       item={item}
                       width={cardWidth}
                       onOpen={() => openMedia(item, item.kind === 'series' ? item.progress?.episodeId ?? null : null)}
                       onToggleFavorite={() => void toggleFavorite(item)}
                       favoriteBusy={favoriteBusyId === item.id}
                     />
-                  ))}
-                </ScrollView>
+                  )}
+                />
               </View>
             );
           })}
@@ -628,7 +664,15 @@ export function HomeScreen(): React.JSX.Element {
                   testID="home-my-list-open"
                   accessibilityRole="button"
                   onPress={() => router.push('/my-list' as never)}
-                  style={styles.rowLink}
+                  style={({ pressed, focused }) => [
+                    styles.rowLink,
+                    {
+                      borderColor: focused ? colors.focus : 'transparent',
+                      borderWidth: focused ? 2 : 1,
+                      backgroundColor: focused ? withAlpha(colors.focus, 0.12) : 'transparent',
+                      opacity: pressed ? 0.8 : 1,
+                    },
+                  ]}
                 >
                   <Text variant="caption" color="primaryText">
                     {t('home.myListOpen')}
@@ -686,12 +730,13 @@ export function HomeScreen(): React.JSX.Element {
                             accessibilityRole="button"
                             accessibilityLabel={channel.name}
                             onPress={() => openLiveChannel(channel.id)}
-                            style={({ pressed }) => [
+                            style={({ pressed, focused }) => [
                               styles.channelCard,
                               {
                                 width: compact ? 160 : 184,
-                                borderColor: colors.border,
-                                backgroundColor: colors.surface,
+                                borderColor: focused ? colors.focus : colors.border,
+                                borderWidth: focused ? 2 : 1,
+                                backgroundColor: focused ? withAlpha(colors.focus, 0.12) : colors.surface,
                                 borderRadius: radii.md,
                                 opacity: pressed ? 0.85 : 1,
                               },
@@ -769,11 +814,12 @@ export function HomeScreen(): React.JSX.Element {
                               onPress={() => {
                                 if (item.media) openMedia(item.media, item.episodeId);
                               }}
-                              style={({ pressed }) => [
+                              style={({ pressed, focused }) => [
                                 styles.historyRow,
                                 {
-                                  borderColor: colors.border,
-                                  backgroundColor: colors.surface,
+                                  borderColor: focused ? colors.focus : colors.border,
+                                  borderWidth: focused ? 2 : 1,
+                                  backgroundColor: focused ? withAlpha(colors.focus, 0.12) : colors.surface,
                                   borderRadius: radii.md,
                                   opacity: pressed && item.media ? 0.85 : 1,
                                 },
@@ -849,7 +895,7 @@ const styles = StyleSheet.create({
   heroActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 4 },
   rowSection: { gap: 10 },
   rowHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  rowLink: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingVertical: 4 },
+  rowLink: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingVertical: 4, paddingHorizontal: 6, borderWidth: 1, borderRadius: 8 },
   rowContent: { gap: 12, paddingRight: 12, paddingBottom: 4 },
   rowSkeleton: { flexDirection: 'row', gap: 12 },
   recentContent: { flexDirection: 'row', alignItems: 'center', gap: 12 },

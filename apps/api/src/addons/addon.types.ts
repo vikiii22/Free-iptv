@@ -45,6 +45,7 @@ export interface AddonMetaPreview {
   genres?: string[];
   imdbRating?: string;
   runtime?: string;
+  ageRating?: string;
 }
 
 export interface AddonMeta extends AddonMetaPreview {

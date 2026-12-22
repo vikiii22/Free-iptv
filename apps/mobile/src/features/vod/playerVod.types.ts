@@ -33,6 +33,9 @@ export interface PlayerVodProps {
   onSelectSubtitleTrack?: (track: number | null) => void;
   /** Carga los subtítulos extraídos para una ventana de tiempo del torrent. */
   loadSubtitles?: (track: number, startSeconds: number, durationSeconds: number) => Promise<VodSubtitleCue[]>;
+  /** Pantalla completa controlada por la pantalla (TV). */
+  fullscreen?: boolean;
+  onToggleFullscreen?: () => void;
   onPlaying?: () => void;
   onProgress?: (positionSeconds: number, durationSeconds: number) => void;
   onEnded?: (positionSeconds: number, durationSeconds: number) => void;

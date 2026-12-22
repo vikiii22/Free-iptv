@@ -11,6 +11,13 @@ export interface LivePlayerProps {
   startMuted?: boolean;
   bufferSeconds?: number;
   onBufferSecondsChange?: (seconds: number) => void;
+  /** Pantalla completa controlada por la pantalla (TV). */
+  fullscreen?: boolean;
+  onToggleFullscreen?: () => void;
+  /** Visibilidad de controles propios VLC (para atajos de mando). */
+  onControlsVisibilityChange?: (visible: boolean) => void;
+  /** Zapping con ↑/↓ cuando los controles están ocultos en pantalla completa. */
+  onTvZap?: (delta: number) => void;
   onPlaying?: () => void;
   onError?: (message: string) => void;
 }

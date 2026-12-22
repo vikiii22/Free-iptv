@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
-import React, { useCallback, useState, type PropsWithChildren } from 'react';
+import { useRouter, usePathname } from 'expo-router';
+import React, { useCallback, useEffect, useMemo, useState, type PropsWithChildren } from 'react';
 import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useBootstrapInfo } from '@/api/bootstrap';
 import { translateApiError } from '@/api/errors';
@@ -14,6 +14,7 @@ import { withAlpha } from '@/theme/color';
 import { AvatarMenu } from './AvatarMenu';
 import { BottomTabs } from './BottomTabs';
 import { Sidebar } from './Sidebar';
+import { TvImmersiveContext } from './TvImmersiveContext';
 
 export function AppShell({ children }: PropsWithChildren): React.JSX.Element {
   const { width } = useWindowDimensions();
@@ -23,10 +24,17 @@ export function AppShell({ children }: PropsWithChildren): React.JSX.Element {
   const bootstrap = useBootstrapInfo();
   const queryClient = useQueryClient();
   const router = useRouter();
+  const pathname = usePathname();
   const [stopping, setStopping] = useState(false);
   const [stopError, setStopError] = useState<string | null>(null);
+  const [immersive, setImmersive] = useState(false);
+  const immersiveValue = useMemo(() => ({ immersive, setImmersive }), [immersive]);
   const wide = Boolean(Platform.isTV) || width >= 1024;
   const maintenance = bootstrap.data?.maintenance;
+
+  useEffect(() => {
+    setImmersive(false);
+  }, [pathname]);
 
   const handleStopImpersonation = useCallback(async (): Promise<void> => {
     if (stopping) return;
@@ -76,10 +84,11 @@ export function AppShell({ children }: PropsWithChildren): React.JSX.Element {
   }
 
   return (
-    <View style={[styles.root, { backgroundColor: colors.bg, flexDirection: wide ? 'row' : 'column' }]}>
-      {wide ? <Sidebar /> : null}
-      <View style={[styles.body, { backgroundColor: colors.bg }]}>
-        {!wide ? (
+    <TvImmersiveContext.Provider value={immersiveValue}>
+      <View style={[styles.root, { backgroundColor: colors.bg, flexDirection: wide && !immersive ? 'row' : 'column' }]}>
+        {wide && !immersive ? <Sidebar /> : null}
+        <View style={[styles.body, { backgroundColor: colors.bg }]}>
+          {!wide ? (
           <View
             style={[
               styles.mobileTopBar,
@@ -125,8 +134,9 @@ export function AppShell({ children }: PropsWithChildren): React.JSX.Element {
         ) : null}
         <View style={styles.content}>{children}</View>
       </View>
-      {!wide ? <BottomTabs /> : null}
-    </View>
+        {!wide ? <BottomTabs /> : null}
+      </View>
+    </TvImmersiveContext.Provider>
   );
 }
 

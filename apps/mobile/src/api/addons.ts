@@ -111,6 +111,9 @@ export interface AddonMeta {
   cast?: string[];
   director?: string[];
   genres?: string[];
+  runtime?: string;
+  imdbRating?: string;
+  ageRating?: string;
   videos?: Array<{ id: string; title: string; season?: number; episode?: number; overview?: string; thumbnail?: string }>;
 }
 

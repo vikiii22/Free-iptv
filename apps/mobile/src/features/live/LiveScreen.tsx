@@ -5,11 +5,13 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  BackHandler,
   FlatList,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
+  useTVEventHandler,
   useWindowDimensions,
   View,
 } from 'react-native';
@@ -28,8 +30,14 @@ import type { LiveChannel } from '@/api/types';
 import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
 import { Text } from '@/components/ui/Text';
+import { useTvImmersive } from '@/components/layout/TvImmersiveContext';
 import { LivePlayer } from '@/features/player/LivePlayer';
 import { DEFAULT_LIVE_BUFFER_SECONDS } from '@/features/player/liveBuffer';
+import {
+  channelNumberBufferToNumber,
+  nextChannelNumberBuffer,
+  shouldEnterLiveFullscreen,
+} from '@/features/player/tvRemote';
 import { useI18n } from '@/i18n';
 import { useTheme } from '@/theme/ThemeProvider';
 import { withAlpha } from '@/theme/color';
@@ -69,6 +77,12 @@ export function LiveScreen(): React.JSX.Element {
   const router = useRouter();
   const params = useLocalSearchParams<{ channelId?: string }>();
   const requestedChannelId = typeof params.channelId === 'string' ? params.channelId : null;
+  const { setImmersive } = useTvImmersive();
+  const [tvFullscreen, setTvFullscreen] = useState(false);
+  const [tvHintVisible, setTvHintVisible] = useState(false);
+  const [searchFocused, setSearchFocused] = useState(false);
+  const numberBufferRef = useRef('');
+  const numberTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const liveBufferSeconds = user?.playerSettings?.liveBufferSeconds ?? DEFAULT_LIVE_BUFFER_SECONDS;
   const handleLiveBufferChange = useCallback(
     (seconds: number): void => {
@@ -266,6 +280,78 @@ export function LiveScreen(): React.JSX.Element {
     if (next) selectChannelRef.current(next.id);
   }, []);
 
+  const handleChannelSelect = useCallback((channelId: string): void => {
+    if (
+      shouldEnterLiveFullscreen({
+        isTV: Platform.isTV,
+        channelId,
+        selectedId: selectedIdRef.current,
+      })
+    ) {
+      setTvFullscreen(true);
+      return;
+    }
+    selectChannelRef.current(channelId);
+  }, []);
+
+  useEffect(() => {
+    setImmersive(tvFullscreen);
+    return () => {
+      setImmersive(false);
+    };
+  }, [setImmersive, tvFullscreen]);
+
+  useEffect(() => {
+    if (!tvFullscreen) return undefined;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      setTvFullscreen(false);
+      return true;
+    });
+    return () => subscription.remove();
+  }, [tvFullscreen]);
+
+  useEffect(() => {
+    if (!tvFullscreen) {
+      setTvHintVisible(false);
+      return undefined;
+    }
+    setTvHintVisible(true);
+    const timer = setTimeout(() => setTvHintVisible(false), 5000);
+    return () => clearTimeout(timer);
+  }, [tvFullscreen]);
+
+  useEffect(
+    () => () => {
+      if (numberTimerRef.current) clearTimeout(numberTimerRef.current);
+    },
+    [],
+  );
+
+  useTVEventHandler((event) => {
+    if (!Platform.isTV) return;
+    const type = event.eventType;
+    if (type === 'channelUp') {
+      zap(1);
+      return;
+    }
+    if (type === 'channelDown') {
+      zap(-1);
+      return;
+    }
+    if (/^[0-9]$/.test(type) && !searchFocused) {
+      numberBufferRef.current = nextChannelNumberBuffer(numberBufferRef.current, type);
+      if (numberTimerRef.current) clearTimeout(numberTimerRef.current);
+      numberTimerRef.current = setTimeout(() => {
+        const numeric = channelNumberBufferToNumber(numberBufferRef.current);
+        numberBufferRef.current = '';
+        numberTimerRef.current = null;
+        if (numeric === null) return;
+        const target = channelsRef.current.find((channel) => channel.number === numeric);
+        if (target) selectChannelRef.current(target.id);
+      }, 1200);
+    }
+  });
+
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof window === 'undefined') return;
     let buffer = '';
@@ -353,25 +439,29 @@ export function LiveScreen(): React.JSX.Element {
       favoritesOnly={favoritesOnly}
       onToggleFavorites={() => setFavoritesOnly((value) => !value)}
       selectedId={selectedId}
-      onSelect={selectChannel}
+      onSelect={handleChannelSelect}
       onToggleFavorite={(channel) => void handleToggleFavorite(channel)}
       favoriteBusyId={favoriteBusyId}
+      onSearchFocusChange={setSearchFocused}
+      autoFocusSelected={Platform.isTV && !tvFullscreen}
       onRetry={() => void channelsQuery.refetch()}
     />
   );
 
   const playerBlock = (
-    <View style={{ gap: 14 }}>
+    <View style={[{ gap: 14 }, tvFullscreen ? styles.playerBlockFullscreen : null]}>
       <View
         testID="player-frame"
         style={[
           styles.playerFrame,
-          {
-            aspectRatio: 16 / 9,
-            borderColor: colors.border,
-            borderRadius: radii.lg,
-            backgroundColor: '#000000',
-          },
+          tvFullscreen
+            ? styles.playerFrameFullscreen
+            : {
+                aspectRatio: 16 / 9,
+                borderColor: colors.border,
+                borderRadius: radii.lg,
+              },
+          { backgroundColor: '#000000' },
         ]}
       >
         {overlayMode === 'none' && selectedChannel && playbackQuery.data ? (
@@ -384,6 +474,9 @@ export function LiveScreen(): React.JSX.Element {
             live
             bufferSeconds={liveBufferSeconds}
             onBufferSecondsChange={handleLiveBufferChange}
+            fullscreen={Platform.isTV ? tvFullscreen : undefined}
+            onToggleFullscreen={Platform.isTV ? () => setTvFullscreen((value) => !value) : undefined}
+            onTvZap={Platform.isTV && tvFullscreen ? zap : undefined}
             onPlaying={handlePlaying}
             onError={handlePlayerError}
           />
@@ -440,7 +533,7 @@ export function LiveScreen(): React.JSX.Element {
         ) : null}
       </View>
 
-      {selectedChannel ? (
+      {selectedChannel && !tvFullscreen ? (
         <View style={styles.channelInfoRow}>
           <ChannelLogo channel={selectedChannel} size={48} />
           <View style={styles.channelInfoText}>
@@ -460,12 +553,16 @@ export function LiveScreen(): React.JSX.Element {
             accessibilityState={{ selected: selectedChannel.isFavorite, disabled: favoriteBusyId === selectedChannel.id }}
             disabled={favoriteBusyId === selectedChannel.id}
             onPress={() => void handleToggleFavorite(selectedChannel)}
-            style={[
+            style={({ pressed, focused }) => [
               styles.roundButton,
               {
                 borderRadius: radii.pill,
-                borderColor: colors.border,
-                backgroundColor: withAlpha(selectedChannel.isFavorite ? colors.danger : colors.textMuted, 0.12),
+                borderColor: focused ? colors.focus : colors.border,
+                borderWidth: focused ? 2 : 1,
+                backgroundColor: focused
+                  ? withAlpha(colors.focus, 0.16)
+                  : withAlpha(selectedChannel.isFavorite ? colors.danger : colors.textMuted, 0.12),
+                opacity: pressed ? 0.82 : 1,
               },
             ]}
           >
@@ -484,7 +581,16 @@ export function LiveScreen(): React.JSX.Element {
             accessibilityRole="button"
             accessibilityLabel={t('live.prevChannel')}
             onPress={() => zap(-1)}
-            style={[styles.roundButton, { borderRadius: radii.pill, borderColor: colors.border, backgroundColor: colors.surface }]}
+            style={({ pressed, focused }) => [
+              styles.roundButton,
+              {
+                borderRadius: radii.pill,
+                borderColor: focused ? colors.focus : colors.border,
+                borderWidth: focused ? 2 : 1,
+                backgroundColor: focused ? withAlpha(colors.focus, 0.16) : colors.surface,
+                opacity: pressed ? 0.82 : 1,
+              },
+            ]}
           >
             <Ionicons name="chevron-up" size={21} color={colors.text} />
           </Pressable>
@@ -493,19 +599,30 @@ export function LiveScreen(): React.JSX.Element {
             accessibilityRole="button"
             accessibilityLabel={t('live.nextChannel')}
             onPress={() => zap(1)}
-            style={[styles.roundButton, { borderRadius: radii.pill, borderColor: colors.border, backgroundColor: colors.surface }]}
+            style={({ pressed, focused }) => [
+              styles.roundButton,
+              {
+                borderRadius: radii.pill,
+                borderColor: focused ? colors.focus : colors.border,
+                borderWidth: focused ? 2 : 1,
+                backgroundColor: focused ? withAlpha(colors.focus, 0.16) : colors.surface,
+                opacity: pressed ? 0.82 : 1,
+              },
+            ]}
           >
             <Ionicons name="chevron-down" size={21} color={colors.text} />
           </Pressable>
         </View>
       ) : null}
 
-      {favoriteError ? <Banner kind="error" message={favoriteError} /> : null}
+      {!tvFullscreen && favoriteError ? <Banner kind="error" message={favoriteError} /> : null}
 
-      <ProgramStrip
-        programs={programsQuery.data ?? []}
-        loading={programsQuery.isLoading && Boolean(selectedId)}
-      />
+      {!tvFullscreen ? (
+        <ProgramStrip
+          programs={programsQuery.data ?? []}
+          loading={programsQuery.isLoading && Boolean(selectedId)}
+        />
+      ) : null}
     </View>
   );
 
@@ -547,7 +664,8 @@ export function LiveScreen(): React.JSX.Element {
               channel={item}
               active={item.id === selectedId}
               favoriteBusy={favoriteBusyId === item.id}
-              onPress={() => selectChannel(item.id)}
+              onPress={() => handleChannelSelect(item.id)}
+              onLongPress={() => void handleToggleFavorite(item)}
               onToggleFavorite={() => void handleToggleFavorite(item)}
             />
           )}
@@ -564,6 +682,7 @@ export function LiveScreen(): React.JSX.Element {
                 onCategoryChange={setCategoryId}
                 favoritesOnly={favoritesOnly}
                 onToggleFavorites={() => setFavoritesOnly((value) => !value)}
+                onSearchFocusChange={setSearchFocused}
                 error={channelsError}
               />
               {channelsQuery.isLoading ? <ChannelListSkeleton /> : null}
@@ -594,26 +713,40 @@ export function LiveScreen(): React.JSX.Element {
 
   return (
     <View style={[styles.root, { backgroundColor: colors.bg }]} testID="live-screen">
-      <View
-        style={[
-          styles.sidePanel,
-          { backgroundColor: colors.surface, borderRightColor: colors.border },
-        ]}
-      >
-        <View style={styles.sidePanelInner}>{listPanel}</View>
-      </View>
+      {!tvFullscreen ? (
+        <View
+          style={[
+            styles.sidePanel,
+            { backgroundColor: colors.surface, borderRightColor: colors.border },
+          ]}
+        >
+          <View style={styles.sidePanelInner}>{listPanel}</View>
+        </View>
+      ) : null}
 
       <ScrollView
         style={styles.main}
-        contentContainerStyle={[
-          styles.mainContent,
-          { padding: 22, gap: 18 },
-        ]}
-        showsVerticalScrollIndicator={false}
+        contentContainerStyle={
+          tvFullscreen
+            ? styles.fullscreenContent
+            : [styles.mainContent, { padding: 22, gap: 18 }]
+        }
+        scrollEnabled={!tvFullscreen}
+        showsVerticalScrollIndicator={!tvFullscreen}
       >
-        {pageHeader}
+        {!tvFullscreen ? pageHeader : null}
         {playerBlock}
       </ScrollView>
+
+      {tvFullscreen && tvHintVisible ? (
+        <View pointerEvents="none" style={styles.fullscreenHintWrap} testID="live-fullscreen-hint">
+          <View style={styles.fullscreenHint}>
+            <Text variant="caption" style={styles.fullscreenHintText} align="center">
+              {t('live.tvHintFullscreen')}
+            </Text>
+          </View>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -624,9 +757,26 @@ const styles = StyleSheet.create({
   sidePanelInner: { flex: 1, minHeight: 0, padding: 14 },
   main: { flex: 1, minWidth: 0 },
   mainContent: { width: '100%', maxWidth: 1280, alignSelf: 'center' },
+  fullscreenContent: { flexGrow: 1, padding: 0 },
   pageHeader: { gap: 4 },
   pageHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
+  playerBlockFullscreen: { flex: 1, gap: 0 },
   playerFrame: { width: '100%', overflow: 'hidden', borderWidth: 1, position: 'relative' },
+  playerFrameFullscreen: { flex: 1, width: '100%', height: '100%', borderWidth: 0, borderRadius: 0 },
+  fullscreenHintWrap: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 96,
+    alignItems: 'center',
+  },
+  fullscreenHint: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: 'rgba(7, 11, 24, 0.82)',
+  },
+  fullscreenHintText: { color: '#F4F6FF' },
   overlay: {
     position: 'absolute',
     top: 0,

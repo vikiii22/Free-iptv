@@ -26,6 +26,8 @@ export function VlcVodPlayer({
   title,
   startPosition = 0,
   durationSeconds = null,
+  fullscreen: fullscreenProp,
+  onToggleFullscreen,
   onPlaying,
   onProgress,
   onEnded,
@@ -62,9 +64,11 @@ export function VlcVodPlayer({
     selectedAudioTrack: -1,
     selectedSubtitleTrack: -1,
   });
-  const [fullscreen, setFullscreen] = useState(false);
+  const [internalFullscreen, setInternalFullscreen] = useState(false);
   const [seekResetKey, setSeekResetKey] = useState(0);
   const errorReportedRef = useRef(false);
+  const isFullscreen = fullscreenProp ?? internalFullscreen;
+  const usesModal = fullscreenProp === undefined;
   const playingReportedRef = useRef(false);
   const endedReportedRef = useRef(false);
   const initialSeekDoneRef = useRef(false);
@@ -78,7 +82,7 @@ export function VlcVodPlayer({
     setSeekable(false);
     setEnded(false);
     setTracks({ audioTracks: [], subtitleTracks: [], selectedAudioTrack: -1, selectedSubtitleTrack: -1 });
-    setFullscreen(false);
+    setInternalFullscreen(false);
     setSeekResetKey(0);
     errorReportedRef.current = false;
     playingReportedRef.current = false;
@@ -206,8 +210,16 @@ export function VlcVodPlayer({
     [effectiveDurationSeconds, format, player, seekable],
   );
 
+  const toggleFullscreen = useCallback((): void => {
+    if (onToggleFullscreen) {
+      onToggleFullscreen();
+      return;
+    }
+    setInternalFullscreen((value) => !value);
+  }, [onToggleFullscreen]);
+
   const playing = status === 'playing' || status === 'opening' || status === 'buffering';
-  const controls = (fullscreenMode: boolean) => (
+  const controls = (inModal: boolean) => (
     <VlcPlayerControls
       title={title}
       live={false}
@@ -216,8 +228,8 @@ export function VlcVodPlayer({
       muted={muted}
       onTogglePlay={togglePlay}
       onToggleMute={toggleMute}
-      fullscreen={fullscreenMode}
-      onToggleFullscreen={() => setFullscreen((value) => !value)}
+      fullscreen={inModal || isFullscreen}
+      onToggleFullscreen={toggleFullscreen}
       seekable={seekable && format !== 'transcode'}
       positionSeconds={positionMs / 1000}
       durationSeconds={effectiveDurationSeconds}
@@ -234,7 +246,7 @@ export function VlcVodPlayer({
         player.setSubtitleTrack(id);
         setTracks((current) => ({ ...current, selectedSubtitleTrack: id }));
       }}
-      testIDPrefix={fullscreenMode ? 'vlc-vod-fullscreen' : 'vlc-vod'}
+      testIDPrefix={inModal ? 'vlc-vod-fullscreen' : 'vlc-vod'}
     />
   );
 
@@ -242,14 +254,16 @@ export function VlcVodPlayer({
     <View style={styles.root} testID="vlc-vod-player">
       <VlcPlayerView player={player} style={StyleSheet.absoluteFill} resizeMode="contain" />
       {controls(false)}
-      <VlcFullscreenModal
-        visible={fullscreen}
-        player={player}
-        onClose={() => setFullscreen(false)}
-        resizeMode="contain"
-      >
-        {controls(true)}
-      </VlcFullscreenModal>
+      {usesModal ? (
+        <VlcFullscreenModal
+          visible={internalFullscreen}
+          player={player}
+          onClose={() => setInternalFullscreen(false)}
+          resizeMode="contain"
+        >
+          {controls(true)}
+        </VlcFullscreenModal>
+      ) : null}
     </View>
   );
 }

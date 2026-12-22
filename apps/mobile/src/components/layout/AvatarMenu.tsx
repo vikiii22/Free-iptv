@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { usePathname, useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useAuth } from '@/auth/AuthProvider';
 import { Text } from '@/components/ui/Text';
@@ -20,6 +20,9 @@ export function AvatarMenu({ showIdentity = false }: AvatarMenuProps): React.JSX
   const { width } = useWindowDimensions();
   const [open, setOpen] = useState(false);
   const wide = Boolean(Platform.isTV) || width >= 1024;
+  const triggerRef = useRef<React.ComponentRef<typeof Pressable>>(null);
+  const skipRestoreRef = useRef(false);
+  const wasOpenRef = useRef(false);
 
   useEffect(() => {
     if (!open || Platform.OS !== 'web' || typeof window === 'undefined') return;
@@ -30,35 +33,73 @@ export function AvatarMenu({ showIdentity = false }: AvatarMenuProps): React.JSX
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [open]);
 
+  // Al cerrar el modal sin navegar, devolver el foco al trigger del menú en TV.
+  useEffect(() => {
+    if (open) {
+      wasOpenRef.current = true;
+      return undefined;
+    }
+    if (!wasOpenRef.current) return undefined;
+    wasOpenRef.current = false;
+    if (!Platform.isTV || skipRestoreRef.current) {
+      skipRestoreRef.current = false;
+      return undefined;
+    }
+    const frame = requestAnimationFrame(() => {
+      const node = triggerRef.current as unknown as { requestTVFocus?: () => void } | null;
+      node?.requestTVFocus?.();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [open]);
+
   if (!user) return <View />;
 
   const initial = (user.username || user.email || '?').charAt(0).toUpperCase();
   const isStaff = user.role === 'admin' || user.role === 'support';
 
   const go = (href: string): void => {
+    skipRestoreRef.current = true;
     setOpen(false);
     router.push(href as never);
   };
 
   const handleLogout = async (): Promise<void> => {
+    skipRestoreRef.current = true;
     setOpen(false);
     await logout();
     router.replace('/(auth)/login');
   };
 
+  const menuItemStyle = (pressed: boolean, focused: boolean) => [
+    styles.menuItem,
+    {
+      backgroundColor: pressed ? colors.surface2 : 'transparent',
+      borderRadius: radii.md,
+      borderWidth: 2,
+      borderColor: focused ? colors.focus : 'transparent',
+    },
+  ];
+
   return (
     <>
       <Pressable
+        ref={triggerRef}
         testID="avatar-menu-trigger"
         accessibilityRole="button"
         accessibilityLabel={t('nav.menu')}
         accessibilityState={{ expanded: open }}
         onPress={() => setOpen(true)}
-        style={({ pressed }) => [
+        style={({ pressed, focused }) => [
           styles.trigger,
           showIdentity
             ? styles.triggerWide
-            : { padding: 4, borderRadius: radii.pill, opacity: pressed ? 0.8 : 1, alignItems: 'center' },
+            : { padding: 4, borderRadius: radii.pill, alignItems: 'center' },
+          {
+            borderWidth: 2,
+            borderColor: focused ? colors.focus : 'transparent',
+            borderRadius: showIdentity ? radii.md : radii.pill,
+            opacity: pressed ? 0.8 : 1,
+          },
         ]}
       >
         <View
@@ -98,10 +139,12 @@ export function AvatarMenu({ showIdentity = false }: AvatarMenuProps): React.JSX
           style={styles.backdrop}
           onPress={() => setOpen(false)}
           accessibilityLabel={t('nav.closeMenu')}
+          focusable={false}
         >
           <Pressable
             onPress={(event) => event.stopPropagation()}
             accessibilityViewIsModal
+            focusable={false}
             style={[
               styles.panel,
               {
@@ -143,11 +186,9 @@ export function AvatarMenu({ showIdentity = false }: AvatarMenuProps): React.JSX
             <Pressable
               testID="menu-settings"
               accessibilityRole="menuitem"
+              hasTVPreferredFocus={open}
               onPress={() => go('/settings')}
-              style={({ pressed }) => [
-                styles.menuItem,
-                { backgroundColor: pressed ? colors.surface2 : 'transparent', borderRadius: radii.md },
-              ]}
+              style={({ pressed, focused }) => menuItemStyle(pressed, focused)}
             >
               <Ionicons name="settings-outline" size={19} color={colors.text} />
               <Text variant="body">{t('nav.settings')}</Text>
@@ -158,10 +199,7 @@ export function AvatarMenu({ showIdentity = false }: AvatarMenuProps): React.JSX
                 testID="menu-admin"
                 accessibilityRole="menuitem"
                 onPress={() => go('/admin')}
-                style={({ pressed }) => [
-                  styles.menuItem,
-                  { backgroundColor: pressed ? colors.surface2 : 'transparent', borderRadius: radii.md },
-                ]}
+                style={({ pressed, focused }) => menuItemStyle(pressed, focused)}
               >
                 <Ionicons name="shield-checkmark-outline" size={19} color={colors.text} />
                 <Text variant="body">{t('nav.admin')}</Text>
@@ -174,10 +212,7 @@ export function AvatarMenu({ showIdentity = false }: AvatarMenuProps): React.JSX
               testID="menu-logout"
               accessibilityRole="menuitem"
               onPress={() => void handleLogout()}
-              style={({ pressed }) => [
-                styles.menuItem,
-                { backgroundColor: pressed ? colors.surface2 : 'transparent', borderRadius: radii.md },
-              ]}
+              style={({ pressed, focused }) => menuItemStyle(pressed, focused)}
             >
               <Ionicons name="log-out-outline" size={19} color={colors.danger} />
               <Text variant="body" color="danger">

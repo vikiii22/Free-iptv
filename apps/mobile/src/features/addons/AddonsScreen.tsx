@@ -1,7 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Linking, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   addonCatalogItemToFavoriteInput,
@@ -27,9 +29,19 @@ import { Text } from '@/components/ui/Text';
 import { TextField } from '@/components/ui/TextField';
 import { PlayerVod } from '@/features/vod/PlayerVod';
 import type { VodReloadSourceOptions } from '@/features/vod/playerVod.types';
+import { resolveMediaUrl } from '@/config';
 import { useI18n } from '@/i18n';
+import { withAlpha } from '@/theme/color';
 import { useTheme } from '@/theme/ThemeProvider';
 import { Chip, ChipRow, Panel } from '@/features/admin/adminShared';
+import { useTvVodFullscreen } from '@/features/vod/useTvVodFullscreen';
+import {
+  formatAgeBadge,
+  groupTorrentStreams,
+  streamCardMeta,
+  streamCardTitle,
+  torrentProviderKey,
+} from './addonContent';
 
 interface CatalogChoice extends AddonCatalogDescriptor {
   addonId: string;
@@ -61,6 +73,8 @@ function useDebouncedValue<T>(value: T, delay: number): T {
 export function AddonsScreen(): React.JSX.Element {
   const { t } = useI18n();
   const { colors, radii } = useTheme();
+  const { width } = useWindowDimensions();
+  const compact = width < 700;
   const router = useRouter();
   const queryClient = useQueryClient();
   const params = useLocalSearchParams<{
@@ -124,6 +138,13 @@ export function AddonsScreen(): React.JSX.Element {
   const [startPosition, setStartPosition] = useState(0);
   const [selectedAudioTrack, setSelectedAudioTrack] = useState<number | null>(null);
   const [selectedSubtitleTrack, setSelectedSubtitleTrack] = useState<number | null>(null);
+  const [selectedProvider, setSelectedProvider] = useState('all');
+  const [backgroundFailed, setBackgroundFailed] = useState(false);
+  const {
+    tvFullscreen,
+    handlePlaying: handleTvVodPlaying,
+    toggleFullscreen,
+  } = useTvVodFullscreen({ active: Boolean(ticket), resetKey: ticket?.proxyUrl ?? null });
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const playerPanelRef = useRef<React.ComponentRef<typeof View>>(null);
   const playerYRef = useRef(0);
@@ -310,6 +331,34 @@ export function AddonsScreen(): React.JSX.Element {
   });
   const streams = streamsQuery.data?.items ?? [];
   const hasTorrentStreams = streams.some((stream) => stream.format === 'torrent');
+  const torrentStreams = useMemo(() => streams.filter((stream) => stream.format === 'torrent'), [streams]);
+  const otherStreams = useMemo(() => streams.filter((stream) => stream.format !== 'torrent'), [streams]);
+  const providerGroups = useMemo(() => groupTorrentStreams(streams), [streams]);
+  const visibleTorrentStreams = useMemo(
+    () =>
+      selectedProvider === 'all'
+        ? torrentStreams
+        : torrentStreams.filter((stream) => torrentProviderKey(stream) === selectedProvider),
+    [selectedProvider, torrentStreams],
+  );
+  const activeProvider =
+    selectedProvider === 'all' || providerGroups.some((group) => group.key === selectedProvider)
+      ? selectedProvider
+      : 'all';
+  const backgroundUri = resolveMediaUrl(meta?.background ?? meta?.poster ?? selectedItem?.poster ?? null);
+  const showBackground = Boolean(backgroundUri) && !backgroundFailed;
+  const ageBadge = formatAgeBadge(meta?.ageRating);
+
+  useEffect(() => {
+    setSelectedProvider('all');
+    setBackgroundFailed(false);
+  }, [selectedItem?.addonId, selectedItem?.id, streamId]);
+
+  useEffect(() => {
+    if (selectedProvider !== 'all' && !providerGroups.some((group) => group.key === selectedProvider)) {
+      setSelectedProvider('all');
+    }
+  }, [providerGroups, selectedProvider]);
 
   useEffect(() => {
     if (Platform.OS !== 'web') return;
@@ -467,13 +516,14 @@ export function AddonsScreen(): React.JSX.Element {
   return (
     <ScrollView
       ref={scrollRef}
-      style={{ flex: 1, backgroundColor: colors.bg }}
-      contentContainerStyle={styles.content}
-      showsVerticalScrollIndicator={false}
+      style={[styles.screen, { backgroundColor: colors.bg }]}
+      contentContainerStyle={tvFullscreen ? styles.fullscreenContent : styles.content}
+      scrollEnabled={!tvFullscreen}
+      showsVerticalScrollIndicator={!tvFullscreen}
       testID="addons-screen"
     >
       {!fromVod ? (
-        <>
+        <View style={tvFullscreen ? styles.hidden : { gap: 14 }}>
           <View style={{ gap: 3 }}>
             <Text variant="h1">{t('addons.title')}</Text>
             <Text variant="body" color="textMuted">{t('addons.subtitle')}</Text>
@@ -516,13 +566,17 @@ export function AddonsScreen(): React.JSX.Element {
               leftIcon="search-outline"
             />
           </Panel>
-        </>
+        </View>
       ) : null}
 
       {ticket ? (
-        <View ref={playerPanelRef} onLayout={handlePlayerLayout}>
-          <Panel testID="addon-player-section">
-            <View style={styles.headerRow}>
+        <View
+          ref={playerPanelRef}
+          onLayout={handlePlayerLayout}
+          style={tvFullscreen ? styles.fullscreenPlayerWrap : undefined}
+        >
+          <Panel testID="addon-player-section" style={tvFullscreen ? styles.fullscreenPanel : undefined}>
+            <View style={[styles.headerRow, tvFullscreen ? styles.hidden : null]}>
               <Text variant="bodyStrong" style={{ flex: 1 }} numberOfLines={1}>{ticket.title}</Text>
               <Button
                 testID="addon-player-close"
@@ -532,7 +586,14 @@ export function AddonsScreen(): React.JSX.Element {
                 onPress={closePlayer}
               />
             </View>
-            <View style={[styles.playerFrame, { borderColor: colors.border, borderRadius: radii.md }]}>
+            <View
+              style={[
+                styles.playerFrame,
+                tvFullscreen
+                  ? styles.fullscreenPlayerFrame
+                  : { aspectRatio: 16 / 9, borderColor: colors.border, borderRadius: radii.md },
+              ]}
+            >
               <PlayerVod
                 key={`${ticket.proxyUrl}:${playerSrc}:${startPosition}`}
                 src={playerSrc}
@@ -547,6 +608,9 @@ export function AddonsScreen(): React.JSX.Element {
                 onReloadSource={reloadSource}
                 onSelectSubtitleTrack={setSelectedSubtitleTrack}
                 loadSubtitles={loadSubtitles}
+                onPlaying={handleTvVodPlaying}
+                fullscreen={Platform.isTV ? tvFullscreen : undefined}
+                onToggleFullscreen={Platform.isTV ? toggleFullscreen : undefined}
                 onError={handlePlayerError}
               />
             </View>
@@ -556,35 +620,128 @@ export function AddonsScreen(): React.JSX.Element {
       ) : null}
 
       {selectedItem ? (
-        <Panel testID="addon-meta-detail">
-          <View style={styles.headerRow}>
-            <Button
-              testID="addon-meta-back"
-              label={t('common.back')}
-              icon="arrow-back-outline"
-              size="sm"
-              variant="secondary"
-              onPress={() => {
-                setSelectedItem(null);
-                setSelectedVideo(null);
-                setSeasonNumber(null);
-                closePlayer();
-                if (fromVod) router.back();
-              }}
-            />
-            <Text variant="h3" style={{ flex: 1 }} numberOfLines={2}>{meta?.name ?? selectedItem.name}</Text>
-            {selectedFavoriteItem && (selectedFavoriteItem.type === 'movie' || selectedFavoriteItem.type === 'series') ? (
-              <Button
-                testID="addon-meta-favorite"
-                label={selectedIsFavorite ? t('vod.favoriteRemove') : t('vod.favoriteAdd')}
-                icon={selectedIsFavorite ? 'bookmark' : 'bookmark-outline'}
-                size="sm"
-                variant="secondary"
-                loading={favoriteBusy}
-                onPress={() => void toggleSelectedFavorite()}
+        <View
+          testID="addon-meta-detail"
+          style={[
+            styles.extendedCard,
+            { borderColor: colors.border, backgroundColor: colors.surface, borderRadius: radii.lg },
+            tvFullscreen ? styles.hidden : null,
+          ]}
+        >
+          <View style={[styles.extendedHero, { height: compact ? 270 : 350 }]}>
+            {showBackground && backgroundUri ? (
+              <Image
+                source={{ uri: backgroundUri }}
+                style={StyleSheet.absoluteFill}
+                contentFit="cover"
+                cachePolicy="disk"
+                transition={200}
+                onError={() => setBackgroundFailed(true)}
+                accessibilityIgnoresInvertColors
               />
-            ) : null}
+            ) : (
+              <View
+                style={[
+                  StyleSheet.absoluteFill,
+                  styles.extendedHeroFallback,
+                  { backgroundColor: withAlpha(colors.primary, 0.35) },
+                ]}
+              >
+                <Ionicons
+                  name={isSeries ? 'tv-outline' : 'film-outline'}
+                  size={64}
+                  color={withAlpha('#FFFFFF', 0.22)}
+                />
+              </View>
+            )}
+            <LinearGradient
+              colors={['rgba(7,11,24,0.16)', 'rgba(7,11,24,0.72)', '#070B18']}
+              locations={[0, 0.55, 1]}
+              style={StyleSheet.absoluteFill}
+              pointerEvents="none"
+            />
+            <View style={styles.extendedHeroContent}>
+              <View style={styles.headerRow}>
+                <Button
+                  testID="addon-meta-back"
+                  label={t('common.back')}
+                  icon="arrow-back-outline"
+                  size="sm"
+                  variant="secondary"
+                  hasTVPreferredFocus={Platform.isTV}
+                  onPress={() => {
+                    setSelectedItem(null);
+                    setSelectedVideo(null);
+                    setSeasonNumber(null);
+                    closePlayer();
+                    if (fromVod) router.back();
+                  }}
+                />
+                <View style={{ flex: 1 }} />
+                {selectedFavoriteItem && (selectedFavoriteItem.type === 'movie' || selectedFavoriteItem.type === 'series') ? (
+                  <Button
+                    testID="addon-meta-favorite"
+                    label={selectedIsFavorite ? t('vod.favoriteRemove') : t('vod.favoriteAdd')}
+                    icon={selectedIsFavorite ? 'bookmark' : 'bookmark-outline'}
+                    size="sm"
+                    variant="secondary"
+                    loading={favoriteBusy}
+                    onPress={() => void toggleSelectedFavorite()}
+                  />
+                ) : null}
+              </View>
+              <View style={{ flex: 1 }} />
+              <View style={styles.extendedTitleRow}>
+                <Text variant="h1" style={styles.extendedTitle} numberOfLines={2}>
+                  {meta?.name ?? selectedItem.name}
+                </Text>
+                {ageBadge ? (
+                  <View
+                    testID="addon-meta-pegi"
+                    style={[
+                      styles.pegiBadge,
+                      { borderColor: colors.accent, backgroundColor: 'rgba(7,11,24,0.72)' },
+                    ]}
+                  >
+                    <Text variant="caption" style={{ color: colors.accent, fontWeight: '800' }}>
+                      {ageBadge}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+              <View style={styles.extendedInfoRow}>
+                {meta?.releaseInfo || selectedItem.releaseInfo ? (
+                  <Text variant="caption" color="textMuted">
+                    {meta?.releaseInfo ?? selectedItem.releaseInfo}
+                  </Text>
+                ) : null}
+                {meta?.runtime ? (
+                  <Text variant="caption" color="textMuted">{meta.runtime}</Text>
+                ) : null}
+                {meta?.genres && meta.genres.length > 0 ? (
+                  <Text variant="caption" color="textMuted">{meta.genres.join(' · ')}</Text>
+                ) : null}
+                {meta?.imdbRating ? (
+                  <Text variant="caption" color="textMuted">★ {meta.imdbRating}</Text>
+                ) : null}
+                {selectedItem.imdbId || meta?.imdbId ? (
+                  <Text variant="caption" color="textMuted">{meta?.imdbId ?? selectedItem.imdbId}</Text>
+                ) : null}
+              </View>
+              {meta?.description || selectedItem.description ? (
+                <Text variant="body" style={styles.extendedDescription} numberOfLines={compact ? 4 : 5}>
+                  {meta?.description ?? selectedItem.description}
+                </Text>
+              ) : null}
+              {meta?.cast && meta.cast.length > 0 ? (
+                <Text variant="caption" color="textMuted" numberOfLines={2} style={styles.extendedCast}>
+                  {t('vod.cast')}: {meta.cast.join(', ')}
+                </Text>
+              ) : null}
+            </View>
           </View>
+
+          <View style={styles.extendedBody}>
           {favoriteError ? <Banner kind="error" message={favoriteError} /> : null}
           {metaQuery.isLoading && !isSeries ? <ActivityIndicator color={colors.accent} /> : null}
           {metaError ? (
@@ -599,23 +756,6 @@ export function AddonsScreen(): React.JSX.Element {
                 onPress={() => void metaQuery.refetch()}
               />
             </View>
-          ) : null}
-          {meta ? (
-            <>
-              <Text variant="body" color="textMuted">{meta.description ?? selectedItem.description ?? ''}</Text>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                {meta.releaseInfo ? <Text variant="caption" color="textMuted">{meta.releaseInfo}</Text> : null}
-                {meta.genres && meta.genres.length > 0 ? (
-                  <Text variant="caption" color="textMuted">{meta.genres.join(' · ')}</Text>
-                ) : null}
-                {selectedItem.imdbId || meta.imdbId ? (
-                  <Text variant="caption" color="textMuted">{meta.imdbId ?? selectedItem.imdbId}</Text>
-                ) : null}
-              </View>
-              {meta.cast && meta.cast.length > 0 ? (
-                <Text variant="caption" color="textMuted">{t('vod.cast')}: {meta.cast.join(', ')}</Text>
-              ) : null}
-            </>
           ) : null}
 
           {isSeries ? (
@@ -658,12 +798,18 @@ export function AddonsScreen(): React.JSX.Element {
                             accessibilityRole="button"
                             accessibilityState={{ selected: active }}
                             onPress={() => selectEpisode(episode)}
-                            style={[
+                            style={({ pressed, focused }) => [
                               styles.episodeRow,
                               {
-                                borderColor: active ? colors.primary : colors.border,
-                                backgroundColor: active ? colors.surface2 : 'transparent',
+                                borderColor: focused ? colors.focus : active ? colors.primary : colors.border,
+                                borderWidth: focused ? 2 : 1,
+                                backgroundColor: focused
+                                  ? withAlpha(colors.focus, 0.12)
+                                  : active
+                                    ? colors.surface2
+                                    : 'transparent',
                                 borderRadius: radii.md,
+                                opacity: pressed ? 0.85 : 1,
                               },
                             ]}
                           >
@@ -707,98 +853,234 @@ export function AddonsScreen(): React.JSX.Element {
 
           {!isSeries || streamId ? (
             <>
-              <Text variant="h3">
-                {isSeries && selectedVideo
-                  ? t('addons.streamsForEpisode', {
-                      season: selectedVideo.season,
-                      episode: selectedVideo.episode,
-                    })
-                  : t('addons.streams')}
-              </Text>
+              <View style={styles.streamsHeaderRow}>
+                <Text variant="h3">
+                  {isSeries && selectedVideo
+                    ? t('addons.streamsForEpisode', {
+                        season: selectedVideo.season,
+                        episode: selectedVideo.episode,
+                      })
+                    : t('addons.streams')}
+                </Text>
+                {torrentStreams.length > 0 ? (
+                  <Text variant="caption" color="textMuted">
+                    {t('addons.providers')}: {providerGroups.length}
+                  </Text>
+                ) : null}
+              </View>
               {streamsQuery.isLoading ? <Skeleton height={48} radius={10} /> : null}
               {streamsQuery.error ? <Banner kind="error" message={translateApiError(streamsQuery.error, t)} /> : null}
-              {hasTorrentStreams ? <Banner kind="warning" message={t('addons.torrentNotice')} /> : null}
               {streams.length === 0 && !streamsQuery.isLoading ? (
                 <Text variant="caption" color="textMuted">{t('addons.noStreams')}</Text>
               ) : null}
-              <View style={{ gap: 8 }} testID="addon-streams">
-                {streams.map((stream) => {
-                  const isTorrent = stream.format === 'torrent';
-                  const canPlay = stream.playable !== false;
-                  return (
-                    <View
-                      key={`${stream.addonId}-${stream.index}`}
-                      testID={`addon-stream-${stream.index}`}
-                      style={[styles.streamRow, { borderColor: colors.border, backgroundColor: colors.surface2, borderRadius: radii.md }]}
-                    >
-                      <Ionicons
-                        name={isTorrent ? 'cloud-download-outline' : stream.format === 'hls' ? 'tv-outline' : 'film-outline'}
-                        size={20}
-                        color={colors.primaryText}
-                      />
-                      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                        {isTorrent ? (
-                          <>
+              {torrentStreams.length > 0 ? (
+                <View style={{ gap: 10 }} testID="addon-streams">
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.providerFilters}
+                    testID="addon-provider-filters"
+                  >
+                    {[
+                      { key: 'all', name: t('vod.providerAll'), count: torrentStreams.length },
+                      ...providerGroups.map((group) => ({
+                        key: group.key,
+                        name: group.name,
+                        count: group.streams.length,
+                      })),
+                    ].map((provider) => {
+                      const active = activeProvider === provider.key;
+                      return (
+                        <Pressable
+                          key={provider.key}
+                          testID={`addon-provider-${provider.key}`}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: active }}
+                          onPress={() => setSelectedProvider(provider.key)}
+                          style={({ pressed, focused }) => [
+                            styles.providerChip,
+                            {
+                              borderRadius: radii.pill,
+                              borderColor: focused ? colors.focus : active ? colors.primary : colors.border,
+                              borderWidth: focused ? 2 : 1,
+                              backgroundColor: active ? colors.primary : colors.surface2,
+                              opacity: pressed ? 0.85 : 1,
+                            },
+                          ]}
+                        >
+                          <Text
+                            variant="caption"
+                            style={{ color: active ? colors.onPrimary : colors.text, fontWeight: '700' }}
+                          >
+                            {provider.name} ({provider.count})
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </ScrollView>
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.streamSlider}
+                    testID="addon-stream-slider"
+                  >
+                    {visibleTorrentStreams.map((stream) => {
+                      const info = streamCardMeta(stream);
+                      const canPlay = stream.playable !== false;
+                      return (
+                        <View
+                          key={`${stream.addonId}-${stream.index}`}
+                          testID={`addon-stream-${stream.index}`}
+                          style={[
+                            styles.streamCard,
+                            {
+                              width: compact ? 256 : 310,
+                              borderColor: colors.border,
+                              backgroundColor: colors.surface2,
+                              borderRadius: radii.md,
+                            },
+                          ]}
+                        >
+                          <View style={styles.streamCardTop}>
+                            <View
+                              style={[
+                                styles.providerBadge,
+                                {
+                                  borderColor: withAlpha(colors.accent, 0.5),
+                                  backgroundColor: withAlpha(colors.accent, 0.12),
+                                  borderRadius: radii.pill,
+                                },
+                              ]}
+                            >
+                              <Text
+                                variant="caption"
+                                style={{ color: colors.accent, fontWeight: '700' }}
+                                numberOfLines={1}
+                              >
+                                {info.provider}
+                              </Text>
+                            </View>
                             {stream.name ? (
-                              <Text variant="caption" color="primaryText" numberOfLines={1}>
+                              <Text variant="caption" color="primaryText" numberOfLines={1} style={{ flex: 1 }}>
                                 {stream.name.replace(/\s+/g, ' ').trim()}
                               </Text>
                             ) : null}
-                            <Text variant="bodyStrong" numberOfLines={4}>
-                              {stream.title ?? stream.name ?? t('addons.stream')}
-                            </Text>
-                            <Text variant="caption" color="textMuted" numberOfLines={2}>
-                              {stream.addonName} · TORRENT{stream.description ? ` · ${stream.description}` : ''}
-                            </Text>
-                          </>
+                          </View>
+                          <Text variant="bodyStrong" numberOfLines={2}>
+                            {streamCardTitle(stream)}
+                          </Text>
+                          <View style={styles.streamCardMetaRow}>
+                            {info.size ? (
+                              <Text variant="caption" color="textMuted">{info.size}</Text>
+                            ) : null}
+                            {info.seeds ? (
+                              <Text variant="caption" color="textMuted">
+                                {t('addons.seeds', { count: info.seeds })}
+                              </Text>
+                            ) : null}
+                            {stream.description && !info.size && !info.seeds ? (
+                              <Text variant="caption" color="textMuted" numberOfLines={2}>
+                                {stream.description}
+                              </Text>
+                            ) : null}
+                          </View>
+                          <View style={{ flex: 1 }} />
+                          <View style={styles.streamCardActions}>
+                            {canPlay ? (
+                              <Button
+                                testID={`addon-stream-play-${stream.index}`}
+                                label={t('vod.watch')}
+                                icon="play"
+                                size="sm"
+                                loading={playBusy === stream.index}
+                                disabled={playBusy !== null}
+                                onPress={() => void playStream(stream.index)}
+                              />
+                            ) : null}
+                            {stream.magnetUri ? (
+                              <Button
+                                testID={`addon-stream-magnet-${stream.index}`}
+                                label={t('addons.openMagnet')}
+                                icon="link-outline"
+                                size="sm"
+                                variant="secondary"
+                                disabled={playBusy !== null}
+                                onPress={() => void Linking.openURL(stream.magnetUri as string).catch(() => undefined)}
+                              />
+                            ) : null}
+                            {!canPlay && !stream.magnetUri ? (
+                              <Text variant="caption" color="textMuted">{t('addons.notPlayable')}</Text>
+                            ) : null}
+                          </View>
+                        </View>
+                      );
+                    })}
+                  </ScrollView>
+                  {hasTorrentStreams ? <Banner kind="warning" message={t('addons.torrentNotice')} /> : null}
+                </View>
+              ) : null}
+              {otherStreams.length > 0 ? (
+                <View style={{ gap: 8 }} testID="addon-other-streams">
+                  {hasTorrentStreams ? (
+                    <Text variant="caption" color="textMuted" style={styles.sectionLabel}>
+                      {t('addons.otherStreams')}
+                    </Text>
+                  ) : null}
+                  {otherStreams.map((stream) => {
+                    const canPlay = stream.playable !== false;
+                    return (
+                      <View
+                        key={`${stream.addonId}-${stream.index}`}
+                        testID={`addon-stream-${stream.index}`}
+                        style={[
+                          styles.streamRow,
+                          {
+                            borderColor: colors.border,
+                            backgroundColor: colors.surface2,
+                            borderRadius: radii.md,
+                          },
+                        ]}
+                      >
+                        <Ionicons
+                          name={stream.format === 'hls' ? 'tv-outline' : 'film-outline'}
+                          size={20}
+                          color={colors.primaryText}
+                        />
+                        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                          <Text variant="bodyStrong" numberOfLines={2}>
+                            {stream.title ?? stream.name ?? t('addons.stream')}
+                          </Text>
+                          <Text variant="caption" color="textMuted" numberOfLines={2}>
+                            {stream.addonName} · {stream.format.toUpperCase()}
+                            {stream.description ? ` · ${stream.description}` : ''}
+                          </Text>
+                        </View>
+                        {canPlay ? (
+                          <Button
+                            testID={`addon-stream-play-${stream.index}`}
+                            label={t('vod.watch')}
+                            icon="play"
+                            size="sm"
+                            loading={playBusy === stream.index}
+                            disabled={playBusy !== null}
+                            onPress={() => void playStream(stream.index)}
+                          />
                         ) : (
-                          <>
-                            <Text variant="bodyStrong" numberOfLines={2}>
-                              {stream.title ?? stream.name ?? t('addons.stream')}
-                            </Text>
-                            <Text variant="caption" color="textMuted" numberOfLines={2}>
-                              {stream.addonName} · {stream.format.toUpperCase()}
-                              {stream.description ? ` · ${stream.description}` : ''}
-                            </Text>
-                          </>
+                          <Text variant="caption" color="textMuted">{t('addons.notPlayable')}</Text>
                         )}
                       </View>
-                      {canPlay ? (
-                        <Button
-                          testID={`addon-stream-play-${stream.index}`}
-                          label={t('vod.watch')}
-                          icon="play"
-                          size="sm"
-                          loading={playBusy === stream.index}
-                          disabled={playBusy !== null}
-                          onPress={() => void playStream(stream.index)}
-                        />
-                      ) : null}
-                      {isTorrent && stream.magnetUri ? (
-                        <Button
-                          testID={`addon-stream-magnet-${stream.index}`}
-                          label={t('addons.openMagnet')}
-                          icon="link-outline"
-                          size="sm"
-                          variant="secondary"
-                          disabled={playBusy !== null}
-                          onPress={() => void Linking.openURL(stream.magnetUri as string).catch(() => undefined)}
-                        />
-                      ) : null}
-                      {!canPlay && !stream.magnetUri ? (
-                        <Text variant="caption" color="textMuted">{t('addons.notPlayable')}</Text>
-                      ) : null}
-                    </View>
-                  );
-                })}
-              </View>
+                    );
+                  })}
+                </View>
+              ) : null}
             </>
           ) : isSeries && !metaQuery.isLoading && !metaError ? (
             <Text variant="caption" color="textMuted">{t('addons.selectEpisode')}</Text>
           ) : null}
-        </Panel>
+          </View>
+        </View>
       ) : (
-        <View style={{ gap: 10 }} testID="addon-catalog-results">
+        <View style={[{ gap: 10 }, tvFullscreen ? styles.hidden : null]} testID="addon-catalog-results">
           {catalogQuery.isLoading ? (
             <View style={styles.grid}>
               {[0, 1, 2, 3].map((index) => (
@@ -848,12 +1130,55 @@ export function AddonsScreen(): React.JSX.Element {
 }
 
 const styles = StyleSheet.create({
+  screen: { flex: 1 },
+  hidden: { display: 'none' },
   content: { padding: 16, gap: 14, paddingBottom: 34, width: '100%', maxWidth: 1180, alignSelf: 'center' },
+  fullscreenContent: { flexGrow: 1, padding: 0, gap: 0, width: '100%', maxWidth: '100%', alignSelf: 'stretch' },
+  fullscreenPlayerWrap: { flex: 1, width: '100%' },
+  fullscreenPanel: {
+    flex: 1,
+    width: '100%',
+    padding: 0,
+    borderWidth: 0,
+    borderRadius: 0,
+    backgroundColor: '#000000',
+    shadowOpacity: 0,
+    elevation: 0,
+    gap: 0,
+  },
+  fullscreenPlayerFrame: {
+    flex: 1,
+    width: '100%',
+    aspectRatio: undefined,
+    borderWidth: 0,
+    borderRadius: 0,
+    backgroundColor: '#000000',
+  },
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
+  extendedCard: { width: '100%', overflow: 'hidden', borderWidth: 1 },
+  extendedHero: { width: '100%', position: 'relative', overflow: 'hidden' },
+  extendedHeroFallback: { alignItems: 'center', justifyContent: 'center' },
+  extendedHeroContent: { flex: 1, padding: 18, gap: 8 },
+  extendedTitleRow: { flexDirection: 'row', alignItems: 'flex-end', flexWrap: 'wrap', gap: 10 },
+  extendedTitle: { color: '#FFFFFF', flexShrink: 1 },
+  pegiBadge: { borderWidth: 1, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
+  extendedInfoRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10 },
+  extendedDescription: { color: '#D5DBF5' },
+  extendedCast: { color: '#A9B3D4' },
+  extendedBody: { padding: 16, gap: 14 },
+  streamsHeaderRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 },
+  providerFilters: { gap: 8, paddingRight: 12 },
+  providerChip: { paddingHorizontal: 12, paddingVertical: 8 },
+  streamSlider: { gap: 12, paddingRight: 16, paddingVertical: 2 },
+  streamCard: { borderWidth: 1, padding: 12, gap: 8, minHeight: 190 },
+  streamCardTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  providerBadge: { borderWidth: 1, paddingHorizontal: 8, paddingVertical: 2, maxWidth: '55%' },
+  streamCardMetaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  streamCardActions: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   metaCard: { borderWidth: 1, padding: 10, gap: 5 },
   metaPoster: { height: 130, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
-  playerFrame: { width: '100%', aspectRatio: 16 / 9, overflow: 'hidden', borderWidth: 1, backgroundColor: '#000000' },
+  playerFrame: { width: '100%', overflow: 'hidden', borderWidth: 1, backgroundColor: '#000000' },
   streamRow: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, padding: 10, flexWrap: 'wrap' },
   sectionLabel: { fontWeight: '700', textTransform: 'uppercase', fontSize: 10.5 },
   episodeRow: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, padding: 10 },

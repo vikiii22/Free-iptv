@@ -25,6 +25,7 @@ export interface ButtonProps {
   style?: StyleProp<ViewStyle>;
   testID?: string;
   accessibilityLabel?: string;
+  hasTVPreferredFocus?: boolean;
 }
 
 const HEIGHTS: Record<ButtonSize, number> = { sm: 38, md: 46, lg: 54 };
@@ -42,6 +43,7 @@ export function Button({
   style,
   testID,
   accessibilityLabel,
+  hasTVPreferredFocus = false,
 }: ButtonProps): React.JSX.Element {
   const { colors, radii, typography, isDark } = useTheme();
   const [focused, setFocused] = useState(false);
@@ -61,6 +63,7 @@ export function Button({
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled: inactive, busy: loading }}
       disabled={inactive}
+      hasTVPreferredFocus={hasTVPreferredFocus}
       onPress={onPress}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}

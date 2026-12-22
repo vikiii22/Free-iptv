@@ -65,6 +65,11 @@ export function normalizeAddonMeta(item: Record<string, unknown>, type: string, 
   if (releaseInfo) meta.releaseInfo = releaseInfo;
   const runtime = sanitizeString(item.runtime, 40);
   if (runtime) meta.runtime = runtime;
+  const rawAge = item.ageRating ?? item.certification ?? item.contentRating ?? item.pegi ?? item.maturityRating;
+  if (typeof rawAge === 'string' || typeof rawAge === 'number') {
+    const ageRating = sanitizeString(String(rawAge), 20);
+    if (ageRating) meta.ageRating = ageRating;
+  }
   const rating = sanitizeString(item.imdbRating, 10);
   if (rating) meta.imdbRating = rating;
   if (Array.isArray(item.cast)) meta.cast = item.cast.filter((x): x is string => typeof x === 'string').slice(0, 20);

@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import type { AddonCatalogItem } from '@/api/addons';
 import { Text } from '@/components/ui/Text';
 import { resolveMediaUrl } from '@/config';
@@ -13,6 +13,7 @@ interface AddonVodCardProps {
   item: AddonCatalogItem;
   width: number;
   onOpen: () => void;
+  preferFocus?: boolean;
   isFavorite?: boolean;
   onToggleFavorite?: () => void;
   favoriteBusy?: boolean;
@@ -22,6 +23,7 @@ export function AddonVodCard({
   item,
   width,
   onOpen,
+  preferFocus = false,
   isFavorite = false,
   onToggleFavorite,
   favoriteBusy = false,
@@ -29,6 +31,7 @@ export function AddonVodCard({
   const { colors, radii } = useTheme();
   const { t } = useI18n();
   const [imageFailed, setImageFailed] = useState(false);
+  const [focused, setFocused] = useState(false);
   const uri = resolveMediaUrl(item.poster);
   const showImage = Boolean(uri) && !imageFailed;
   const posterHeight = Math.round(width * 1.45);
@@ -39,13 +42,17 @@ export function AddonVodCard({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={item.name}
+        hasTVPreferredFocus={preferFocus}
         onPress={onOpen}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
         style={({ pressed }) => [
           styles.posterWrap,
           {
             height: posterHeight,
             borderRadius: radii.md,
-            borderColor: colors.border,
+            borderColor: focused ? colors.focus : colors.border,
+            borderWidth: focused ? 2 : 1,
             backgroundColor: colors.surface2,
             opacity: pressed ? 0.85 : 1,
           },
@@ -56,6 +63,7 @@ export function AddonVodCard({
             source={{ uri: uri as string }}
             style={StyleSheet.absoluteFill}
             contentFit="cover"
+            cachePolicy="disk"
             transition={180}
             onError={() => setImageFailed(true)}
             accessibilityIgnoresInvertColors
@@ -70,7 +78,7 @@ export function AddonVodCard({
         )}
       </Pressable>
 
-      <Pressable accessibilityRole="button" onPress={onOpen} style={{ marginTop: 7 }}>
+      <Pressable accessibilityRole="button" focusable={!Platform.isTV} onPress={onOpen} style={{ marginTop: 7 }}>
         <Text variant="bodyStrong" numberOfLines={1} style={{ fontSize: 14 }}>
           {item.name}
         </Text>
@@ -84,6 +92,7 @@ export function AddonVodCard({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t('vod.info')}
+          focusable={!Platform.isTV}
           onPress={onOpen}
           style={({ pressed }) => [
             styles.actionButton,
@@ -106,6 +115,7 @@ export function AddonVodCard({
             accessibilityLabel={isFavorite ? t('vod.favoriteRemove') : t('vod.favoriteAdd')}
             accessibilityState={{ selected: isFavorite, disabled: favoriteBusy }}
             disabled={favoriteBusy}
+            focusable={!Platform.isTV}
             onPress={onToggleFavorite}
             style={({ pressed }) => [
               styles.iconButton,
